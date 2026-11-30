@@ -13,10 +13,9 @@ export default async function handler(req: any, res: any) {
   try {
     const app = await getApp();
     const query = req.url?.split('?')[1];
-    req.url = '/api/paypal/verify-revision' + (query ? `?${query}` : '');
+    req.url = '/api/notifications/dispatch' + (query ? `?${query}` : '');
     return app(req, res);
   } catch (err: any) {
-    console.error("[Vercel Handler Error] Failed inside verify-revision serverless wrapper:", err);
-    res.status(500).json({ error: "Internal Server Error", message: err.message || String(err) });
+    res.status(500).json({ error: 'Internal Server Error', message: err.message || String(err) });
   }
 }

@@ -57,14 +57,13 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <DialogContext.Provider value={{ showAlert, showConfirm }}>
       {children}
       {dialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fadeIn">
-          <div 
-            className={`w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-6 transform scale-100 transition-all duration-300 animate-scaleIn ${
-              isRtl ? 'text-right' : 'text-left'
-            }`}
-          >
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fadeIn"
+        >
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-6 transform scale-100 transition-all duration-300 animate-scaleIn text-start">
             {/* Severity Icon */}
-            <div className={`flex items-start gap-4 ${isRtl ? 'flex-row-reverse' : 'flex-row'}`}>
+            <div className="flex items-start gap-4">
               <div className={`w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 ${
                 dialog.severity === 'error' ? 'bg-rose-50 text-rose-600' :
                 dialog.severity === 'success' ? 'bg-emerald-50 text-emerald-600' :
@@ -92,7 +91,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             </div>
 
             {/* Actions */}
-            <div className={`flex gap-3 pt-2 ${isRtl ? 'flex-row-reverse' : 'flex-row'}`}>
+            <div className="flex gap-3 pt-2">
               {dialog.type === 'confirm' && (
                 <button
                   type="button"

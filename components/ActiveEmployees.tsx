@@ -97,17 +97,17 @@ const ActiveEmployees: React.FC = () => {
   );
 
   return (
-    <div className={`space-y-8 animate-fadeIn pb-20 ${isRtl ? 'text-right' : 'text-left'}`}>
-      <div className={`flex justify-between items-end ${isRtl ? 'flex-row-reverse' : ''}`}>
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-8 animate-fadeIn pb-20 text-start">
+      <div className="flex flex-wrap justify-between items-end gap-4">
         <div className="text-start">
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">{t('activeOperations')}</h1>
           <p className="text-slate-500">{t('activeSubtext')}</p>
         </div>
-        <div className={`flex gap-4 ${isRtl ? 'flex-row-reverse' : ''}`}>
-          <button onClick={load} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 rounded-xl transition-all shadow-sm">
+        <div className="flex items-center gap-3">
+          <button onClick={load} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 rounded-xl transition-all shadow-sm" title={t('refresh')}>
             <i className="fa-solid fa-rotate"></i>
           </button>
-          <div className={`bg-indigo-600 text-white px-4 py-2 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 flex items-center gap-1 ${isRtl ? 'flex-row-reverse' : ''}`}>
+          <div className="bg-indigo-600 text-white px-4 py-2 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 flex items-center gap-1.5">
             <span>{active.length}</span>
             <span>{t('activeLive')}</span>
             <span>{active.length === 1 ? t('activeUser') : t('activeUsers')}</span>
@@ -128,10 +128,10 @@ const ActiveEmployees: React.FC = () => {
             <table className="w-full text-start">
               <thead>
                 <tr className="bg-slate-50/50">
-                  <th className={`px-8 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest ${isRtl ? 'text-right' : 'text-left'}`}>{t('activeColEmployee')}</th>
-                  <th className={`px-6 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest ${isRtl ? 'text-right' : 'text-left'}`}>{t('activeColClockedInAt')}</th>
+                  <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('activeColEmployee')}</th>
+                  <th className="px-6 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('activeColClockedInAt')}</th>
                   <th className="px-6 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest text-center">{t('activeColSitePresence')}</th>
-                  <th className={`px-8 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest ${isRtl ? 'text-left' : 'text-right'}`}>{t('activeColShiftDuration')}</th>
+                  <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest text-end">{t('activeColShiftDuration')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -144,21 +144,21 @@ const ActiveEmployees: React.FC = () => {
                   return (
                     <tr key={a.user.id} className="hover:bg-slate-50/50 transition-colors group">
                       <td className="px-8 py-5">
-                        <div className={`flex items-center gap-4 ${isRtl ? 'flex-row-reverse text-right' : 'text-left'}`}>
+                        <div className="flex items-center gap-4 text-start">
                           <img 
                             src={a.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(a.user.name)}&background=random`} 
-                            className="w-11 h-11 rounded-2xl border border-slate-100 shadow-sm" 
+                            className="w-11 h-11 rounded-2xl border border-slate-100 shadow-sm shrink-0" 
                             alt="" 
                           />
-                          <div>
-                            <p className="font-bold text-slate-900 leading-tight">{a.user.name}</p>
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 leading-tight truncate">{a.user.name}</p>
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-0.5">{a.user.department}</p>
                           </div>
                         </div>
                       </td>
-                      <td className={`px-6 py-5 text-start`}>
+                      <td className="px-6 py-5 text-start">
                         <div className="flex flex-col">
-                           <span className="font-mono font-bold text-slate-700">
+                           <span className="font-mono font-bold text-slate-700 tabular-nums" dir="ltr">
                              {a.record.checkIn.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                            </span>
                            {lastExit && !isInside && (
@@ -169,15 +169,15 @@ const ActiveEmployees: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-6 py-5 text-center">
-                        <span className={`inline-flex items-center px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest gap-2 ${isRtl ? 'flex-row-reverse' : ''} ${
+                        <span className={`inline-flex items-center px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest gap-2 ${
                           isInside ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
                         }`}>
                           <i className={`fa-solid ${isInside ? 'fa-location-dot' : 'fa-person-walking-arrow-right'}`}></i>
                           {isInside ? t('activeOnSite') : t('activeAway')}
                         </span>
                       </td>
-                      <td className={`px-8 py-5 ${isRtl ? 'text-left' : 'text-right'}`}>
-                        <span className="text-sm font-black text-indigo-600">
+                      <td className="px-8 py-5 text-end">
+                        <span className="text-sm font-black text-indigo-600 font-mono tabular-nums" dir="ltr">
                           {getDuration(a.record.checkIn)}
                         </span>
                       </td>

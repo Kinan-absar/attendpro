@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
-import { User } from '../types';
+import React, { useEffect, useState } from 'react';
+import { NotificationCapabilities, User } from '../types';
 import { dataService } from '../services/dataService';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import {
+  disableOptionalPush,
+  enableOptionalPush,
+  getOptionalPushStatus,
+  PushStatusResult,
+} from '../utils/pushClient';
 
 interface Props {
   user: User;
@@ -46,12 +52,12 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
     setLinkingCompany(true);
     try {
       await dataService.linkAdditionalCompany(cid);
-      setLinkMessage({ text: `Successfully linked Company ID "${cid}"! You can now switch to it instantly.`, isError: false });
+      setLinkMessage({ text: t('companyLinkedSuccess'), isError: false });
       setLinkCompanyId('');
       onRefreshUser();
     } catch (err: any) {
       console.error(err);
-      setLinkMessage({ text: err.message || 'Failed to link company.', isError: true });
+      setLinkMessage({ text: err.message || t('companyLinkFailed'), isError: true });
     } finally {
       setLinkingCompany(false);
     }
@@ -62,18 +68,18 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
       await dataService.switchActiveCompany(cid);
       onRefreshUser();
     } catch (err: any) {
-      await showAlert(err.message || 'Failed to switch company context.', t('error'), 'error');
+      await showAlert(err.message || t('companySwitchFailed'), t('error'), 'error');
     }
   };
 
   const handleUnlinkCompany = async (cid: string) => {
-    const isConfirmed = await showConfirm(t('unlinkConfirm') || "Are you sure you want to unlink this company?", t('warning'), 'warning');
+    const isConfirmed = await showConfirm(t('unlinkConfirm'), t('warning'), 'warning');
     if (!isConfirmed) return;
     try {
       await dataService.unlinkCompany(cid);
       onRefreshUser();
     } catch (err: any) {
-      await showAlert(err.message || 'Failed to unlink company.', t('error'), 'error');
+      await showAlert(err.message || t('companyUnlinkFailed'), t('error'), 'error');
     }
   };
 
@@ -83,42 +89,111 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
   const [profileMessage, setProfileMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [passwordMessage, setPasswordMessage] = useState<{ text: string; isError: boolean } | null>(null);
 
+  // Notifications & Optional Push preferences
+  const [notifCapabilities, setNotifCapabilities] = useState<NotificationCapabilities | null>(null);
+  const [pushStatus, setPushStatus] = useState<PushStatusResult | null>(null);
+  const [loadingNotifs, setLoadingNotifs] = useState(true);
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [togglingPush, setTogglingPush] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState<{ text: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const caps = await dataService.getNotificationCapabilities();
+        if (!active) return;
+        setNotifCapabilities(caps);
+        const status = await getOptionalPushStatus(caps.vapidPublicKey);
+        if (active) setPushStatus(status);
+      } catch {
+        const status = await getOptionalPushStatus(null);
+        if (active) setPushStatus(status);
+      } finally {
+        if (active) setLoadingNotifs(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user.id]);
+
+  const handleSendTestEmail = async () => {
+    setNotifFeedback(null);
+    setSendingTestEmail(true);
+    try {
+      const res = await dataService.sendTestEmailAlert();
+      setNotifFeedback({
+        text: `${t('testEmailSentSuccess')} (${res.sentTo})`,
+        isError: false,
+      });
+    } catch (err: any) {
+      setNotifFeedback({
+        text: err?.message || t('testEmailFailedError'),
+        isError: true,
+      });
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
+  const handleToggleOptionalPush = async () => {
+    setNotifFeedback(null);
+    setTogglingPush(true);
+    try {
+      const currentlyEnabled = Boolean(
+        pushStatus?.permission === 'granted' &&
+          (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+      );
+
+      if (currentlyEnabled) {
+        await disableOptionalPush();
+        localStorage.removeItem('attendancepro_optional_push');
+        setNotifFeedback({ text: t('pushDisabledNote'), isError: false });
+      } else {
+        const res = await enableOptionalPush(notifCapabilities?.vapidPublicKey || null);
+        if (res.permission === 'granted') {
+          localStorage.setItem('attendancepro_optional_push', 'enabled');
+          setNotifFeedback({ text: t('pushEnabledNote'), isError: false });
+        } else {
+          setNotifFeedback({ text: t('pushPermissionDeniedNote'), isError: true });
+        }
+      }
+      const next = await getOptionalPushStatus(notifCapabilities?.vapidPublicKey || null);
+      setPushStatus(next);
+    } catch (err: any) {
+      setNotifFeedback({ text: err?.message || t('pushUnsupportedNote'), isError: true });
+    } finally {
+      setTogglingPush(false);
+    }
+  };
+
   // System resetting state
   const [resetting, setResetting] = useState(false);
 
   const handleSystemReset = async () => {
     const confirm1 = await showConfirm(
-      "⚠️ CRITICAL SYSTEM RESET WARNING ⚠️\n\n" +
-      "Are you absolutely sure you want to delete all data and start fresh?\n\n" +
-      "This action will permanently delete:\n" +
-      "• All attendance logs and punch histories\n" +
-      "• All registered employee/staff accounts (except yours)\n" +
-      "• All active worksites and geofencing limits\n" +
-      "• All holidays and announcements\n" +
-      "• All payroll adjustments\n\n" +
-      "This action IS IRREVERSIBLE. Press OK to verify.",
-      "SYSTEM PURGE",
-      "error"
+      t('resetConfirm1Body'),
+      t('resetConfirm1Title'),
+      'error'
     );
     if (!confirm1) return;
 
     const confirm2 = await showConfirm(
-      "FINAL CONFIRMATION:\n\n" +
-      "Are you 100% sure? All users and history will be permanently deleted and the app will reload fresh.\n\n" +
-      "Click OK to execute the purge.",
-      "EXECUTE PURGE",
-      "error"
+      t('resetConfirm2Body'),
+      t('resetConfirm2Title'),
+      'error'
     );
     if (!confirm2) return;
 
     setResetting(true);
     try {
       await dataService.resetAllSystemData();
-      await showAlert("Database Reset Complete! All records have been successfully purged, and your settings have been restored to default. Your admin account is fully retained.", "SUCCESS", "success");
+      await showAlert(t('resetSuccessMsg'), t('success'), 'success');
       window.location.reload();
     } catch (err: any) {
       console.error(err);
-      await showAlert("Database Purge Failed: " + (err.message || err), "ERROR", "error");
+      await showAlert(`${t('resetFailMsg')}: ${err.message || err}`, t('error'), 'error');
     } finally {
       setResetting(false);
     }
@@ -137,7 +212,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
     setProfileMessage(null);
     
     if (!name.trim()) {
-      setProfileMessage({ text: 'Full Name is required.', isError: true });
+      setProfileMessage({ text: t('fullNameRequiredError'), isError: true });
       return;
     }
 
@@ -151,11 +226,11 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         bankCode,
         ibanNumber
       });
-      setProfileMessage({ text: 'Your profile has been updated successfully!', isError: false });
+      setProfileMessage({ text: t('profileUpdatedSuccess'), isError: false });
       onRefreshUser();
     } catch (err: any) {
       console.error(err);
-      setProfileMessage({ text: err.message || 'Failed to update profile details.', isError: true });
+      setProfileMessage({ text: err.message || t('profileUpdateFailed'), isError: true });
     } finally {
       setSavingProfile(false);
     }
@@ -166,29 +241,29 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
     setPasswordMessage(null);
 
     if (!newPassword) {
-      setPasswordMessage({ text: 'Please enter a new security key (password).', isError: true });
+      setPasswordMessage({ text: t('enterNewPassError'), isError: true });
       return;
     }
 
     if (newPassword.length < 6) {
-      setPasswordMessage({ text: 'Security key must be at least 6 characters.', isError: true });
+      setPasswordMessage({ text: t('passMinLengthError'), isError: true });
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setPasswordMessage({ text: 'Passwords do not match.', isError: true });
+      setPasswordMessage({ text: t('passwordsMismatchError'), isError: true });
       return;
     }
 
     setSavingPassword(true);
     try {
       await dataService.changeOwnPassword(newPassword);
-      setPasswordMessage({ text: 'Your security key has been updated successfully!', isError: false });
+      setPasswordMessage({ text: t('passUpdatedSuccess'), isError: false });
       setNewPassword('');
       setConfirmPassword('');
     } catch (err: any) {
       console.error(err);
-      setPasswordMessage({ text: err.message || 'Failed to update security key. You may need to log out and log in again to perform this sensitive action.', isError: true });
+      setPasswordMessage({ text: err.message || t('passUpdateFailed'), isError: true });
     } finally {
       setSavingPassword(false);
     }
@@ -202,43 +277,46 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
     const newName = companyName.trim();
 
     if (!newId) {
-      setCompanyMessage({ text: 'Company ID cannot be empty.', isError: true });
+      setCompanyMessage({ text: t('companyIdEmptyError'), isError: true });
       return;
     }
     if (!newName) {
-      setCompanyMessage({ text: 'Company Name cannot be empty.', isError: true });
+      setCompanyMessage({ text: t('companyNameEmptyError'), isError: true });
       return;
     }
 
     setSavingCompany(true);
     try {
       await dataService.updateCompanyDetails(user.companyId || '', newId, newName);
-      setCompanyMessage({ text: 'Company details and all linked records updated successfully!', isError: false });
+      setCompanyMessage({ text: t('companyUpdatedSuccess'), isError: false });
       onRefreshUser();
     } catch (err: any) {
       console.error(err);
-      setCompanyMessage({ text: err.message || 'Failed to update company details.', isError: true });
+      setCompanyMessage({ text: err.message || t('companyUpdateFailed'), isError: true });
     } finally {
       setSavingCompany(false);
     }
   };
 
   return (
-    <div className="space-y-8 pb-10">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-8 pb-10 text-start">
       {/* HEADER SECTION */}
-      <div className={`bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 animate-fadeIn ${isRtl ? 'md:flex-row-reverse text-right' : 'text-left'}`}>
+      <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 animate-fadeIn">
         <div className="text-start">
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">{t('settingsHeader')}</h1>
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">{t('settingsSub')}</p>
         </div>
-        <div className={`px-6 py-4 bg-indigo-50/60 rounded-3xl border border-indigo-100/50 flex items-center gap-4 self-start md:self-auto ${isRtl ? 'flex-row-reverse' : ''}`}>
-          <div className="w-10 h-10 bg-indigo-600 rounded-2xl flex items-center justify-center text-white">
+        <div className="px-6 py-4 bg-indigo-50/60 rounded-3xl border border-indigo-100/50 flex items-center gap-4 self-start md:self-auto">
+          <div className="w-10 h-10 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shrink-0">
             <i className="fa-solid fa-building text-lg"></i>
           </div>
           <div className="text-start">
-            <p className="text-[9px] font-black text-indigo-500 uppercase tracking-widest">{t('activeCompany') || "Active Company"}</p>
+            <p className="text-[9px] font-black text-indigo-500 uppercase tracking-widest">{t('activeCompany')}</p>
             <p className="text-sm font-black text-slate-800 tracking-tight">{user.company || 'Absar Alomran Co.'}</p>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{t('companyIdFieldLabel') || "Company ID:"} <span className="font-black text-indigo-600 select-all bg-indigo-100/50 px-1.5 py-0.5 rounded">{user.companyId || 'ABSAR'}</span></p>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              {t('companyIdFieldLabel')}{' '}
+              <span className="font-black text-indigo-600 select-all bg-indigo-100/50 px-1.5 py-0.5 rounded" dir="ltr">{user.companyId || 'ABSAR'}</span>
+            </p>
           </div>
         </div>
       </div>
@@ -249,7 +327,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         {/* LEFT AVATAR SELECTION PANEL */}
         <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6">
           <div className="flex flex-col items-center text-center space-y-4">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest w-full text-start ml-1">{t('profilePhotoLabel') || "Profile Photo"}</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest w-full text-start ms-1">{t('profilePhotoLabel')}</p>
             <div className="relative group">
               <img 
                 src={avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'User')}`} 
@@ -264,12 +342,12 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
             <div>
               <h2 className="text-lg font-black text-slate-800 tracking-tight">{user.name}</h2>
               <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mt-0.5">{user.role === 'admin' ? t('admin') : t('employee')}</p>
-              <p className="text-xs font-bold font-mono text-slate-400 mt-1 select-all">{user.email}</p>
+              <p className="text-xs font-bold font-mono text-slate-400 mt-1 select-all" dir="ltr">{user.email}</p>
             </div>
           </div>
 
           <div className="border-t border-slate-100 pt-5 space-y-3">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest text-start ml-1">{t('selectPresetAvatar') || "Select Preset Avatar"}</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest text-start ms-1">{t('selectPresetAvatar')}</p>
             <div className="grid grid-cols-4 gap-3">
               {presetAvatars.map((url, i) => (
                 <button
@@ -282,7 +360,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                 >
                   <img src={url} className="w-full h-10 rounded-xl object-contain" alt={`preset-${i}`} referrerPolicy="no-referrer" />
                   {avatar === url && (
-                    <div className="absolute top-0 right-0 w-3.5 h-3.5 bg-indigo-600 text-white flex items-center justify-center rounded-bl-lg text-[7px]">
+                    <div className="absolute top-0 end-0 w-3.5 h-3.5 bg-indigo-600 text-white flex items-center justify-center rounded-es-lg text-[7px]">
                       <i className="fa-solid fa-check"></i>
                     </div>
                   )}
@@ -291,13 +369,14 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
             </div>
 
             <div className="pt-3">
-              <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('customPhotoUrl') || "Custom Photo URL"}</label>
+              <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('customPhotoUrl')}</label>
               <input 
                 type="url" 
+                dir="ltr"
                 placeholder="https://example.com/avatar.jpg"
                 value={avatar.startsWith('http') && !presetAvatars.includes(avatar) ? avatar : ''}
                 onChange={(e) => setAvatar(e.target.value)}
-                className={`w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 ${isRtl ? 'text-right' : 'text-left'}`}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start"
               />
             </div>
           </div>
@@ -307,70 +386,71 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         <div className="lg:col-span-2 space-y-8">
           
           {/* PROFILE FORM */}
-          <form onSubmit={handleUpdateProfile} className={`bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 ${isRtl ? 'text-right' : 'text-left'}`}>
-            <h2 className={`text-xl font-black text-slate-900 tracking-tight flex items-center gap-3 ${isRtl ? 'flex-row-reverse' : ''}`}>
+          <form onSubmit={handleUpdateProfile} className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 text-start">
+            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
               <i className="fa-solid fa-circle-user text-indigo-600"></i>
-              {t('personalInfoTitle')}
+              <span>{t('personalInfoTitle')}</span>
             </h2>
 
             {profileMessage && (
-              <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${isRtl ? 'flex-row-reverse' : ''} ${
+              <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
                 profileMessage.isError ? 'bg-rose-50 border-rose-100 text-rose-600' : 'bg-emerald-50 border-emerald-100 text-emerald-600'
               }`}>
-                <i className={`fa-solid ${profileMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base`}></i>
+                <i className={`fa-solid ${profileMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base shrink-0`}></i>
                 <span>{profileMessage.text}</span>
               </div>
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('fullNameLabel')}</label>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('fullNameLabel')}</label>
                 <input 
                   type="text" 
                   value={name} 
                   onChange={(e) => setName(e.target.value)} 
-                  className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 ${isRtl ? 'text-right' : 'text-left'}`} 
+                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start" 
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('deptLabel')}</label>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('deptLabel')}</label>
                 <input 
                   type="text" 
                   value={department} 
                   readOnly 
                   disabled 
-                  className={`w-full px-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-bold text-slate-500 cursor-not-allowed outline-none select-none ${isRtl ? 'text-right' : 'text-left'}`} 
+                  className="w-full px-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-bold text-slate-500 cursor-not-allowed outline-none select-none text-start" 
                 />
               </div>
             </div>
 
-            {/* Saudi WPS Banking details (for normal employees as well) */}
+            {/* Saudi WPS Banking details */}
             <div className="border-t border-slate-100 pt-6 space-y-4">
-              <h3 className={`text-[10px] font-black text-emerald-600 uppercase tracking-widest flex items-center gap-2 ${isRtl ? 'flex-row-reverse' : ''}`}>
+              <h3 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest flex items-center gap-2">
                 <i className="fa-solid fa-building-columns"></i>
-                {t('saudiWpsMudadBankingDetails') || "Saudi WPS / Mudad Banking Details"}
+                <span>{t('saudiWpsMudadBankingDetails')}</span>
               </h3>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('iqamaLabel') || "National ID / Iqama (10 digits)"}</label>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('iqamaLabel')}</label>
                   <input
                     type="text"
+                    dir="ltr"
                     maxLength={10}
                     value={iqamaNumber}
                     onChange={(e) => setIqamaNumber(e.target.value.replace(/\D/g, ''))}
-                    placeholder="e.g. 1023456789"
-                    className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all ${isRtl ? 'text-right' : 'text-left'}`}
+                    placeholder="1023456789"
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('bankCodeLabel') || "Bank Code"}</label>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('bankCodeLabel')}</label>
                   <select
                     value={bankCode}
                     onChange={(e) => setBankCode(e.target.value)}
                     className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none cursor-pointer focus:ring-2 focus:ring-emerald-500 transition-all text-slate-700"
                   >
-                    <option value="">{t('selectBank') || "— Select Bank —"}</option>
+                    <option value="">{t('selectBank')}</option>
                     <option value="RJHI">Al Rajhi Bank (RJHI)</option>
                     <option value="SNB">Saudi National Bank (SNB)</option>
                     <option value="INMA">Alinma Bank (INMA)</option>
@@ -382,34 +462,35 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   </select>
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('ibanLabel') || "IBAN Number (24 chars starting with SA)"}</label>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('ibanLabel')}</label>
                   <input
                     type="text"
+                    dir="ltr"
                     maxLength={24}
                     value={ibanNumber}
                     onChange={(e) => setIbanNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                    placeholder="e.g. SA1234567890123456789012"
-                    className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all ${isRtl ? 'text-right' : 'text-left'}`}
+                    placeholder="SA1234567890123456789012"
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
                   />
                 </div>
               </div>
             </div>
 
-            <div className={`flex justify-end border-t border-slate-100 pt-5 ${isRtl ? 'flex-row-reverse' : ''}`}>
+            <div className="flex justify-end border-t border-slate-100 pt-5">
               <button
                 type="submit"
                 disabled={savingProfile}
-                className={`px-8 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-50 flex items-center gap-2 ${isRtl ? 'flex-row-reverse' : ''}`}
+                className="px-8 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-50 flex items-center gap-2"
               >
                 {savingProfile ? (
                   <>
                     <i className="fa-solid fa-circle-notch fa-spin"></i>
-                    {t('loading')}
+                    <span>{t('loading')}</span>
                   </>
                 ) : (
                   <>
                     <i className="fa-solid fa-circle-check"></i>
-                    {t('saveProfileBtn')}
+                    <span>{t('saveProfileBtn')}</span>
                   </>
                 )}
               </button>
@@ -418,63 +499,64 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
           {/* COMPANY SETTINGS FORM (Admin Only) */}
           {user.role === 'admin' && (
-            <form onSubmit={handleUpdateCompany} className={`bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn ${isRtl ? 'text-right' : 'text-left'}`}>
-              <h2 className={`text-xl font-black text-slate-900 tracking-tight flex items-center gap-3 ${isRtl ? 'flex-row-reverse' : ''}`}>
+            <form onSubmit={handleUpdateCompany} className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
+              <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
                 <i className="fa-solid fa-building text-indigo-600"></i>
-                {t('companyProfileTitle')}
+                <span>{t('companyProfileTitle')}</span>
               </h2>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ml-1 text-start">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">
                 {t('companyProfileSub')}
               </p>
 
               {companyMessage && (
-                <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${isRtl ? 'flex-row-reverse' : ''} ${
+                <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
                   companyMessage.isError ? 'bg-rose-50 border-rose-100 text-rose-600' : 'bg-emerald-50 border-emerald-100 text-emerald-600'
                 }`}>
-                  <i className={`fa-solid ${companyMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base`}></i>
+                  <i className={`fa-solid ${companyMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base shrink-0`}></i>
                   <span>{companyMessage.text}</span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('companyDisplayName')}</label>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('companyDisplayName')}</label>
                   <input 
                     type="text" 
                     value={companyName} 
                     onChange={(e) => setCompanyName(e.target.value)} 
-                    className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 ${isRtl ? 'text-right' : 'text-left'}`} 
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start" 
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('companyRegId')}</label>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('companyRegId')}</label>
                   <input 
                     type="text" 
+                    dir="ltr"
                     value={companyId} 
                     onChange={(e) => setCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} 
-                    className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 ${isRtl ? 'text-right' : 'text-left'}`} 
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start" 
                   />
-                  <p className="text-[9px] text-slate-400 mt-1.5 ml-1 leading-relaxed text-start">
+                  <p className="text-[9px] text-slate-400 mt-1.5 ms-1 leading-relaxed text-start">
                     <span className="font-bold text-amber-500">{t('warning')}:</span> {t('companyWarning')}
                   </p>
                 </div>
               </div>
 
-              <div className={`flex justify-end border-t border-slate-100 pt-5 ${isRtl ? 'flex-row-reverse' : ''}`}>
+              <div className="flex justify-end border-t border-slate-100 pt-5">
                 <button
                   type="submit"
                   disabled={savingCompany}
-                  className={`px-8 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-50 flex items-center gap-2 ${isRtl ? 'flex-row-reverse' : ''}`}
+                  className="px-8 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-50 flex items-center gap-2"
                 >
                   {savingCompany ? (
                     <>
                       <i className="fa-solid fa-circle-notch fa-spin"></i>
-                      {t('savingCompany')}
+                      <span>{t('savingCompany')}</span>
                     </>
                   ) : (
                     <>
                       <i className="fa-solid fa-floppy-disk"></i>
-                      {t('saveCompanyBtn')}
+                      <span>{t('saveCompanyBtn')}</span>
                     </>
                   )}
                 </button>
@@ -484,27 +566,27 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
           {/* MULTI-COMPANY MANAGER (Admin Only) */}
           {user.role === 'admin' && (
-            <div className={`bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn ${isRtl ? 'text-right' : 'text-left'}`}>
-              <h2 className={`text-xl font-black text-slate-900 tracking-tight flex items-center gap-3 ${isRtl ? 'flex-row-reverse' : ''}`}>
+            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
+              <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
                 <i className="fa-solid fa-arrows-spin text-emerald-600"></i>
-                {t('multiCompanyTitle') || "Multi-Company switching"}
+                <span>{t('multiCompanyTitle')}</span>
               </h2>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ml-1 text-start">
-                {t('multiCompanySub') || "Switch between multiple registered companies instantly, or link additional company accounts to manage."}
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">
+                {t('multiCompanySub')}
               </p>
 
               {/* Company list / Context switch */}
               <div className="space-y-3">
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ml-1 text-start">{t('linkedCompanies') || "Your Linked Companies"}</label>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ms-1 text-start">{t('linkedCompanies')}</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Active Company */}
-                  <div className="p-4 bg-emerald-50/60 border border-emerald-100/80 rounded-2xl flex items-center justify-between">
-                    <div className="text-start">
-                      <span className="inline-flex px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black rounded uppercase tracking-widest mb-1">{t('activeContext') || "Active Context"}</span>
-                      <p className="font-bold text-xs text-slate-800">{user.company || 'Main Company'}</p>
-                      <p className="text-[10px] font-mono font-bold text-slate-400 mt-0.5">{user.companyId}</p>
+                  <div className="p-4 bg-emerald-50/60 border border-emerald-100/80 rounded-2xl flex items-center justify-between gap-3">
+                    <div className="text-start min-w-0">
+                      <span className="inline-flex px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black rounded uppercase tracking-widest mb-1">{t('activeContext')}</span>
+                      <p className="font-bold text-xs text-slate-800 truncate">{user.company || 'Main Company'}</p>
+                      <p className="text-[10px] font-mono font-bold text-slate-400 mt-0.5" dir="ltr">{user.companyId}</p>
                     </div>
-                    <span className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">
+                    <span className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
                       <i className="fa-solid fa-check"></i>
                     </span>
                   </div>
@@ -513,17 +595,17 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   {(user.allowedCompanies || []).filter(cid => cid !== user.companyId).map(cid => (
                     <div
                       key={cid}
-                      className="p-4 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/50 hover:border-slate-300 rounded-2xl flex items-center justify-between group transition-all"
+                      className="p-4 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/50 hover:border-slate-300 rounded-2xl flex items-center justify-between gap-3 group transition-all"
                     >
                       <button
                         type="button"
                         onClick={() => handleSwitchCompanyContext(cid)}
-                        className="flex-1 text-start outline-none"
+                        className="flex-1 text-start outline-none min-w-0"
                       >
                         <span className="inline-flex px-1.5 py-0.5 bg-slate-200 text-slate-600 text-[8px] font-black rounded uppercase tracking-widest mb-1">{t('clickToSwitch')}</span>
-                        <p className="font-bold text-xs text-slate-800">{cid}</p>
+                        <p className="font-bold text-xs text-slate-800 font-mono truncate">{cid}</p>
                       </button>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleSwitchCompanyContext(cid)}
@@ -548,45 +630,46 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
               {/* Form to link a new company */}
               <form onSubmit={handleLinkCompany} className="border-t border-slate-100 pt-6 space-y-4">
-                <h3 className={`text-[10px] font-black text-indigo-600 uppercase tracking-widest flex items-center gap-2`}>
+                <h3 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest flex items-center gap-2">
                   <i className="fa-solid fa-circle-plus"></i>
-                  {t('linkAnotherCompany')}
+                  <span>{t('linkAnotherCompany')}</span>
                 </h3>
 
                 {linkMessage && (
                   <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
                     linkMessage.isError ? 'bg-rose-50 border-rose-100 text-rose-600' : 'bg-emerald-50 border-emerald-100 text-emerald-600'
                   }`}>
-                    <i className={`fa-solid ${linkMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base`}></i>
+                    <i className={`fa-solid ${linkMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base shrink-0`}></i>
                     <span>{linkMessage.text}</span>
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                   <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('companyIdFieldLinkLabel')}</label>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('companyIdFieldLinkLabel')}</label>
                     <input
                       type="text"
-                      placeholder="e.g. COMPANY2"
+                      dir="ltr"
+                      placeholder="COMPANY2"
                       value={linkCompanyId}
                       onChange={(e) => setLinkCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                      className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono text-xs focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 ${isRtl ? 'text-right' : 'text-left'}`}
+                      className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono text-xs focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={linkingCompany || !linkCompanyId.trim()}
-                    className={`w-full px-6 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-40 flex items-center justify-center gap-2`}
+                    className="w-full px-6 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-40 flex items-center justify-center gap-2"
                   >
                     {linkingCompany ? (
                       <>
                         <i className="fa-solid fa-circle-notch fa-spin"></i>
-                        {t('linking')}
+                        <span>{t('linking')}</span>
                       </>
                     ) : (
                       <>
                         <i className="fa-solid fa-link"></i>
-                        {t('linkBtn')}
+                        <span>{t('linkBtn')}</span>
                       </>
                     )}
                   </button>
@@ -595,61 +678,177 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
             </div>
           )}
 
-          {/* PASSWORD RESET FORM */}
-          <form onSubmit={handleUpdatePassword} className={`bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 ${isRtl ? 'text-right' : 'text-left'}`}>
-            <h2 className={`text-xl font-black text-slate-900 tracking-tight flex items-center gap-3 ${isRtl ? 'flex-row-reverse' : ''}`}>
-              <i className="fa-solid fa-shield-halved text-rose-500"></i>
-              {t('passResetTitle')}
+          {/* NOTIFICATIONS & ALERT PREFERENCES */}
+          <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
+            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+              <i className="fa-solid fa-bell text-indigo-600"></i>
+              <span>{t('notificationSettingsTitle')}</span>
             </h2>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ml-1 text-start">{t('passResetSub')}</p>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">
+              {t('notificationSettingsSub')}
+            </p>
+
+            {notifFeedback && (
+              <div
+                className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
+                  notifFeedback.isError
+                    ? 'bg-rose-50 border-rose-100 text-rose-600'
+                    : 'bg-emerald-50 border-emerald-100 text-emerald-600'
+                }`}
+              >
+                <i
+                  className={`fa-solid ${
+                    notifFeedback.isError ? 'fa-circle-exclamation' : 'fa-circle-check'
+                  } text-base shrink-0`}
+                ></i>
+                <span>{notifFeedback.text}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Primary Email Alerts Card */}
+              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-900 flex items-center gap-2">
+                      <i className="fa-solid fa-envelope text-indigo-600"></i>
+                      <span>{t('emailPrimaryTitle')}</span>
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        notifCapabilities?.emailConfigured
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {loadingNotifs
+                        ? '...'
+                        : notifCapabilities?.emailConfigured
+                          ? t('active')
+                          : t('emailSetupPendingShort')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">{t('emailPrimaryDesc')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSendTestEmail}
+                  disabled={sendingTestEmail || loadingNotifs}
+                  className="h-9 px-4 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 self-start"
+                >
+                  <i className={`fa-solid ${sendingTestEmail ? 'fa-circle-notch fa-spin' : 'fa-paper-plane'}`}></i>
+                  <span>{t('sendTestEmailBtn')}</span>
+                </button>
+              </div>
+
+              {/* Optional Browser Push Card */}
+              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-900 flex items-center gap-2">
+                      <i className="fa-solid fa-mobile-screen-button text-slate-700"></i>
+                      <span>{t('optionalPushTitle')}</span>
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        pushStatus?.permission === 'granted' &&
+                        (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {loadingNotifs
+                        ? '...'
+                        : pushStatus?.permission === 'granted' &&
+                            (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+                          ? t('active')
+                          : t('optionalLabel')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">{t('optionalPushDesc')}</p>
+                </div>
+                {pushStatus?.supported === false ? (
+                  <p className="text-[11px] font-semibold text-slate-500">{t('pushUnsupportedNote')}</p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleToggleOptionalPush}
+                    disabled={togglingPush || loadingNotifs}
+                    className={`h-9 px-4 rounded-xl font-bold text-xs border transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 self-start ${
+                      pushStatus?.permission === 'granted' &&
+                      (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+                        ? 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'
+                        : 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    <i className="fa-solid fa-bell"></i>
+                    <span>
+                      {pushStatus?.permission === 'granted' &&
+                      (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+                        ? t('disablePushBtn')
+                        : t('enablePushBtn')}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* PASSWORD RESET FORM */}
+          <form onSubmit={handleUpdatePassword} className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 text-start">
+            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+              <i className="fa-solid fa-shield-halved text-rose-500"></i>
+              <span>{t('passResetTitle')}</span>
+            </h2>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">{t('passResetSub')}</p>
 
             {passwordMessage && (
-              <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${isRtl ? 'flex-row-reverse' : ''} ${
+              <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
                 passwordMessage.isError ? 'bg-rose-50 border-rose-100 text-rose-600' : 'bg-emerald-50 border-emerald-100 text-emerald-600'
               }`}>
-                <i className={`fa-solid ${passwordMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base`}></i>
+                <i className={`fa-solid ${passwordMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base shrink-0`}></i>
                 <span>{passwordMessage.text}</span>
               </div>
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('newPassLabel')}</label>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('newPassLabel')}</label>
                 <input 
                   type="password" 
-                  placeholder="Min. 6 characters"
+                  placeholder={t('min6CharsHint')}
                   value={newPassword} 
                   onChange={(e) => setNewPassword(e.target.value)} 
-                  className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-rose-500 outline-none transition-all ${isRtl ? 'text-right' : 'text-left'}`} 
+                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-rose-500 outline-none transition-all text-start" 
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('confirmPassLabel')}</label>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('confirmPassLabel')}</label>
                 <input 
                   type="password" 
-                  placeholder="Repeat new password"
+                  placeholder={t('repeatPasswordHint')}
                   value={confirmPassword} 
                   onChange={(e) => setConfirmPassword(e.target.value)} 
-                  className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-rose-500 outline-none transition-all ${isRtl ? 'text-right' : 'text-left'}`} 
+                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-rose-500 outline-none transition-all text-start" 
                 />
               </div>
             </div>
 
-            <div className={`flex justify-end border-t border-slate-100 pt-5 ${isRtl ? 'flex-row-reverse' : ''}`}>
+            <div className="flex justify-end border-t border-slate-100 pt-5">
               <button
                 type="submit"
                 disabled={savingPassword}
-                className={`px-8 py-3.5 bg-rose-500 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-rose-600 transition-all shadow-xl shadow-rose-100 disabled:opacity-50 flex items-center gap-2 ${isRtl ? 'flex-row-reverse' : ''}`}
+                className="px-8 py-3.5 bg-rose-500 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-rose-600 transition-all shadow-xl shadow-rose-100 disabled:opacity-50 flex items-center gap-2"
               >
                 {savingPassword ? (
                   <>
                     <i className="fa-solid fa-circle-notch fa-spin"></i>
-                    {t('savingPass')}
+                    <span>{t('savingPass')}</span>
                   </>
                 ) : (
                   <>
                     <i className="fa-solid fa-key"></i>
-                    {t('savePassBtn')}
+                    <span>{t('savePassBtn')}</span>
                   </>
                 )}
               </button>
@@ -660,20 +859,20 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
       </div>
 
-      {/* 🚨 DANGER ZONE (Admin Only) */}
+      {/* DANGER ZONE (Admin Only) */}
       {user.role === 'admin' && (
-        <div className={`mt-8 p-8 bg-rose-50/40 border border-rose-100 rounded-[2.5rem] space-y-6 ${isRtl ? 'text-right' : 'text-left'}`}>
+        <div className="mt-8 p-8 bg-rose-50/40 border border-rose-100 rounded-[2.5rem] space-y-6 text-start">
           <div>
-            <h2 className={`text-xl font-black text-rose-950 tracking-tight flex items-center gap-2 ${isRtl ? 'flex-row-reverse' : ''}`}>
+            <h2 className="text-xl font-black text-rose-950 tracking-tight flex items-center gap-2">
               <i className="fa-solid fa-triangle-exclamation text-rose-600"></i>
-              {t('dangerZoneTitle')}
+              <span>{t('dangerZoneTitle')}</span>
             </h2>
             <p className="text-rose-700/80 text-xs font-semibold mt-1 text-start">
               {t('dangerZoneSub')}
             </p>
           </div>
 
-          <div className={`flex flex-col md:flex-row md:items-center justify-between p-6 bg-white border border-rose-100 rounded-2xl gap-4 shadow-sm ${isRtl ? 'md:flex-row-reverse' : ''}`}>
+          <div className="flex flex-col md:flex-row md:items-center justify-between p-6 bg-white border border-rose-100 rounded-2xl gap-4 shadow-sm">
             <div className="space-y-1 text-start">
               <h3 className="font-bold text-slate-950 text-sm">{t('resetSystemTitle')}</h3>
               <p className="text-slate-500 text-xs max-w-xl leading-relaxed">
@@ -686,9 +885,9 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
               className="px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs uppercase tracking-widest rounded-xl shadow-lg shadow-rose-100 transition-all flex-shrink-0 disabled:opacity-50"
             >
               {resetting ? (
-                <span className={`flex items-center gap-2 ${isRtl ? 'flex-row-reverse' : ''}`}>
+                <span className="flex items-center gap-2">
                   <i className="fa-solid fa-circle-notch fa-spin"></i>
-                  {t('resettingText')}
+                  <span>{t('resettingText')}</span>
                 </span>
               ) : (
                 t('resetDbBtn')

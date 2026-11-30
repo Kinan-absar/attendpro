@@ -2,8 +2,10 @@
 import React, { useEffect } from 'react';
 // @ts-ignore: virtual module provided by vite-plugin-pwa
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { useLanguage } from '../utils/LanguageContext';
 
 const ReloadPrompt: React.FC = () => {
+  const { t, isRtl } = useLanguage();
   const {
     offlineReady: [offlineReady, setOfflineReady],
     needRefresh: [needRefresh, setNeedRefresh],
@@ -59,36 +61,36 @@ const ReloadPrompt: React.FC = () => {
   if (!offlineReady && !needRefresh) return null;
 
   return (
-    <div className="fixed bottom-24 left-4 right-4 md:left-auto md:right-8 md:bottom-8 z-[2000] animate-fadeIn no-print">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed bottom-24 start-4 end-4 md:start-auto md:end-8 md:bottom-8 z-[2000] animate-fadeIn no-print">
       <div className="bg-slate-900 text-white p-5 rounded-[2rem] shadow-2xl border border-white/10 flex items-center justify-between gap-4 max-w-md">
-        <div className="flex items-center gap-4">
-          <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${needRefresh ? 'bg-indigo-500 animate-pulse' : 'bg-emerald-500'}`}>
+        <div className="flex items-center gap-4 min-w-0">
+          <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${needRefresh ? 'bg-indigo-500 animate-pulse' : 'bg-emerald-500'}`}>
             <i className={`fa-solid ${needRefresh ? 'fa-cloud-arrow-down' : 'fa-check'} text-sm`}></i>
           </div>
-          <div>
+          <div className="text-start min-w-0">
             <p className="text-xs font-black uppercase tracking-widest leading-none mb-1">
-              {needRefresh ? 'Update Available' : 'App Ready'}
+              {needRefresh ? t('updateAvailableTitle') : t('appReadyTitle')}
             </p>
             <p className="text-[10px] font-medium text-slate-400">
-              {needRefresh ? 'A newer version is ready to install.' : 'You can now use this app offline.'}
+              {needRefresh ? t('updateAvailableDesc') : t('appReadyDesc')}
             </p>
           </div>
         </div>
         
-        <div className="flex gap-2">
+        <div className="flex gap-2 shrink-0">
           {needRefresh && (
             <button
               onClick={() => updateServiceWorker(true)}
               className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg active:scale-95"
             >
-              Update
+              {t('updateNowBtn')}
             </button>
           )}
           <button
             onClick={close}
             className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
           >
-            Dismiss
+            {t('dismissBtn')}
           </button>
         </div>
       </div>

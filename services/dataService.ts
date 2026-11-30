@@ -11,8 +11,12 @@ import {
   updateDoc,
   setDoc,
   deleteDoc,
+  getDocFromServer,
+  runTransaction,
   Timestamp,
-  writeBatch
+  writeBatch,
+  onSnapshot,
+  Unsubscribe
 } from 'firebase/firestore';
 import {
   signInWithEmailAndPassword,
@@ -27,7 +31,89 @@ import {
 } from 'firebase/auth';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { auth, db, firebaseConfig } from '../firebase';
-import { AttendanceRecord, User, MonthlyReport, Project, ShiftSchedule, Holiday, Broadcast, Company } from '../types';
+import {
+  AppNotification,
+  ApprovalRole,
+  ApprovalWorkflow,
+  AttendanceRecord,
+  Broadcast,
+  Company,
+  EmployeeRequest,
+  EmployeeRequestType,
+  Holiday,
+  MaterialQuotation,
+  MaterialRequest,
+  MaterialRequestItem,
+  MaterialRequestType,
+  MonthlyReport,
+  NotificationCapabilities,
+  Project,
+  PushSubscriptionRecord,
+  RequestAttachment,
+  RequestCategory,
+  RequestPriority,
+  ShiftSchedule,
+  User,
+  WorkflowCategory,
+  WorkflowStep
+} from '../types';
+import {
+  applyCancellation,
+  applyStepDecision,
+  buildDefaultWorkflowSeeds,
+  buildRequestSequenceDocId,
+  calculateMaterialTotalCost,
+  canUserActOnRequest,
+  canUserUploadMaterialQuotations,
+  computeViewerUids,
+  extractMaxSequenceNumber,
+  formatLocalDateYmd,
+  formatSequenceRequestCode,
+  generateRequestCode,
+  getUserAssignedProjects,
+  initializeRequestStepsFromWorkflow,
+  isValidMaterialDeliveryDate,
+  MAX_MATERIAL_ATTACHMENTS,
+  MAX_MATERIAL_ITEMS,
+  MAX_MATERIAL_QUOTATIONS,
+  parseLocalDateYmd,
+  resolveWorkflowForProject
+} from '../utils/workflowEngine';
+import {
+  buildCancellationNotifications,
+  buildDecisionNotifications,
+  buildNewRequestNotifications,
+  buildNewUserActivationNotifications,
+  NotificationDispatchPlan
+} from '../utils/notificationEngine';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId: string | undefined;
+    email: string | null | undefined;
+    emailVerified: boolean | undefined;
+    isAnonymous: boolean | undefined;
+    tenantId: string | null | undefined;
+    providerInfo: {
+      providerId: string;
+      displayName: string | null;
+      email: string | null;
+      photoUrl: string | null;
+    }[];
+  };
+}
 
 const USERS = 'users';
 const ATTENDANCE = 'attendance';
@@ -38,6 +124,12 @@ const HOLIDAYS = 'holidays';
 const BROADCASTS = 'broadcasts';
 const PAYROLL_ADJUSTMENTS = 'payroll_adjustments';
 const COMPANIES = 'companies';
+const APPROVAL_WORKFLOWS = 'approval_workflows';
+const EMPLOYEE_REQUESTS = 'employee_requests';
+const MATERIAL_REQUESTS = 'material_requests';
+const REQUEST_SEQUENCES = 'request_sequences';
+const NOTIFICATIONS = 'notifications';
+const PUSH_SUBSCRIPTIONS = 'push_subscriptions';
 
 class DataService {
   private currentUser: User | null = null;
@@ -59,6 +151,41 @@ class DataService {
   private ensureAuth() {
     if (!this.currentUser) {
       throw new Error("UNAUTHORIZED: Please sign in.");
+    }
+  }
+
+  private handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
+    const errInfo: FirestoreErrorInfo = {
+      error: error instanceof Error ? error.message : String(error),
+      authInfo: {
+        userId: auth.currentUser?.uid,
+        email: auth.currentUser?.email,
+        emailVerified: auth.currentUser?.emailVerified,
+        isAnonymous: auth.currentUser?.isAnonymous,
+        tenantId: auth.currentUser?.tenantId,
+        providerInfo: (auth.currentUser?.providerData || []).map((provider) => ({
+          providerId: provider.providerId,
+          displayName: provider.displayName,
+          email: provider.email,
+          photoUrl: provider.photoURL,
+        })),
+      },
+      operationType,
+      path,
+    };
+    console.error('Firestore Error:', JSON.stringify(errInfo));
+    throw new Error(errInfo.error);
+  }
+
+  async testConnection(): Promise<boolean> {
+    try {
+      await getDocFromServer(doc(db, 'config', 'connection_check'));
+      return true;
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('the client is offline')) {
+        console.error('Please check your Firebase configuration: client is offline.');
+      }
+      return false;
     }
   }
 
@@ -142,37 +269,24 @@ class DataService {
     }
   }
 
-  async registerCompany(companyId: string, companyName: string): Promise<void> {
+  async registerCompany(companyId: string, companyName: string, ownerId?: string): Promise<void> {
     const cid = companyId.trim().toUpperCase();
-    try {
-      const snap = await getDoc(doc(db, COMPANIES, cid));
-      if (snap.exists()) {
-        throw new Error(`Company ID "${cid}" is already registered. Please choose another.`);
-      }
-      await setDoc(doc(db, COMPANIES, cid), {
-        id: cid,
-        name: companyName.trim(),
-        companyName: companyName.trim(),
-        plan: 'free',
-        employeeLimit: 5,
-        employeeCount: 0,
-        subscriptionStatus: 'active',
-        trialEnds: null,
-        subscriptionStart: new Date(),
-        subscriptionEnd: null,
-        paymentProvider: null,
-        customerId: null,
-        subscriptionId: null,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      });
-    } catch (e: any) {
-      if (e.code === 'permission-denied' || e.message?.toLowerCase().includes('permission')) {
-        console.warn("Permission denied when registering company; allowing flow to proceed.", e);
-        return; // Graceful fallback
-      }
-      throw e;
+    const snap = await getDoc(doc(db, COMPANIES, cid));
+    if (snap.exists()) {
+      throw new Error(`Company ID "${cid}" is already registered. Please choose another.`);
     }
+    if (!ownerId) {
+      return;
+    }
+    await setDoc(doc(db, COMPANIES, cid), {
+      id: cid,
+      name: companyName.trim(),
+      companyName: companyName.trim(),
+      ownerId,
+      employeeCount: 1,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
   }
 
   async signUp(
@@ -190,55 +304,62 @@ class DataService {
 
     if (isNewCompany) {
       if (!companyName) throw new Error("Company name is required to register a new company.");
-      await this.registerCompany(cid, companyName);
+      const existingSnap = await getDoc(doc(db, COMPANIES, cid));
+      if (existingSnap.exists()) {
+        throw new Error(`Company ID "${cid}" is already registered. Please choose another.`);
+      }
     } else {
       const company = await this.getCompanyDetails(cid);
       if (!company) {
         throw new Error(`Company ID "${cid}" does not exist. Please verify with your HR or Admin.`);
       }
-      const isPaidPlan = company.plan !== 'free';
-      const status = company.subscriptionStatus || 'active';
-      if (isPaidPlan && status !== 'active') {
-        throw new Error(`Registration blocked: The company subscription is currently ${status.toUpperCase()}. Please contact the company Admin to reactivate.`);
-      }
-      const limit = company.employeeLimit ?? 5;
-      
-      // Dynamically query USERS collection directly to find the live employee count
-      const qUsers = query(collection(db, USERS), where('companyId', '==', cid.trim().toUpperCase()));
-      const usersSnap = await getDocs(qUsers);
-      const count = usersSnap.size;
-
-      if (count >= limit) {
-        throw new Error(`Registration blocked: The company "${company.companyName || company.name || cid}" has reached its limit of ${limit} employees on the "${company.plan || 'free'}" plan. Please contact the company Admin to upgrade.`);
-      }
     }
 
     // Get company details for the profile
-    let finalCompanyName = companyName || 'Corporate';
-    if (cid === 'ABSAR') {
-      finalCompanyName = 'Absar Alomran Co.';
-    } else if (cid === 'KOKO') {
-      finalCompanyName = 'KIKI';
-    }
-    try {
-      const compSnap = await getDoc(doc(db, COMPANIES, cid));
-      if (compSnap.exists()) {
-        finalCompanyName = compSnap.data()?.name || finalCompanyName;
+    let finalCompanyName = companyName?.trim() || 'Corporate';
+    if (!isNewCompany) {
+      if (cid === 'ABSAR') {
+        finalCompanyName = 'Absar Alomran Co.';
+      } else if (cid === 'KOKO') {
+        finalCompanyName = 'KIKI';
       }
-    } catch (e: any) {
-      console.warn("Permission restricted when fetching company details; using fallback name.", e);
+      try {
+        const compSnap = await getDoc(doc(db, COMPANIES, cid));
+        if (compSnap.exists()) {
+          finalCompanyName = compSnap.data()?.name || finalCompanyName;
+        }
+      } catch (e: any) {
+        console.warn("Permission restricted when fetching company details; using fallback name.", e);
+      }
     }
 
-    // Create Auth User
+    // Create Auth User first so Firestore rules see an authenticated caller
     const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
     const uid = cred.user.uid;
 
+    // For a new company founder, create the company doc (with ownerId = uid)
+    // BEFORE creating users/{uid} with role = 'admin', so rules can verify ownership atomically.
+    if (isNewCompany && companyName) {
+      await setDoc(doc(db, COMPANIES, cid), {
+        id: cid,
+        name: companyName.trim(),
+        companyName: companyName.trim(),
+        ownerId: uid,
+        employeeCount: 1,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      });
+    }
+
+    const isPendingJoin = !isNewCompany;
     const userProfile: Omit<User, 'id'> = {
       email: normalizedEmail,
       name: name.trim(),
       employeeId: employeeId.trim(),
       department: department.trim() || 'Operations',
       role: isNewCompany ? 'admin' : 'employee',
+      disabled: isPendingJoin,
+      activationStatus: isPendingJoin ? 'pending' : 'active',
       company: finalCompanyName,
       companyId: cid,
       grossSalary: 0,
@@ -249,40 +370,25 @@ class DataService {
       avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random`
     };
 
-    // First, save the user profile document so that subsequent security rules checks (e.g., belongsToCompany) succeed
     await setDoc(doc(db, USERS, uid), this.sanitize(userProfile));
 
-    // Now securely register/update company document in Firestore under the authenticated user session
-    if (isNewCompany && companyName) {
-      try {
-        await setDoc(doc(db, COMPANIES, cid), {
-          id: cid,
-          name: companyName.trim(),
-          companyName: companyName.trim(),
-          ownerId: uid,
-          plan: 'free',
-          employeeLimit: 5,
-          employeeCount: 1,
-          subscriptionStatus: 'active',
-          trialEnds: null,
-          subscriptionStart: new Date(),
-          subscriptionEnd: null,
-          paymentProvider: null,
-          customerId: null,
-          subscriptionId: null,
-          createdAt: new Date(),
-          updatedAt: new Date()
-        }, { merge: true });
-        console.log(`[SignUp] Successfully registered company ${cid} with name ${companyName} under authenticated user.`);
-      } catch (e: any) {
-        console.warn("[SignUp] Failed to write company document after auth (non-fatal):", e);
-      }
-    } else {
+    if (!isNewCompany) {
       await this.incrementEmployeeCount(cid, 1);
     }
 
     const user: User = { id: uid, ...userProfile } as User;
     this.currentUser = user;
+
+    if (isPendingJoin) {
+      try {
+        const staff = await this.getCompanyStaffDirectory();
+        const plans = buildNewUserActivationNotifications(user, staff);
+        await this.persistAndDispatchNotificationPlans(plans, cid, user);
+      } catch (notifErr) {
+        console.warn('[Non-fatal] Failed notifying admins of pending signup:', notifErr);
+      }
+    }
+
     return user;
   }
 
@@ -316,29 +422,14 @@ class DataService {
     return resolvedUser;
   }
 
-  async adminCreateUser(userData: Partial<User>, password: string) {
+  async adminCreateUser(
+    userData: Partial<User>,
+    password: string,
+    options?: { skipViewerSync?: boolean }
+  ) {
     this.ensureAdmin();
     
-    const companyId = this.currentUser?.companyId || 'ABSAR';
-    const company = await this.getCompanyDetails(companyId);
-    if (company) {
-      const isPaidPlan = company.plan !== 'free';
-      const status = company.subscriptionStatus || 'active';
-      if (isPaidPlan && status !== 'active') {
-        throw new Error(`Cannot add employee: Your company's subscription is currently ${status.toUpperCase()}. Please go to the Subscription page to complete payment.`);
-      }
-      const limit = company.employeeLimit ?? 5;
-      
-      // Dynamically query USERS collection directly to find the live employee count
-      const qUsers = query(collection(db, USERS), where('companyId', '==', companyId.trim().toUpperCase()));
-      const usersSnap = await getDocs(qUsers);
-      const count = usersSnap.size;
-
-      if (count >= limit) {
-        throw new Error(`Cannot add employee: Your company has reached its limit of ${limit} employees on the "${company.plan || 'free'}" plan. Please go to the Subscription page to upgrade.`);
-      }
-    }
-
+    const companyId = (this.currentUser?.companyId || 'ABSAR').trim().toUpperCase();
     const normalizedEmail = (userData.email || '').trim().toLowerCase();
 
     // Pre-check if user already exists in Firestore under any company
@@ -347,14 +438,14 @@ class DataService {
     if (!querySnap.empty) {
       const existingUser = querySnap.docs[0].data();
       const existingCid = (existingUser.companyId || '').trim().toUpperCase();
-      if (existingCid === companyId.trim().toUpperCase()) {
+      if (existingCid === companyId) {
         throw new Error(`The employee with email "${normalizedEmail}" is already registered in your company.`);
       } else {
         throw new Error(`The email "${normalizedEmail}" is already registered with another company. To add them, they must log in to their account and link your Company ID (${companyId}) to their profile.`);
       }
     }
 
-    const appName = `AdminUserCreator-${Date.now()}`;
+    const appName = `AdminUserCreator-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const secondaryApp = initializeApp(firebaseConfig, appName);
     const secondaryAuth = getAuth(secondaryApp);
 
@@ -363,12 +454,25 @@ class DataService {
       const cred = await createUserWithEmailAndPassword(secondaryAuth, normalizedEmail, password);
       const uid = cred.user.uid;
 
-      const userProfile = {
+      const normalizedIban = userData.ibanNumber
+        ? String(userData.ibanNumber).replace(/\s+/g, '').toUpperCase()
+        : undefined;
+      const normalizedBankCode = userData.bankCode
+        ? String(userData.bankCode).trim().toUpperCase()
+        : undefined;
+      const normalizedIqama = userData.iqamaNumber
+        ? String(userData.iqamaNumber).trim()
+        : undefined;
+
+      const userProfile: Record<string, any> = {
         name: userData.name || 'New Staff',
         email: normalizedEmail,
         employeeId: userData.employeeId || 'Pending',
-        department: userData.department || 'Pending',
+        department: userData.department || 'Operations',
         role: userData.role || 'employee',
+        workflowRoles: Array.isArray(userData.workflowRoles) ? Array.from(new Set(userData.workflowRoles)) : [],
+        disabled: userData.disabled ?? false,
+        activationStatus: (userData.disabled ? 'suspended' : 'active') as 'active' | 'suspended',
         grossSalary: Number(userData.grossSalary || 0),
         standardHours: Number(userData.standardHours || 0),
         company: this.currentUser?.company || 'Absar Alomran Co.',
@@ -378,11 +482,21 @@ class DataService {
         isOnLeave: userData.isOnLeave ?? false,
         leaveStartDate: userData.leaveStartDate || null,
         leaveEndDate: userData.leaveEndDate || null,
+        basicSalary: userData.basicSalary !== undefined && userData.basicSalary !== null ? Number(userData.basicSalary) : 0,
+        housingAllowance: userData.housingAllowance !== undefined && userData.housingAllowance !== null ? Number(userData.housingAllowance) : 0,
+        otherAllowances: userData.otherAllowances !== undefined && userData.otherAllowances !== null ? Number(userData.otherAllowances) : 0,
         avatar: userData.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name || 'User')}&background=random`
       };
 
+      if (normalizedIqama) userProfile.iqamaNumber = normalizedIqama;
+      if (normalizedBankCode) userProfile.bankCode = normalizedBankCode;
+      if (normalizedIban) userProfile.ibanNumber = normalizedIban;
+
       await setDoc(doc(db, USERS, uid), this.sanitize(userProfile));
       await this.incrementEmployeeCount(companyId, 1);
+      if (!options?.skipViewerSync) {
+        await this.syncOpenRequestsViewerUids(companyId);
+      }
       return uid;
     } catch (error: any) {
       if (error.code === 'auth/email-already-in-use') {
@@ -392,6 +506,46 @@ class DataService {
     } finally {
       await deleteApp(secondaryApp);
     }
+  }
+
+  async bulkCreateEmployees(
+    entries: Array<{ rowNumber: number; userData: Partial<User>; password: string }>,
+    onProgress?: (completed: number, total: number) => void
+  ): Promise<{
+    createdCount: number;
+    createdIds: string[];
+    failed: Array<{ rowNumber: number; email: string; name: string; error: string }>;
+  }> {
+    this.ensureAdmin();
+    const companyId = (this.currentUser?.companyId || 'ABSAR').trim().toUpperCase();
+    const createdIds: string[] = [];
+    const failed: Array<{ rowNumber: number; email: string; name: string; error: string }> = [];
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      try {
+        const uid = await this.adminCreateUser(entry.userData, entry.password, { skipViewerSync: true });
+        createdIds.push(uid);
+      } catch (err: any) {
+        failed.push({
+          rowNumber: entry.rowNumber,
+          email: entry.userData.email || '',
+          name: entry.userData.name || '',
+          error: err?.message || 'Failed to create user'
+        });
+      }
+      onProgress?.(i + 1, entries.length);
+    }
+
+    if (createdIds.length > 0) {
+      await this.syncOpenRequestsViewerUids(companyId);
+    }
+
+    return {
+      createdCount: createdIds.length,
+      createdIds,
+      failed
+    };
   }
 
   async resolveAndCorrectCompanyName(user: User): Promise<User> {
@@ -487,14 +641,17 @@ class DataService {
         this.currentUser = user;
         localStorage.setItem('last_known_user', JSON.stringify(user));
         
-        try {
-          if (this.currentUser.role === 'admin') {
-            await this.processAllAutoClosures();
-          } else {
-            await this.processAutoClosures(fbUser.uid);
+        const isAccountBlocked = Boolean(this.currentUser.disabled) || this.currentUser.activationStatus === 'pending';
+        if (!isAccountBlocked) {
+          try {
+            if (this.currentUser.role === 'admin') {
+              await this.processAllAutoClosures();
+            } else {
+              await this.processAutoClosures(fbUser.uid);
+            }
+          } catch (e) {
+            console.error("Auth init auto-close error:", e);
           }
-        } catch (e) {
-          console.error("Auth init auto-close error:", e);
         }
         
         onUser(this.currentUser);
@@ -524,10 +681,16 @@ class DataService {
 
   async getCurrentUserDoc(userId: string): Promise<User | null> {
     try {
-      const snap = await getDoc(doc(db, USERS, userId));
+      let snap;
+      try {
+        snap = await getDocFromServer(doc(db, USERS, userId));
+      } catch {
+        snap = await getDoc(doc(db, USERS, userId));
+      }
       if (!snap.exists()) return null;
       const user = { id: userId, email: auth.currentUser?.email || '', ...snap.data() } as User;
       const resolved = await this.resolveAndCorrectCompanyName(user);
+      this.currentUser = resolved;
       localStorage.setItem('last_known_user', JSON.stringify(resolved));
       return resolved;
     } catch (err: any) {
@@ -882,15 +1045,32 @@ class DataService {
   }
 
   /* 🏗️ PROJECT ACTIONS */
+  private mapProjectDoc(id: string, data: any): Project {
+    const empWfId = typeof data.employeeWorkflowId === 'string' ? data.employeeWorkflowId.trim() : '';
+    const matWfId = typeof data.materialWorkflowId === 'string' ? data.materialWorkflowId.trim() : '';
+    return {
+      id,
+      companyId: data.companyId || '',
+      name: data.name || '',
+      geofence: data.geofence || { lat: 0, lng: 0, radius: 100, enabled: true },
+      assignedUserIds: Array.isArray(data.assignedUserIds) ? data.assignedUserIds : [],
+      ...(empWfId ? { employeeWorkflowId: empWfId } : {}),
+      ...(matWfId ? { materialWorkflowId: matWfId } : {}),
+    };
+  }
+
   async getProjects(userId?: string): Promise<Project[]> {
     this.ensureAuth();
     try {
-      const companyId = this.currentUser?.companyId || '';
+      const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+      if (!companyId) return [];
       const q = query(collection(db, PROJECTS), where('companyId', '==', companyId));
       const snap = await getDocs(q);
-      const projects = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as Project));
+      const projects = snap.docs
+        .map((d) => this.mapProjectDoc(d.id, d.data()))
+        .sort((a, b) => a.name.localeCompare(b.name));
       if (userId) {
-        return projects.filter(p => p.assignedUserIds && p.assignedUserIds.includes(userId));
+        return projects.filter((p) => p.assignedUserIds.includes(userId));
       }
       return projects;
     } catch (err) {
@@ -899,11 +1079,173 @@ class DataService {
     }
   }
 
-  async saveProject(project: Partial<Project>) {
+  async saveProject(project: Partial<Project>): Promise<string> {
     this.ensureAdmin();
-    const data = Object.assign({}, project, { companyId: this.currentUser?.companyId || '' });
-    if (project.id) await updateDoc(doc(db, PROJECTS, project.id), this.sanitize(data));
-    else await addDoc(collection(db, PROJECTS), this.sanitize(data));
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    const cleanName = (project.name || '').trim();
+    if (!cleanName || cleanName.length > 150) {
+      throw new Error('Project name must be between 1 and 150 characters.');
+    }
+
+    const assignedUserIds = Array.from(
+      new Set(
+        (Array.isArray(project.assignedUserIds) ? project.assignedUserIds : [])
+          .map((uid) => String(uid || '').trim())
+          .filter(Boolean)
+      )
+    );
+
+    const employeeWorkflowId = (project.employeeWorkflowId || '').trim();
+    const materialWorkflowId = (project.materialWorkflowId || '').trim();
+
+    if (employeeWorkflowId) {
+      const wfSnap = await getDoc(doc(db, APPROVAL_WORKFLOWS, employeeWorkflowId));
+      if (!wfSnap.exists()) {
+        throw new Error('Selected employee request workflow was not found.');
+      }
+      const wf = this.mapWorkflowDoc(wfSnap.id, wfSnap.data());
+      if ((wf.companyId || '').trim().toUpperCase() !== companyId) {
+        throw new Error('Selected employee workflow belongs to a different company.');
+      }
+      if (wf.requestCategory !== 'employee' && wf.requestCategory !== 'both') {
+        throw new Error('Selected employee workflow does not support Employee Requests.');
+      }
+    }
+
+    if (materialWorkflowId) {
+      const wfSnap = await getDoc(doc(db, APPROVAL_WORKFLOWS, materialWorkflowId));
+      if (!wfSnap.exists()) {
+        throw new Error('Selected material request workflow was not found.');
+      }
+      const wf = this.mapWorkflowDoc(wfSnap.id, wfSnap.data());
+      if ((wf.companyId || '').trim().toUpperCase() !== companyId) {
+        throw new Error('Selected material workflow belongs to a different company.');
+      }
+      if (wf.requestCategory !== 'material' && wf.requestCategory !== 'both') {
+        throw new Error('Selected material workflow does not support Material Requests.');
+      }
+    }
+
+    const payload = this.sanitize({
+      companyId,
+      name: cleanName,
+      geofence: project.geofence || { lat: 0, lng: 0, radius: 100, enabled: true },
+      assignedUserIds,
+      employeeWorkflowId,
+      materialWorkflowId,
+    });
+
+    try {
+      if (project.id) {
+        await updateDoc(doc(db, PROJECTS, project.id), payload);
+        return project.id;
+      }
+      const ref = await addDoc(collection(db, PROJECTS), payload);
+      return ref.id;
+    } catch (error) {
+      this.handleFirestoreError(
+        error,
+        project.id ? OperationType.UPDATE : OperationType.CREATE,
+        project.id ? `${PROJECTS}/${project.id}` : PROJECTS
+      );
+    }
+  }
+
+  async syncUserProjects(userId: string, selectedProjectIds: string[]): Promise<void> {
+    this.ensureAdmin();
+    const uid = (userId || '').trim();
+    if (!uid) return;
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return;
+
+    const targetSet = new Set(selectedProjectIds.map((id) => id.trim()).filter(Boolean));
+    try {
+      const snap = await getDocs(query(collection(db, PROJECTS), where('companyId', '==', companyId)));
+      const batch = writeBatch(db);
+      let changes = 0;
+
+      snap.docs.forEach((d) => {
+        const current = Array.isArray(d.data()?.assignedUserIds)
+          ? (d.data().assignedUserIds as string[])
+          : [];
+        const hasUser = current.includes(uid);
+        const shouldHave = targetSet.has(d.id);
+
+        if (shouldHave && !hasUser) {
+          batch.update(d.ref, { assignedUserIds: [...current, uid] });
+          changes++;
+        } else if (!shouldHave && hasUser) {
+          batch.update(d.ref, { assignedUserIds: current.filter((x) => x !== uid) });
+          changes++;
+        }
+      });
+
+      if (changes > 0) {
+        await batch.commit();
+      }
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, PROJECTS);
+    }
+  }
+
+  async assignWorkflowToProjects(
+    workflowId: string,
+    category: WorkflowCategory,
+    selectedProjectIds: string[]
+  ): Promise<void> {
+    this.ensureAdmin();
+    const wfId = (workflowId || '').trim();
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!wfId || !companyId) return;
+
+    const selectedSet = new Set(selectedProjectIds.map((id) => id.trim()).filter(Boolean));
+    const supportsEmp = category === 'employee' || category === 'both';
+    const supportsMat = category === 'material' || category === 'both';
+
+    try {
+      const snap = await getDocs(query(collection(db, PROJECTS), where('companyId', '==', companyId)));
+      const batch = writeBatch(db);
+      let changes = 0;
+
+      snap.docs.forEach((d) => {
+        const data = d.data() || {};
+        const isSelected = selectedSet.has(d.id);
+        const currentEmp = typeof data.employeeWorkflowId === 'string' ? data.employeeWorkflowId.trim() : '';
+        const currentMat = typeof data.materialWorkflowId === 'string' ? data.materialWorkflowId.trim() : '';
+        const patch: Record<string, string> = {};
+
+        if (supportsEmp) {
+          if (isSelected && currentEmp !== wfId) {
+            patch.employeeWorkflowId = wfId;
+          } else if (!isSelected && currentEmp === wfId) {
+            patch.employeeWorkflowId = '';
+          }
+        } else if (currentEmp === wfId) {
+          patch.employeeWorkflowId = '';
+        }
+
+        if (supportsMat) {
+          if (isSelected && currentMat !== wfId) {
+            patch.materialWorkflowId = wfId;
+          } else if (!isSelected && currentMat === wfId) {
+            patch.materialWorkflowId = '';
+          }
+        } else if (currentMat === wfId) {
+          patch.materialWorkflowId = '';
+        }
+
+        if (Object.keys(patch).length > 0) {
+          batch.update(d.ref, patch);
+          changes++;
+        }
+      });
+
+      if (changes > 0) {
+        await batch.commit();
+      }
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, PROJECTS);
+    }
   }
 
   async deleteProject(id: string) {
@@ -1067,10 +1409,27 @@ class DataService {
     return Object.values(grouped).sort((a,b) => (a.year * 12 + new Date(`${a.month} 1`).getMonth()) - (b.year * 12 + new Date(`${b.month} 1`).getMonth()));
   }
 
+  async getCompanyStaffDirectory(): Promise<User[]> {
+    this.ensureAuth();
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    try {
+      const snap = await getDocs(query(collection(db, USERS), where('companyId', '==', companyId)));
+      return snap.docs
+        .map(d => ({ id: d.id, ...(d.data() as any) } as User))
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.LIST, USERS);
+    }
+  }
+
   async saveUser(user: Partial<User>) {
     this.ensureAdmin();
+    const resolvedActivationStatus =
+      user.activationStatus || (user.disabled ? 'suspended' : 'active');
     const sanitizedUser = { 
       ...user, 
+      activationStatus: resolvedActivationStatus,
+      workflowRoles: Array.isArray(user.workflowRoles) ? Array.from(new Set(user.workflowRoles)) : [],
       grossSalary: Number(user.grossSalary || 0), 
       standardHours: Number(user.standardHours || 0),
       companyId: user.companyId || this.currentUser?.companyId || 'ABSAR',
@@ -1084,6 +1443,31 @@ class DataService {
         ...this.currentUser,
         ...sanitizedUser
       };
+    }
+
+    await this.syncOpenRequestsViewerUids(sanitizedUser.companyId);
+  }
+
+  async activateUser(userId: string): Promise<void> {
+    this.ensureAdmin();
+    await setDoc(
+      doc(db, USERS, userId),
+      {
+        disabled: false,
+        activationStatus: 'active',
+      },
+      { merge: true }
+    );
+    if (this.currentUser && userId === this.currentUser.id) {
+      this.currentUser = {
+        ...this.currentUser,
+        disabled: false,
+        activationStatus: 'active',
+      };
+    }
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (companyId) {
+      await this.syncOpenRequestsViewerUids(companyId);
     }
   }
 
@@ -1122,12 +1506,33 @@ class DataService {
     if (!newCid) throw new Error("Company ID cannot be empty.");
     if (!cleanName) throw new Error("Company Name cannot be empty.");
 
-    // 1. Create/update the new company document
-    await setDoc(doc(db, COMPANIES, newCid), {
-      id: newCid,
-      name: cleanName,
-      createdAt: new Date()
-    }, { merge: true });
+    // 1. Create or update the target company document safely without touching protected billing fields
+    if (newCid === oldCid) {
+      await updateDoc(doc(db, COMPANIES, newCid), {
+        name: cleanName,
+        companyName: cleanName,
+        updatedAt: new Date()
+      });
+    } else {
+      const targetSnap = await getDoc(doc(db, COMPANIES, newCid));
+      if (targetSnap.exists()) {
+        await updateDoc(doc(db, COMPANIES, newCid), {
+          name: cleanName,
+          companyName: cleanName,
+          updatedAt: new Date()
+        });
+      } else {
+        await setDoc(doc(db, COMPANIES, newCid), {
+          id: newCid,
+          name: cleanName,
+          companyName: cleanName,
+          ownerId: this.currentUser.id,
+          employeeCount: 1,
+          createdAt: new Date(),
+          updatedAt: new Date()
+        });
+      }
+    }
 
     // 2. If the company ID actually changed, migrate all data!
     if (newCid !== oldCid) {
@@ -1141,7 +1546,10 @@ class DataService {
         HOLIDAYS,
         BROADCASTS,
         SETTINGS, // config_OLD_ID -> config_NEW_ID
-        PAYROLL_ADJUSTMENTS
+        PAYROLL_ADJUSTMENTS,
+        APPROVAL_WORKFLOWS,
+        EMPLOYEE_REQUESTS,
+        MATERIAL_REQUESTS
       ];
 
       for (const collName of collectionsToMigrate) {
@@ -1239,12 +1647,16 @@ class DataService {
     const cid = companyId.trim().toUpperCase();
     if (!cid) throw new Error("Company ID cannot be empty.");
 
-    const exists = await this.verifyCompanyExists(cid);
-    if (!exists) {
+    const companySnap = await getDoc(doc(db, COMPANIES, cid));
+    if (!companySnap.exists()) {
       throw new Error(`Company ID "${cid}" does not exist in the database.`);
     }
 
     if (!this.currentUser) throw new Error("No active user session found.");
+    const isSuperAdmin = this.currentUser.email === 'kinan88m@gmail.com';
+    if (!isSuperAdmin && companySnap.data()?.ownerId !== this.currentUser.id) {
+      throw new Error(`You can only link companies that you own ("${cid}" belongs to another administrator).`);
+    }
 
     const currentAllowed = this.currentUser.allowedCompanies || [];
     // Always include the current/original companyId
@@ -1256,7 +1668,8 @@ class DataService {
     const updatedList = Array.from(uniqueAllowed);
     
     await updateDoc(doc(db, USERS, this.currentUser.id), {
-      allowedCompanies: updatedList
+      allowedCompanies: updatedList,
+      lastLinkedCompanyId: cid
     });
 
     this.currentUser.allowedCompanies = updatedList;
@@ -1422,7 +1835,11 @@ class DataService {
       SHIFTS,
       HOLIDAYS,
       BROADCASTS,
-      PAYROLL_ADJUSTMENTS
+      PAYROLL_ADJUSTMENTS,
+      APPROVAL_WORKFLOWS,
+      EMPLOYEE_REQUESTS,
+      MATERIAL_REQUESTS,
+      REQUEST_SEQUENCES
     ];
 
     for (const collName of collectionsToClear) {
@@ -1469,17 +1886,8 @@ class DataService {
       id: cid,
       name: data.name || data.companyName || cid,
       companyName: data.companyName || data.name || cid,
-      plan: data.plan || 'free',
-      employeeLimit: data.employeeLimit ?? 5,
       employeeCount: data.employeeCount ?? 0,
-      subscriptionStatus: data.subscriptionStatus || 'active',
       ownerId: data.ownerId || '',
-      paypalSubscriptionId: data.paypalSubscriptionId || data.subscriptionId || null,
-      subscriptionId: data.subscriptionId || data.paypalSubscriptionId || null,
-      paymentProvider: data.paymentProvider || null,
-      billingCycle: data.billingCycle || 'monthly',
-      subscriptionStart: this.convertToDate(data.subscriptionStart) || null,
-      subscriptionEnd: this.convertToDate(data.subscriptionEnd) || null,
       createdAt: this.convertToDate(data.createdAt) || new Date(),
       updatedAt: this.convertToDate(data.updatedAt) || new Date()
     } as Company;
@@ -1523,238 +1931,2097 @@ class DataService {
     }
   }
 
-  async updateCompanySubscription(companyId: string, plan: 'free' | 'basic' | 'business' | 'enterprise'): Promise<{ success: boolean; warning?: string }> {
-    // Paid plans are securely managed via PayPal webhooks and the verify-subscription endpoint.
-    // Standard clients are only authorized to self-downgrade to the 'free' plan.
-    if (plan !== 'free') {
-      throw new Error("Security Alert: Paid subscription plans can only be activated via verified PayPal endpoints.");
+  /* 📋 APPROVAL WORKFLOWS & REQUESTS */
+
+  private mapWorkflowDoc(id: string, data: any): ApprovalWorkflow {
+    return {
+      id,
+      companyId: data.companyId || '',
+      name: data.name || '',
+      description: data.description || '',
+      requestCategory: (data.requestCategory || 'both') as WorkflowCategory,
+      isDefault: Boolean(data.isDefault),
+      active: data.active !== false,
+      steps: Array.isArray(data.steps)
+        ? [...data.steps].sort((a, b) => Number(a.stepOrder || 0) - Number(b.stepOrder || 0))
+        : [],
+      createdByUid: data.createdByUid || '',
+      createdAt: this.convertToDate(data.createdAt) || new Date(),
+      updatedAt: this.convertToDate(data.updatedAt) || new Date(),
+    };
+  }
+
+  async ensureDefaultWorkflows(): Promise<ApprovalWorkflow[]> {
+    this.ensureAuth();
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
+
+    try {
+      const existingSnap = await getDocs(
+        query(collection(db, APPROVAL_WORKFLOWS), where('companyId', '==', companyId))
+      );
+      if (!existingSnap.empty) {
+        return existingSnap.docs
+          .map((d) => this.mapWorkflowDoc(d.id, d.data()))
+          .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
+      }
+
+      if (this.currentUser?.role !== 'admin') {
+        return [];
+      }
+
+      const seeds = buildDefaultWorkflowSeeds(companyId, this.currentUser.id);
+      const batch = writeBatch(db);
+      for (const seed of seeds) {
+        const docRef = doc(collection(db, APPROVAL_WORKFLOWS));
+        batch.set(
+          docRef,
+          this.sanitize({
+            ...seed,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+      await batch.commit();
+
+      const seededSnap = await getDocs(
+        query(collection(db, APPROVAL_WORKFLOWS), where('companyId', '==', companyId))
+      );
+      return seededSnap.docs
+        .map((d) => this.mapWorkflowDoc(d.id, d.data()))
+        .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.LIST, APPROVAL_WORKFLOWS);
+    }
+  }
+
+  async getApprovalWorkflows(category?: RequestCategory): Promise<ApprovalWorkflow[]> {
+    const all = await this.ensureDefaultWorkflows();
+    if (!category) return all;
+    return all.filter((w) => w.requestCategory === category || w.requestCategory === 'both');
+  }
+
+  async saveApprovalWorkflow(workflow: Partial<ApprovalWorkflow>): Promise<string> {
+    this.ensureAdmin();
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    const name = (workflow.name || '').trim();
+    if (name.length < 2 || name.length > 120) {
+      throw new Error('Workflow name must be between 2 and 120 characters.');
     }
 
-    const idToken = await auth.currentUser?.getIdToken();
-    if (!idToken) {
-      throw new Error("User must be authenticated to downgrade subscription.");
+    const requestCategory: WorkflowCategory = workflow.requestCategory || 'both';
+    const rawSteps = Array.isArray(workflow.steps) ? workflow.steps : [];
+    if (rawSteps.length === 0 || rawSteps.length > 10) {
+      throw new Error('A workflow must have between 1 and 10 approval steps.');
     }
 
-    const cid = (companyId || this.currentUser?.companyId || 'ABSAR').trim().toUpperCase();
-    const response = await fetch('/api/paypal/cancel-subscription', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${idToken}`,
-        'X-Company-Id': cid
-      },
-      body: JSON.stringify({ companyId: cid })
+    const normalizedSteps: WorkflowStep[] = rawSteps.map((step, index) => {
+      const title = (step.title || '').trim();
+      if (!title) {
+        throw new Error(`Step ${index + 1} requires a step title.`);
+      }
+      return {
+        id: step.id || `step-${Date.now()}-${index + 1}`,
+        stepOrder: index + 1,
+        title: title.slice(0, 120),
+        requiredRole: step.requiredRole as ApprovalRole,
+        ...(step.specificUserId ? { specificUserId: step.specificUserId } : {}),
+        ...(step.specificUserName ? { specificUserName: step.specificUserName } : {}),
+        allowAdminOverride: Boolean(step.allowAdminOverride),
+        ...(typeof step.slaHours === 'number' && step.slaHours > 0 ? { slaHours: step.slaHours } : {}),
+      };
     });
 
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.error || 'Failed to downgrade subscription to Free');
-    }
+    const isDefault = Boolean(workflow.isDefault);
+    const active = workflow.active !== false;
+    const targetRef = workflow.id
+      ? doc(db, APPROVAL_WORKFLOWS, workflow.id)
+      : doc(collection(db, APPROVAL_WORKFLOWS));
 
-    const result = await response.json();
-    return result;
+    try {
+      const existingAll = await getDocs(
+        query(collection(db, APPROVAL_WORKFLOWS), where('companyId', '==', companyId))
+      );
+
+      const batch = writeBatch(db);
+      if (isDefault) {
+        existingAll.docs.forEach((d) => {
+          if (d.id === targetRef.id) return;
+          const dCat = d.data()?.requestCategory;
+          const overlaps =
+            requestCategory === 'both' ||
+            dCat === 'both' ||
+            dCat === requestCategory;
+          if (overlaps && d.data()?.isDefault) {
+            batch.update(d.ref, {
+              isDefault: false,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+      }
+
+      if (workflow.id) {
+        const currentSnap = await getDoc(targetRef);
+        if (!currentSnap.exists()) {
+          throw new Error('Workflow not found.');
+        }
+        batch.update(
+          targetRef,
+          this.sanitize({
+            companyId,
+            name,
+            description: (workflow.description || '').trim().slice(0, 500),
+            requestCategory,
+            isDefault,
+            active,
+            steps: normalizedSteps,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } else {
+        batch.set(
+          targetRef,
+          this.sanitize({
+            companyId,
+            name,
+            description: (workflow.description || '').trim().slice(0, 500),
+            requestCategory,
+            isDefault,
+            active,
+            steps: normalizedSteps,
+            createdByUid: this.currentUser!.id,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+
+      await batch.commit();
+      return targetRef.id;
+    } catch (error) {
+      this.handleFirestoreError(error, workflow.id ? OperationType.UPDATE : OperationType.CREATE, `${APPROVAL_WORKFLOWS}/${targetRef.id}`);
+    }
   }
 
-  // Actual secure Express PayPal subscription APIs protected with Firebase ID Token
-  async createCheckoutSession(plan: string, billingCycle: string = 'monthly', quantity?: number): Promise<{ success: boolean; simulator?: boolean; subscriptionId?: string; approvalUrl?: string; error?: string }> {
+  async deleteApprovalWorkflow(workflowId: string): Promise<void> {
+    this.ensureAdmin();
+    try {
+      await deleteDoc(doc(db, APPROVAL_WORKFLOWS, workflowId));
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.DELETE, `${APPROVAL_WORKFLOWS}/${workflowId}`);
+    }
+  }
+
+  private mapRequestDoc<T extends EmployeeRequest | MaterialRequest>(id: string, data: any): T {
+    return {
+      ...data,
+      id,
+      createdAt: this.convertToDate(data.createdAt) || new Date(),
+      updatedAt: this.convertToDate(data.updatedAt) || new Date(),
+      completedAt: this.convertToDate(data.completedAt),
+    } as T;
+  }
+
+  private async fetchRequestsForUser<T extends EmployeeRequest | MaterialRequest>(collName: string): Promise<T[]> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    const rawCompanyId = (user.companyId || '').trim();
+    const companyId = rawCompanyId.toUpperCase();
+    if (!companyId) return [];
+
+    try {
+      if (
+        user.role === 'admin' ||
+        (collName === MATERIAL_REQUESTS && canUserUploadMaterialQuotations(user))
+      ) {
+        const queryCompanyId = rawCompanyId || companyId;
+        const snap = await getDocs(
+          query(collection(db, collName), where('companyId', '==', queryCompanyId))
+        );
+        return snap.docs
+          .map((d) => this.mapRequestDoc<T>(d.id, d.data()))
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      }
+
+      const [mineSnap, viewerSnap] = await Promise.all([
+        getDocs(query(collection(db, collName), where('requesterId', '==', user.id))),
+        getDocs(query(collection(db, collName), where('viewerUids', 'array-contains', user.id))),
+      ]);
+
+      const byId = new Map<string, T>();
+      for (const snap of [mineSnap, viewerSnap]) {
+        for (const d of snap.docs) {
+          const mapped = this.mapRequestDoc<T>(d.id, d.data());
+          if ((mapped.companyId || '').trim().toUpperCase() === companyId) {
+            byId.set(d.id, mapped);
+          }
+        }
+      }
+
+      return Array.from(byId.values()).sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+      );
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.LIST, collName);
+    }
+  }
+
+  async getEmployeeRequests(): Promise<EmployeeRequest[]> {
+    return this.fetchRequestsForUser<EmployeeRequest>(EMPLOYEE_REQUESTS);
+  }
+
+  async getMaterialRequests(): Promise<MaterialRequest[]> {
+    return this.fetchRequestsForUser<MaterialRequest>(MATERIAL_REQUESTS);
+  }
+
+  async syncOpenRequestsViewerUids(targetCompanyId?: string): Promise<void> {
+    if (!this.currentUser || this.currentUser.role !== 'admin') return;
+    const companyId = (targetCompanyId || this.currentUser.companyId || '').trim().toUpperCase();
+    if (!companyId) return;
+
+    try {
+      const [staff, empSnap, matSnap] = await Promise.all([
+        this.getCompanyStaffDirectory(),
+        getDocs(query(collection(db, EMPLOYEE_REQUESTS), where('companyId', '==', companyId))),
+        getDocs(query(collection(db, MATERIAL_REQUESTS), where('companyId', '==', companyId))),
+      ]);
+
+      const batch = writeBatch(db);
+      let count = 0;
+
+      for (const d of empSnap.docs) {
+        const data = d.data();
+        if (data.status !== 'pending') continue;
+        const steps = Array.isArray(data.steps) ? data.steps : [];
+        const updatedViewers = computeViewerUids(data.requesterId, steps, staff, 'employee');
+        const currentViewers = Array.isArray(data.viewerUids) ? data.viewerUids : [];
+        const changed =
+          updatedViewers.length !== currentViewers.length ||
+          updatedViewers.some((uid, idx) => currentViewers[idx] !== uid);
+        if (changed) {
+          batch.update(d.ref, {
+            viewerUids: updatedViewers,
+            updatedAt: serverTimestamp(),
+          });
+          count++;
+        }
+      }
+
+      for (const d of matSnap.docs) {
+        const data = d.data();
+        if (data.status !== 'pending') continue;
+        const steps = Array.isArray(data.steps) ? data.steps : [];
+        const updatedViewers = computeViewerUids(data.requesterId, steps, staff, 'material');
+        const currentViewers = Array.isArray(data.viewerUids) ? data.viewerUids : [];
+        const changed =
+          updatedViewers.length !== currentViewers.length ||
+          updatedViewers.some((uid, idx) => currentViewers[idx] !== uid);
+        if (changed) {
+          batch.update(d.ref, {
+            viewerUids: updatedViewers,
+            updatedAt: serverTimestamp(),
+          });
+          count++;
+        }
+      }
+
+      if (count > 0) {
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn('[Non-fatal] Failed syncing viewerUids for pending requests:', err);
+    }
+  }
+
+  private async resolveRequestProjectAndWorkflow(
+    category: RequestCategory,
+    requestedProjectId: string | undefined,
+    requestedProjectName: string | undefined,
+    requestedWorkflowId: string
+  ): Promise<{
+    workflow: ApprovalWorkflow;
+    projectId?: string;
+    projectName?: string;
+  }> {
+    const user = this.currentUser!;
+    const companyId = (user.companyId || '').trim().toUpperCase();
+    const isAdminUser = user.role === 'admin' || user.email === 'kinan88m@gmail.com';
+
+    const [companyProjects, companyWorkflows] = await Promise.all([
+      this.getProjects(),
+      this.getApprovalWorkflows(),
+    ]);
+
+    const assignedProjects = getUserAssignedProjects(user.id, companyProjects);
+    let selectedProject: Project | null = null;
+
+    if (!isAdminUser && assignedProjects.length === 0) {
+      throw new Error('You must be assigned to a project by an administrator before submitting requests.');
+    }
+
+    if (requestedProjectId && requestedProjectId.trim()) {
+      selectedProject = companyProjects.find((p) => p.id === requestedProjectId.trim()) || null;
+      if (!selectedProject) {
+        throw new Error('Selected project does not exist in your company.');
+      }
+      if (!isAdminUser && !selectedProject.assignedUserIds.includes(user.id)) {
+        throw new Error('PERMISSION_DENIED: You are not assigned to the selected project.');
+      }
+    } else if (assignedProjects.length === 1) {
+      selectedProject = assignedProjects[0];
+    } else if (!isAdminUser && assignedProjects.length > 1) {
+      throw new Error('Please select one of your assigned projects before submitting.');
+    } else if (isAdminUser && companyProjects.length > 0) {
+      throw new Error('Please select a project / worksite before submitting.');
+    }
+
+    const projectResolution = resolveWorkflowForProject(
+      category,
+      selectedProject?.id,
+      companyProjects,
+      companyWorkflows
+    );
+
+    let effectiveWorkflowId = (requestedWorkflowId || '').trim();
+    if (projectResolution.workflow) {
+      effectiveWorkflowId = projectResolution.workflow.id;
+    }
+
+    if (!effectiveWorkflowId) {
+      throw new Error('No active approval workflow is available for this request.');
+    }
+
+    const wfSnap = await getDoc(doc(db, APPROVAL_WORKFLOWS, effectiveWorkflowId));
+    if (!wfSnap.exists()) {
+      throw new Error('Selected approval workflow no longer exists.');
+    }
+    const workflow = this.mapWorkflowDoc(wfSnap.id, wfSnap.data());
+    if ((workflow.companyId || '').trim().toUpperCase() !== companyId) {
+      throw new Error('Selected workflow belongs to a different company.');
+    }
+    if (!workflow.active) {
+      throw new Error('Selected approval workflow is inactive.');
+    }
+    if (workflow.requestCategory !== category && workflow.requestCategory !== 'both') {
+      throw new Error(
+        category === 'employee'
+          ? 'Selected workflow is not enabled for Employee Requests.'
+          : 'Selected workflow is not enabled for Material Requests.'
+      );
+    }
+
+    return {
+      workflow,
+      projectId: selectedProject?.id || undefined,
+      projectName: selectedProject?.name || requestedProjectName || undefined,
+    };
+  }
+
+  private isPermissionDeniedError(error: unknown): boolean {
+    const code = (error as any)?.code || '';
+    const msg = error instanceof Error ? error.message : String(error || '');
+    return (
+      code === 'permission-denied' ||
+      msg.includes('Missing or insufficient permissions') ||
+      msg.includes('PERMISSION_DENIED')
+    );
+  }
+
+  private async commitRequestWithSequence(
+    category: RequestCategory,
+    collName: string,
+    ruleCompanyId: string,
+    basePayload: Record<string, any>
+  ): Promise<{ id: string; requestCode: string }> {
+    const seqDocId = buildRequestSequenceDocId(ruleCompanyId, category);
+    const seqRef = doc(db, REQUEST_SEQUENCES, seqDocId);
+    const reqRef = doc(collection(db, collName));
+    let generatedRequestCode = generateRequestCode(category);
+
+    try {
+      await runTransaction(db, async (tx) => {
+        const seqSnap = await tx.get(seqRef);
+        const nextSeq = seqSnap.exists() ? Number(seqSnap.data()?.lastNumber || 0) + 1 : 1;
+        generatedRequestCode = formatSequenceRequestCode(category, nextSeq);
+
+        if (seqSnap.exists()) {
+          tx.update(seqRef, {
+            lastNumber: nextSeq,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.set(seqRef, {
+            companyId: ruleCompanyId,
+            category,
+            lastNumber: nextSeq,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        tx.set(
+          reqRef,
+          this.sanitize({
+            ...basePayload,
+            requestCode: generatedRequestCode,
+          })
+        );
+      });
+
+      return { id: reqRef.id, requestCode: generatedRequestCode };
+    } catch (txError) {
+      if (!this.isPermissionDeniedError(txError)) {
+        throw txError;
+      }
+
+      // Check if request_sequences itself lacks rules (e.g. external Firebase project before Console rules sync)
+      let seqDenied = false;
+      try {
+        await getDoc(seqRef);
+      } catch (seqCheckErr) {
+        if (this.isPermissionDeniedError(seqCheckErr)) {
+          seqDenied = true;
+        }
+      }
+
+      if (!seqDenied) {
+        throw txError;
+      }
+
+      console.warn(
+        `[Requests] request_sequences permission denied; falling back to collection sequence scan for ${collName}. Please update Firestore Rules to enable atomic counters.`
+      );
+      const existing = await this.fetchRequestsForUser<EmployeeRequest | MaterialRequest>(collName).catch(() => []);
+      const maxSeq = extractMaxSequenceNumber(
+        existing.map((r) => r.requestCode),
+        category
+      );
+      generatedRequestCode = formatSequenceRequestCode(category, maxSeq + 1);
+      await setDoc(
+        reqRef,
+        this.sanitize({
+          ...basePayload,
+          requestCode: generatedRequestCode,
+        })
+      );
+      return { id: reqRef.id, requestCode: generatedRequestCode };
+    }
+  }
+
+  async createEmployeeRequest(input: {
+    workflowId: string;
+    requestType: EmployeeRequestType;
+    title: string;
+    description: string;
+    priority: RequestPriority;
+    requestDate?: string;
+    projectId?: string;
+    projectName?: string;
+    startDate?: string;
+    endDate?: string;
+    amount?: number;
+    currency?: string;
+    leaveCategory?: string;
+  }): Promise<EmployeeRequest> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    const companyId = (user.companyId || '').trim().toUpperCase();
+    const title = (input.title || '').trim();
+    if (title.length < 2 || title.length > 160) {
+      throw new Error('Request title must be between 2 and 160 characters.');
+    }
+
+    const effectiveRequestDate = formatLocalDateYmd(parseLocalDateYmd(input.requestDate));
+    const { workflow, projectId, projectName } = await this.resolveRequestProjectAndWorkflow(
+      'employee',
+      input.projectId,
+      input.projectName,
+      input.workflowId
+    );
+
+    const staff = await this.getCompanyStaffDirectory();
+    const initialized = initializeRequestStepsFromWorkflow(workflow);
+    const viewerUids = computeViewerUids(user.id, workflow.steps, staff);
+    const ruleCompanyId = (user.companyId || '').trim() || companyId;
+
+    const basePayload: Record<string, any> = {
+      companyId: ruleCompanyId,
+      category: 'employee' as const,
+      requestType: input.requestType,
+      requesterId: user.id,
+      requesterName: user.name || user.email,
+      requesterEmployeeId: user.employeeId || '',
+      requesterDepartment: user.department || '',
+      workflowId: workflow.id,
+      workflowName: workflow.name,
+      title,
+      description: (input.description || '').trim().slice(0, 2000),
+      priority: input.priority || 'normal',
+      requestDate: effectiveRequestDate,
+      ...(projectId ? { projectId } : {}),
+      ...(projectName ? { projectName } : {}),
+      ...(input.startDate ? { startDate: input.startDate } : {}),
+      ...(input.endDate ? { endDate: input.endDate } : {}),
+      ...(typeof input.amount === 'number' && !Number.isNaN(input.amount) && input.amount > 0
+        ? { amount: input.amount, currency: input.currency || 'SAR' }
+        : {}),
+      ...(input.leaveCategory ? { leaveCategory: input.leaveCategory } : {}),
+      status: 'pending' as const,
+      ...initialized,
+      viewerUids,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    try {
+      const { id, requestCode } = await this.commitRequestWithSequence(
+        'employee',
+        EMPLOYEE_REQUESTS,
+        ruleCompanyId,
+        basePayload
+      );
+
+      const created: EmployeeRequest = {
+        ...basePayload,
+        requestCode,
+        id,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as EmployeeRequest;
+
+      const plans = buildNewRequestNotifications(created, staff);
+      await this.persistAndDispatchNotificationPlans(plans, companyId, user);
+
+      return created;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.CREATE, EMPLOYEE_REQUESTS);
+    }
+  }
+
+  async createMaterialRequest(input: {
+    workflowId: string;
+    requestType: MaterialRequestType;
+    title: string;
+    description: string;
+    priority: RequestPriority;
+    requestDate?: string;
+    projectId?: string;
+    projectName?: string;
+    neededByDate?: string;
+    deliveryLocation?: string;
+    currency?: string;
+    items: MaterialRequestItem[];
+    attachments?: Array<Pick<RequestAttachment, 'name' | 'mimeType' | 'sizeBytes' | 'dataUrl'>>;
+  }): Promise<MaterialRequest> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    const companyId = (user.companyId || '').trim().toUpperCase();
+    const title = (input.title || '').trim();
+    if (title.length < 2 || title.length > 160) {
+      throw new Error('Request title must be between 2 and 160 characters.');
+    }
+    const effectiveRequestDate = formatLocalDateYmd(parseLocalDateYmd(input.requestDate));
+    if (!isValidMaterialDeliveryDate(input.neededByDate, parseLocalDateYmd(effectiveRequestDate))) {
+      throw new Error('Delivery date must be at least 3 days after the request date.');
+    }
+
+    const cleanItems = (input.items || [])
+      .map((item, idx) => ({
+        id: item.id || `item-${idx + 1}`,
+        name: (item.name || '').trim(),
+        ...(item.sku?.trim() ? { sku: item.sku.trim().slice(0, 64) } : {}),
+        quantity: Number(item.quantity),
+        unit: (item.unit || 'pcs').trim().slice(0, 24),
+        ...(typeof item.estimatedUnitCost === 'number' && !Number.isNaN(item.estimatedUnitCost) && item.estimatedUnitCost >= 0
+          ? { estimatedUnitCost: item.estimatedUnitCost }
+          : {}),
+        ...(item.notes?.trim() ? { notes: item.notes.trim().slice(0, 240) } : {}),
+      }))
+      .filter((item) => item.name.length > 0);
+
+    if (cleanItems.length === 0) {
+      throw new Error('Please add at least one material line item.');
+    }
+    if (cleanItems.length > MAX_MATERIAL_ITEMS) {
+      throw new Error(`Material requests cannot exceed ${MAX_MATERIAL_ITEMS} line items.`);
+    }
+    if (cleanItems.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0)) {
+      throw new Error('Each material item must have a positive quantity.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const cleanAttachments: RequestAttachment[] = (input.attachments || [])
+      .slice(0, MAX_MATERIAL_ATTACHMENTS)
+      .filter((att) => att && att.dataUrl && att.name)
+      .map((att, idx) => ({
+        id: `att-${Date.now()}-${idx + 1}`,
+        name: att.name.trim().slice(0, 140),
+        mimeType: (att.mimeType || 'application/octet-stream').slice(0, 100),
+        sizeBytes: Number(att.sizeBytes || att.dataUrl.length),
+        dataUrl: att.dataUrl,
+        uploadedByUid: user.id,
+        uploadedByName: user.name || user.email,
+        uploadedAt: nowIso,
+      }));
+
+    if (cleanAttachments.some((a) => a.dataUrl.length > 290 * 1024)) {
+      throw new Error('One of the attached files exceeds the maximum allowed size (~190 KB).');
+    }
+
+    const { workflow, projectId, projectName } = await this.resolveRequestProjectAndWorkflow(
+      'material',
+      input.projectId,
+      input.projectName,
+      input.workflowId
+    );
+
+    const staff = await this.getCompanyStaffDirectory();
+    const initialized = initializeRequestStepsFromWorkflow(workflow);
+    const viewerUids = computeViewerUids(user.id, workflow.steps, staff, 'material');
+    const totalEstimatedCost = calculateMaterialTotalCost(cleanItems);
+    const ruleCompanyId = (user.companyId || '').trim() || companyId;
+
+    const basePayload: Record<string, any> = {
+      companyId: ruleCompanyId,
+      category: 'material' as const,
+      requestType: input.requestType,
+      requesterId: user.id,
+      requesterName: user.name || user.email,
+      requesterEmployeeId: user.employeeId || '',
+      requesterDepartment: user.department || '',
+      workflowId: workflow.id,
+      workflowName: workflow.name,
+      title,
+      description: (input.description || '').trim().slice(0, 2000),
+      priority: input.priority || 'normal',
+      requestDate: effectiveRequestDate,
+      ...(projectId ? { projectId } : {}),
+      ...(projectName ? { projectName } : {}),
+      ...(input.neededByDate ? { neededByDate: input.neededByDate } : {}),
+      ...(input.deliveryLocation?.trim() ? { deliveryLocation: input.deliveryLocation.trim().slice(0, 200) } : {}),
+      items: cleanItems,
+      totalEstimatedCost,
+      currency: input.currency || 'SAR',
+      ...(cleanAttachments.length > 0 ? { attachments: cleanAttachments } : {}),
+      status: 'pending' as const,
+      ...initialized,
+      viewerUids,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    if (JSON.stringify(basePayload).length > 880_000) {
+      throw new Error('Total attachment size exceeds document limit. Please attach fewer or smaller files.');
+    }
+
+    try {
+      const { id, requestCode } = await this.commitRequestWithSequence(
+        'material',
+        MATERIAL_REQUESTS,
+        ruleCompanyId,
+        basePayload
+      );
+
+      const created: MaterialRequest = {
+        ...basePayload,
+        requestCode,
+        id,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as MaterialRequest;
+
+      const plans = buildNewRequestNotifications(created, staff);
+      await this.persistAndDispatchNotificationPlans(plans, companyId, user);
+
+      return created;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.CREATE, MATERIAL_REQUESTS);
+    }
+  }
+
+  async uploadMaterialQuotation(
+    requestId: string,
+    input: {
+      vendorName?: string;
+      notes?: string;
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      dataUrl: string;
+    }
+  ): Promise<MaterialRequest> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    if (!canUserUploadMaterialQuotations(user)) {
+      throw new Error('PERMISSION_DENIED: Only users with the Purchase Representative role can upload quotations.');
+    }
+    if (!input.dataUrl || !input.fileName) {
+      throw new Error('Please choose a valid quotation file.');
+    }
+
+    const reqRef = doc(db, MATERIAL_REQUESTS, requestId);
+    try {
+      let updatedDoc: MaterialRequest | null = null;
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists()) {
+          throw new Error('Material request record was not found.');
+        }
+        const current = this.mapRequestDoc<MaterialRequest>(snap.id, snap.data());
+        if (current.status !== 'pending' && current.status !== 'approved') {
+          throw new Error('Quotations cannot be added to rejected or cancelled requests.');
+        }
+        const existing = Array.isArray(current.quotations) ? current.quotations : [];
+        if (existing.length >= MAX_MATERIAL_QUOTATIONS) {
+          throw new Error(`Maximum of ${MAX_MATERIAL_QUOTATIONS} quotations reached for this request.`);
+        }
+
+        const newQuotation: MaterialQuotation = {
+          id: `quo-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          ...(input.vendorName?.trim() ? { vendorName: input.vendorName.trim().slice(0, 120) } : {}),
+          ...(input.notes?.trim() ? { notes: input.notes.trim().slice(0, 300) } : {}),
+          fileName: input.fileName.trim().slice(0, 140),
+          mimeType: (input.mimeType || 'application/octet-stream').slice(0, 100),
+          sizeBytes: Number(input.sizeBytes || input.dataUrl.length),
+          dataUrl: input.dataUrl,
+          uploadedByUid: user.id,
+          uploadedByName: user.name || user.email,
+          uploadedAt: new Date().toISOString(),
+        };
+
+        const nextQuotations = [...existing, newQuotation];
+        const estimatedBytes =
+          JSON.stringify(current.attachments || []).length +
+          JSON.stringify(nextQuotations).length +
+          JSON.stringify(current.invoice || {}).length;
+        if (estimatedBytes > 880_000) {
+          throw new Error('Combined attachments and quotations exceed storage limit. Please upload a smaller file.');
+        }
+
+        tx.update(
+          reqRef,
+          this.sanitize({
+            quotations: nextQuotations,
+            updatedAt: serverTimestamp(),
+          })
+        );
+        updatedDoc = {
+          ...current,
+          quotations: nextQuotations,
+          updatedAt: new Date(),
+        };
+      });
+
+      return updatedDoc!;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${MATERIAL_REQUESTS}/${requestId}`);
+    }
+  }
+
+  async removeMaterialQuotation(requestId: string, quotationId: string): Promise<MaterialRequest> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    if (!canUserUploadMaterialQuotations(user)) {
+      throw new Error('PERMISSION_DENIED: Only Purchase Representatives can remove quotations.');
+    }
+
+    const reqRef = doc(db, MATERIAL_REQUESTS, requestId);
+    try {
+      let updatedDoc: MaterialRequest | null = null;
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists()) {
+          throw new Error('Material request record was not found.');
+        }
+        const current = this.mapRequestDoc<MaterialRequest>(snap.id, snap.data());
+        if (current.status !== 'pending' && current.status !== 'approved') {
+          throw new Error('Cannot modify quotations on a closed request.');
+        }
+        const existing = Array.isArray(current.quotations) ? current.quotations : [];
+        const nextQuotations = existing.filter((q) => q.id !== quotationId);
+        tx.update(reqRef, {
+          quotations: nextQuotations,
+          updatedAt: serverTimestamp(),
+        });
+        updatedDoc = {
+          ...current,
+          quotations: nextQuotations,
+          updatedAt: new Date(),
+        };
+      });
+      return updatedDoc!;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${MATERIAL_REQUESTS}/${requestId}`);
+    }
+  }
+
+  async setMaterialSingleSource(
+    requestId: string,
+    isSingleSource: boolean,
+    reason?: string
+  ): Promise<MaterialRequest> {
+    this.ensureAdmin();
+    const user = this.currentUser!;
+    const reqRef = doc(db, MATERIAL_REQUESTS, requestId);
+
+    try {
+      let updatedDoc: MaterialRequest | null = null;
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists()) {
+          throw new Error('Material request record was not found.');
+        }
+        const current = this.mapRequestDoc<MaterialRequest>(snap.id, snap.data());
+        if (current.status !== 'pending' && current.status !== 'approved') {
+          throw new Error('Single source setting cannot be changed on rejected or cancelled requests.');
+        }
+
+        const cleanReason = (reason || '').trim().slice(0, 500);
+        const nowIso = new Date().toISOString();
+        const patch = {
+          isSingleSource: Boolean(isSingleSource),
+          singleSourceReason: isSingleSource ? cleanReason : '',
+          singleSourceByUid: isSingleSource ? user.id : '',
+          singleSourceByName: isSingleSource ? user.name || user.email : '',
+          singleSourceAt: isSingleSource ? nowIso : '',
+          updatedAt: serverTimestamp(),
+        };
+
+        tx.update(reqRef, patch);
+        updatedDoc = {
+          ...current,
+          isSingleSource: Boolean(isSingleSource),
+          singleSourceReason: isSingleSource ? cleanReason : undefined,
+          singleSourceByUid: isSingleSource ? user.id : undefined,
+          singleSourceByName: isSingleSource ? user.name || user.email : undefined,
+          singleSourceAt: isSingleSource ? nowIso : undefined,
+          updatedAt: new Date(),
+        };
+      });
+      return updatedDoc!;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${MATERIAL_REQUESTS}/${requestId}`);
+    }
+  }
+
+  async uploadMaterialInvoice(
+    requestId: string,
+    input: {
+      name: string;
+      mimeType: string;
+      sizeBytes: number;
+      dataUrl: string;
+    }
+  ): Promise<MaterialRequest> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    if (user.role !== 'admin' && !canUserUploadMaterialQuotations(user)) {
+      throw new Error('PERMISSION_DENIED: Only Administrators or Purchase Representatives can upload invoices.');
+    }
+    if (!input.dataUrl || !input.name) {
+      throw new Error('Please choose a valid invoice file.');
+    }
+
+    const reqRef = doc(db, MATERIAL_REQUESTS, requestId);
+    try {
+      let updatedDoc: MaterialRequest | null = null;
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists()) {
+          throw new Error('Material request record was not found.');
+        }
+        const current = this.mapRequestDoc<MaterialRequest>(snap.id, snap.data());
+        if (current.status !== 'approved') {
+          throw new Error('Invoice upload is only allowed after the material request is fully approved.');
+        }
+
+        const invoiceObj: RequestAttachment = {
+          id: `inv-${Date.now()}`,
+          name: input.name.trim().slice(0, 140),
+          mimeType: (input.mimeType || 'application/octet-stream').slice(0, 100),
+          sizeBytes: Number(input.sizeBytes || input.dataUrl.length),
+          dataUrl: input.dataUrl,
+          uploadedByUid: user.id,
+          uploadedByName: user.name || user.email,
+          uploadedAt: new Date().toISOString(),
+        };
+
+        const estimatedBytes =
+          JSON.stringify(current.attachments || []).length +
+          JSON.stringify(current.quotations || []).length +
+          JSON.stringify(invoiceObj).length;
+        if (estimatedBytes > 880_000) {
+          throw new Error('Combined attachments, quotations, and invoice exceed storage limit. Please upload a smaller file.');
+        }
+
+        tx.update(
+          reqRef,
+          this.sanitize({
+            invoice: invoiceObj,
+            updatedAt: serverTimestamp(),
+          })
+        );
+        updatedDoc = {
+          ...current,
+          invoice: invoiceObj,
+          updatedAt: new Date(),
+        };
+      });
+      return updatedDoc!;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${MATERIAL_REQUESTS}/${requestId}`);
+    }
+  }
+
+  async decideRequest(
+    category: RequestCategory,
+    requestId: string,
+    decision: 'approve' | 'reject',
+    note?: string
+  ): Promise<void> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    const collName = category === 'employee' ? EMPLOYEE_REQUESTS : MATERIAL_REQUESTS;
+    const reqRef = doc(db, collName, requestId);
+
+    try {
+      let beforeRequest: EmployeeRequest | MaterialRequest | null = null;
+      let transitionResult: ReturnType<typeof applyStepDecision> | null = null;
+
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists()) {
+          throw new Error('Request record was not found.');
+        }
+        const current = this.mapRequestDoc<EmployeeRequest | MaterialRequest>(snap.id, snap.data());
+        const transition = applyStepDecision(current, user, decision, note);
+        beforeRequest = current;
+        transitionResult = transition;
+
+        const updatePayload: Record<string, any> = {
+          status: transition.status,
+          currentStepIndex: transition.currentStepIndex,
+          currentStepTitle: transition.currentStepTitle,
+          currentStepRole: transition.currentStepRole,
+          currentStepSpecificUserId: transition.currentStepSpecificUserId,
+          currentStepAllowAdminOverride: transition.currentStepAllowAdminOverride,
+          steps: transition.steps,
+          updatedAt: serverTimestamp(),
+        };
+        if (transition.rejectionReason) {
+          updatePayload.rejectionReason = transition.rejectionReason;
+        }
+        if (transition.completedNow) {
+          updatePayload.completedAt = serverTimestamp();
+        }
+        tx.update(reqRef, this.sanitize(updatePayload));
+      });
+
+      if (beforeRequest && transitionResult) {
+        const staff = await this.getCompanyStaffDirectory();
+        const plans = buildDecisionNotifications(beforeRequest, transitionResult, user, staff);
+        await this.persistAndDispatchNotificationPlans(plans, (beforeRequest as any).companyId || user.companyId || '', user);
+      }
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${collName}/${requestId}`);
+    }
+  }
+
+  async cancelRequest(category: RequestCategory, requestId: string): Promise<void> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    const collName = category === 'employee' ? EMPLOYEE_REQUESTS : MATERIAL_REQUESTS;
+    const reqRef = doc(db, collName, requestId);
+
+    try {
+      let beforeRequest: EmployeeRequest | MaterialRequest | null = null;
+
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists()) {
+          throw new Error('Request record was not found.');
+        }
+        const current = this.mapRequestDoc<EmployeeRequest | MaterialRequest>(snap.id, snap.data());
+        beforeRequest = current;
+        const transition = applyCancellation(current, user.id, user.role === 'admin');
+        tx.update(
+          reqRef,
+          this.sanitize({
+            ...transition,
+            completedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      });
+
+      if (beforeRequest) {
+        const staff = await this.getCompanyStaffDirectory();
+        const plans = buildCancellationNotifications(beforeRequest, user, staff);
+        await this.persistAndDispatchNotificationPlans(plans, (beforeRequest as any).companyId || user.companyId || '', user);
+      }
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${collName}/${requestId}`);
+    }
+  }
+
+  /* 🔔 IN-APP NOTIFICATIONS, EMAIL ALERTS & OPTIONAL PUSH */
+
+  private async persistAndDispatchNotificationPlans(
+    plans: NotificationDispatchPlan[],
+    companyId: string,
+    actor: User
+  ): Promise<void> {
+    if (!plans.length) return;
+    const cid = (companyId || actor.companyId || '').trim().toUpperCase();
+
+    // 1) Persist in-app notifications in Firestore (non-blocking if a sub-step warns)
+    try {
+      const batch = writeBatch(db);
+      let count = 0;
+      for (const plan of plans) {
+        for (const recipient of plan.recipients) {
+          const notifRef = doc(collection(db, NOTIFICATIONS));
+          batch.set(
+            notifRef,
+            this.sanitize({
+              companyId: cid,
+              recipientUid: recipient.uid,
+              senderUid: actor.id,
+              senderName: actor.name || actor.email,
+              type: plan.type,
+              title: plan.title.slice(0, 200),
+              message: plan.message.slice(0, 500),
+              requestId: plan.requestId,
+              requestCode: plan.requestCode,
+              requestCategory: plan.requestCategory,
+              link: plan.link.slice(0, 300),
+              read: false,
+              createdAt: serverTimestamp(),
+            })
+          );
+          count++;
+        }
+      }
+      if (count > 0) {
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn('[Non-fatal] Failed saving in-app notification records:', err);
+    }
+
+    // 2) Dispatch primary email alerts + optional web push via authenticated backend route
     try {
       const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        throw new Error("User must be authenticated to subscribe.");
+      if (!idToken) return;
+
+      let companyPushSubs: PushSubscriptionRecord[] = [];
+      try {
+        const pushSnap = await getDocs(
+          query(collection(db, PUSH_SUBSCRIPTIONS), where('companyId', '==', cid))
+        );
+        companyPushSubs = pushSnap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) } as PushSubscriptionRecord))
+          .filter((s) => s.enabled !== false);
+      } catch {
+        companyPushSubs = [];
       }
 
-      const companyId = this.currentUser?.companyId || 'ABSAR';
-      const response = await fetch('/api/paypal/create-subscription', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
-          'X-Company-Id': companyId
-        },
-        body: JSON.stringify({ plan, billingCycle, companyId, quantity })
-      });
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.error || 'Failed to create PayPal subscription');
-      }
-      return await response.json();
-    } catch (e: any) {
-      console.error("[DataService] PayPal create checkout failed:", e);
-      throw e;
+      await Promise.allSettled(
+        plans.map((plan) => {
+          const recipientUids = new Set(plan.recipients.map((r) => r.uid));
+          const targetSubs = companyPushSubs.filter((s) => recipientUids.has(s.userId));
+          return fetch('/api/notifications/dispatch', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({
+              type: plan.type,
+              title: plan.title,
+              message: plan.message,
+              requestId: plan.requestId,
+              requestCode: plan.requestCode,
+              requestCategory: plan.requestCategory,
+              requestTitle: plan.requestTitle,
+              stepTitle: plan.stepTitle,
+              actorName: actor.name || actor.email,
+              recipients: plan.recipients,
+              pushSubscriptions: targetSubs.map((s) => ({
+                endpoint: s.endpoint,
+                p256dh: s.p256dh,
+                auth: s.auth,
+              })),
+            }),
+          });
+        })
+      );
+    } catch (err) {
+      console.warn('[Non-fatal] Notification dispatch failed:', err);
     }
   }
 
-  async reviseSubscriptionSeats(quantity: number): Promise<{ success: boolean; approvalUrl?: string; simulator?: boolean; warning?: string; error?: string }> {
+  subscribeToNotifications(
+    userId: string,
+    onUpdate: (items: AppNotification[]) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    const q = query(collection(db, NOTIFICATIONS), where('recipientUid', '==', userId));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => {
+            const data = d.data() as any;
+            return {
+              ...data,
+              id: d.id,
+              createdAt: this.convertToDate(data.createdAt) || new Date(),
+              readAt: this.convertToDate(data.readAt),
+            } as AppNotification;
+          })
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .slice(0, 40);
+        onUpdate(list);
+      },
+      (error) => {
+        console.warn('Notifications listener warning:', error);
+        if (onError) onError(error);
+      }
+    );
+  }
+
+  subscribeToPendingApprovalsCount(
+    user: User,
+    onCount: (count: number) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    const rawCid = (user.companyId || '').trim();
+    const cid = rawCid.toUpperCase();
+    if (!cid) {
+      onCount(0);
+      return () => {};
+    }
+
+    let empDocs: EmployeeRequest[] = [];
+    let matDocs: MaterialRequest[] = [];
+
+    const recompute = () => {
+      const total = [...empDocs, ...matDocs].filter((req) => canUserActOnRequest(req, user)).length;
+      onCount(total);
+    };
+
+    const queryCid = rawCid || cid;
+    const empQuery =
+      user.role === 'admin'
+        ? query(collection(db, EMPLOYEE_REQUESTS), where('companyId', '==', queryCid))
+        : query(collection(db, EMPLOYEE_REQUESTS), where('viewerUids', 'array-contains', user.id));
+
+    const matQuery =
+      user.role === 'admin'
+        ? query(collection(db, MATERIAL_REQUESTS), where('companyId', '==', queryCid))
+        : query(collection(db, MATERIAL_REQUESTS), where('viewerUids', 'array-contains', user.id));
+
+    const unsubEmp = onSnapshot(
+      empQuery,
+      (snap) => {
+        empDocs = snap.docs
+          .map((d) => this.mapRequestDoc<EmployeeRequest>(d.id, d.data()))
+          .filter((r) => (r.companyId || '').trim().toUpperCase() === cid);
+        recompute();
+      },
+      (error) => {
+        console.warn('Employee approvals count listener warning:', error);
+        if (onError) onError(error);
+      }
+    );
+
+    const unsubMat = onSnapshot(
+      matQuery,
+      (snap) => {
+        matDocs = snap.docs
+          .map((d) => this.mapRequestDoc<MaterialRequest>(d.id, d.data()))
+          .filter((r) => (r.companyId || '').trim().toUpperCase() === cid);
+        recompute();
+      },
+      (error) => {
+        console.warn('Material approvals count listener warning:', error);
+        if (onError) onError(error);
+      }
+    );
+
+    return () => {
+      unsubEmp();
+      unsubMat();
+    };
+  }
+
+  async markNotificationRead(notificationId: string): Promise<void> {
+    this.ensureAuth();
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        throw new Error("User must be authenticated to revise subscription seats.");
-      }
-
-      const companyId = this.currentUser?.companyId || 'ABSAR';
-      const response = await fetch('/api/paypal/revise-subscription', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
-          'X-Company-Id': companyId
-        },
-        body: JSON.stringify({ companyId, quantity })
+      await updateDoc(doc(db, NOTIFICATIONS, notificationId), {
+        read: true,
+        readAt: serverTimestamp(),
       });
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.error || 'Failed to initiate subscription seat revision');
-      }
-
-      const result = await response.json();
-      return result;
-    } catch (e: any) {
-      console.error("[DataService] PayPal revise subscription seats failed:", e);
-      throw e;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${NOTIFICATIONS}/${notificationId}`);
     }
   }
 
-  async verifyPayPalRevision(subscriptionId: string, quantity?: number): Promise<{ success: boolean; limit?: number; error?: string }> {
+  async markAllNotificationsRead(notificationIds: string[]): Promise<void> {
+    this.ensureAuth();
+    if (!notificationIds.length) return;
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        throw new Error("User must be authenticated to verify subscription revision.");
+      const batch = writeBatch(db);
+      for (const nid of notificationIds.slice(0, 100)) {
+        batch.update(doc(db, NOTIFICATIONS, nid), {
+          read: true,
+          readAt: serverTimestamp(),
+        });
       }
-
-      const companyId = this.currentUser?.companyId || 'ABSAR';
-      const response = await fetch('/api/paypal/verify-revision', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
-          'X-Company-Id': companyId
-        },
-        body: JSON.stringify({ subscriptionId, quantity, companyId })
-      });
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.error || 'Failed to verify subscription revision');
-      }
-
-      const result = await response.json();
-      return result;
-    } catch (e: any) {
-      console.error("[DataService] PayPal verify subscription revision failed:", e);
-      throw e;
+      await batch.commit();
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, NOTIFICATIONS);
     }
   }
 
-  async verifyPayPalSubscription(subscriptionId: string, plan: string, qty?: number, billingCycle?: string): Promise<{ success: boolean; status?: string; plan?: string; companyId?: string; error?: string }> {
+  async getNotificationCapabilities(): Promise<NotificationCapabilities> {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) {
+      return { emailConfigured: false, emailProvider: 'none', pushConfigured: false, vapidPublicKey: null };
+    }
+    const resp = await fetch('/api/notifications/capabilities', {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    if (!resp.ok) {
+      throw new Error('Failed to fetch notification capabilities.');
+    }
+    return resp.json();
+  }
+
+  async sendTestEmailAlert(): Promise<{ ok: boolean; emailProvider: string; sentTo: string }> {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) {
+      throw new Error('Authentication required.');
+    }
+    const resp = await fetch('/api/notifications/test-email', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.error || 'Failed to send test email alert.');
+    }
+    return data;
+  }
+
+  async getOwnPushSubscriptions(): Promise<PushSubscriptionRecord[]> {
+    this.ensureAuth();
+    const user = this.currentUser!;
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        throw new Error("User must be authenticated to verify subscription.");
-      }
-
-      const companyId = this.currentUser?.companyId || 'ABSAR';
-      const response = await fetch('/api/paypal/verify-subscription', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
-          'X-Company-Id': companyId
-        },
-        body: JSON.stringify({ subscriptionId, plan, companyId, qty, billingCycle })
-      });
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.error || 'Failed to verify PayPal subscription');
-      }
-
-      const result = await response.json();
-      return result;
-    } catch (e: any) {
-      console.error("[DataService] PayPal verify subscription failed:", e);
-      throw e;
+      const snap = await getDocs(
+        query(collection(db, PUSH_SUBSCRIPTIONS), where('userId', '==', user.id))
+      );
+      return snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as any),
+        createdAt: this.convertToDate(d.data().createdAt) || new Date(),
+        updatedAt: this.convertToDate(d.data().updatedAt),
+      })) as PushSubscriptionRecord[];
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.LIST, PUSH_SUBSCRIPTIONS);
     }
   }
 
-  async simulateWebhook(eventType: string, subscriptionId: string, plan: string, qty?: number, billingCycle?: string): Promise<{ success: boolean; message?: string; error?: string }> {
+  async savePushSubscription(input: { endpoint: string; p256dh: string; auth: string }): Promise<string> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    const companyId = (user.companyId || '').trim().toUpperCase();
+    // Deterministic safe doc ID per user + endpoint hash
+    let hash = 0;
+    for (let i = 0; i < input.endpoint.length; i++) {
+      hash = (hash * 31 + input.endpoint.charCodeAt(i)) >>> 0;
+    }
+    const docId = `${user.id}_${hash.toString(36)}`.slice(0, 120);
+    const ref = doc(db, PUSH_SUBSCRIPTIONS, docId);
+    const existing = await getDoc(ref);
+
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        throw new Error("User must be authenticated to simulate webhooks.");
+      if (existing.exists()) {
+        await updateDoc(
+          ref,
+          this.sanitize({
+            userId: user.id,
+            companyId,
+            endpoint: input.endpoint.slice(0, 1000),
+            p256dh: input.p256dh.slice(0, 300),
+            auth: input.auth.slice(0, 200),
+            userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : '').slice(0, 300),
+            enabled: true,
+            createdAt: existing.data()?.createdAt || serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } else {
+        await setDoc(
+          ref,
+          this.sanitize({
+            userId: user.id,
+            companyId,
+            endpoint: input.endpoint.slice(0, 1000),
+            p256dh: input.p256dh.slice(0, 300),
+            auth: input.auth.slice(0, 200),
+            userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : '').slice(0, 300),
+            enabled: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
       }
-
-      const companyId = this.currentUser?.companyId || 'ABSAR';
-      const response = await fetch('/api/paypal/simulate-webhook', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
-          'X-Company-Id': companyId
-        },
-        body: JSON.stringify({ eventType, subscriptionId, plan, companyId, qty, billingCycle })
-      });
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.error || 'Webhook simulation failed');
-      }
-
-      const result = await response.json();
-      return result;
-    } catch (e: any) {
-      console.error("[DataService] Webhook simulation request failed:", e);
-      throw e;
+      return docId;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.WRITE, `${PUSH_SUBSCRIPTIONS}/${docId}`);
     }
   }
 
-  async handlePaymentSuccess(): Promise<{ success: boolean }> {
-    console.log("[Payment Integration] Secure payment verification hook completed");
-    return { success: true };
+  async deleteOwnPushSubscriptions(): Promise<void> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    try {
+      const snap = await getDocs(
+        query(collection(db, PUSH_SUBSCRIPTIONS), where('userId', '==', user.id))
+      );
+      if (snap.empty) return;
+      const batch = writeBatch(db);
+      snap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.DELETE, PUSH_SUBSCRIPTIONS);
+    }
   }
 
   getRecommendedRules(): string {
     return `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.email == "kinan88m@gmail.com" &&
+        request.auth.token.email_verified == true;
+    }
+
+    function callerExists() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function isAdmin() {
-      return request.auth != null && (
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
-        request.auth.token.email == "kinan88m@gmail.com"
+      return isAuthenticated() && (
+        isSuperAdmin() ||
+        (callerExists() && callerData().role == 'admin')
       );
     }
+
+    function isCompanyMember(cid) {
+      return isAuthenticated() && (
+        isSuperAdmin() ||
+        (callerExists() && cid is string && callerData().companyId == cid)
+      );
+    }
+
+    function isCompanyAdmin(cid) {
+      return isAuthenticated() && (
+        isSuperAdmin() ||
+        (callerExists() &&
+         cid is string &&
+         callerData().role == 'admin' &&
+         callerData().companyId == cid)
+      );
+    }
+
+    function isActiveAccount() {
+      return isSuperAdmin() || (
+        callerExists() &&
+        (!('disabled' in callerData()) || callerData().disabled != true) &&
+        (!('activationStatus' in callerData()) || callerData().activationStatus == 'active')
+      );
+    }
+
+    function ownsCompany(cid) {
+      return cid is string &&
+        exists(/databases/$(database)/documents/companies/$(cid)) &&
+        get(/databases/$(database)/documents/companies/$(cid)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidWorkflowDoc(data) {
+      return data.keys().hasAll([
+          'companyId',
+          'name',
+          'requestCategory',
+          'isDefault',
+          'active',
+          'steps',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyId',
+          'name',
+          'description',
+          'requestCategory',
+          'isDefault',
+          'active',
+          'steps',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        data.requestCategory in ['employee', 'material', 'both'] &&
+        data.isDefault is bool &&
+        data.active is bool &&
+        data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 10;
+    }
+
+    function isValidProjectDoc(data) {
+      return data.keys().hasAll(['companyId', 'name', 'geofence', 'assignedUserIds']) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        data.geofence is map &&
+        data.assignedUserIds is list &&
+        (!('employeeWorkflowId' in data) || (data.employeeWorkflowId is string && data.employeeWorkflowId.size() <= 128)) &&
+        (!('materialWorkflowId' in data) || (data.materialWorkflowId is string && data.materialWorkflowId.size() <= 128));
+    }
+
+    function isValidBaseRequestCreate(data, expectedCategory) {
+      return data.keys().hasAll([
+          'requestCode',
+          'companyId',
+          'category',
+          'requestType',
+          'requesterId',
+          'requesterName',
+          'requesterEmployeeId',
+          'requesterDepartment',
+          'workflowId',
+          'workflowName',
+          'title',
+          'description',
+          'priority',
+          'status',
+          'currentStepIndex',
+          'currentStepTitle',
+          'currentStepRole',
+          'currentStepAllowAdminOverride',
+          'steps',
+          'viewerUids',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.requestCode is string && data.requestCode.size() >= 3 && data.requestCode.size() <= 32 &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.category == expectedCategory &&
+        data.requesterId == request.auth.uid &&
+        data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 150 &&
+        data.requesterEmployeeId is string && data.requesterEmployeeId.size() <= 64 &&
+        data.requesterDepartment is string && data.requesterDepartment.size() <= 100 &&
+        data.workflowId is string && data.workflowId.size() >= 1 && data.workflowId.size() <= 128 &&
+        data.workflowName is string && data.workflowName.size() >= 1 && data.workflowName.size() <= 120 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() <= 2000 &&
+        data.priority in ['low', 'normal', 'high', 'urgent'] &&
+        data.status == 'pending' &&
+        data.currentStepIndex == 0 &&
+        data.currentStepTitle is string && data.currentStepTitle.size() >= 1 && data.currentStepTitle.size() <= 120 &&
+        data.currentStepRole in ['supervisor', 'project_manager', 'hr_manager', 'finance_manager', 'procurement_officer', 'purchase_representative', 'admin'] &&
+        data.currentStepAllowAdminOverride is bool &&
+        data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 10 &&
+        data.steps[0].status == 'pending' &&
+        data.viewerUids is list && data.viewerUids.size() >= 1 && data.viewerUids.size() <= 50 &&
+        request.auth.uid in data.viewerUids &&
+        (!('requestDate' in data) || (data.requestDate is string && data.requestDate.size() <= 20)) &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function canActOnCurrentStep(reqData) {
+      return isSuperAdmin() || (
+        isCompanyMember(reqData.companyId) && (
+          (reqData.currentStepAllowAdminOverride == true && callerData().role == 'admin') ||
+          ('currentStepSpecificUserId' in reqData &&
+           reqData.currentStepSpecificUserId is string &&
+           reqData.currentStepSpecificUserId == request.auth.uid) ||
+          (reqData.currentStepRole == 'admin' && callerData().role == 'admin') ||
+          ('workflowRoles' in callerData() &&
+           callerData().workflowRoles is list &&
+           reqData.currentStepRole in callerData().workflowRoles)
+        )
+      );
+    }
+
+    function isValidRequestUpdate(newData, oldData) {
+      return oldData.status == 'pending' &&
+        newData.companyId == oldData.companyId &&
+        newData.requesterId == oldData.requesterId &&
+        newData.category == oldData.category &&
+        newData.requestCode == oldData.requestCode &&
+        newData.createdAt == oldData.createdAt &&
+        newData.updatedAt == request.time &&
+        (
+          (
+            isCompanyAdmin(oldData.companyId) &&
+            newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'updatedAt']) &&
+            newData.viewerUids is list &&
+            newData.viewerUids.size() >= 1 &&
+            newData.viewerUids.size() <= 50
+          ) ||
+          (
+            newData.diff(oldData).affectedKeys().hasOnly([
+              'status',
+              'currentStepIndex',
+              'currentStepTitle',
+              'currentStepRole',
+              'currentStepSpecificUserId',
+              'currentStepAllowAdminOverride',
+              'steps',
+              'rejectionReason',
+              'completedAt',
+              'updatedAt'
+            ]) &&
+            newData.steps is list &&
+            newData.steps.size() == oldData.steps.size() &&
+            (
+              (
+                newData.status == 'cancelled' &&
+                newData.currentStepIndex == -1 &&
+                (oldData.requesterId == request.auth.uid || isCompanyAdmin(oldData.companyId))
+              ) ||
+              (
+                newData.status in ['pending', 'approved', 'rejected'] &&
+                canActOnCurrentStep(oldData) &&
+                (
+                  newData.status != 'rejected' ||
+                  ('rejectionReason' in newData &&
+                   newData.rejectionReason is string &&
+                   newData.rejectionReason.size() >= 1 &&
+                   newData.rejectionReason.size() <= 1000)
+                )
+              )
+            )
+          )
+        );
+    }
+
+    function isPurchaseRep(cid) {
+      return isAuthenticated() && (
+        isSuperAdmin() ||
+        (callerExists() &&
+         cid is string &&
+         callerData().companyId == cid &&
+         'workflowRoles' in callerData() &&
+         callerData().workflowRoles is list &&
+         ('purchase_representative' in callerData().workflowRoles ||
+          'procurement_officer' in callerData().workflowRoles))
+      );
+    }
+
+    function isValidMaterialExtrasUpdate(newData, oldData) {
+      return newData.companyId == oldData.companyId &&
+        newData.requesterId == oldData.requesterId &&
+        newData.category == oldData.category &&
+        newData.requestCode == oldData.requestCode &&
+        newData.createdAt == oldData.createdAt &&
+        newData.updatedAt == request.time &&
+        (
+          (
+            oldData.status in ['pending', 'approved'] &&
+            isPurchaseRep(oldData.companyId) &&
+            newData.diff(oldData).affectedKeys().hasOnly(['quotations', 'updatedAt']) &&
+            newData.quotations is list &&
+            newData.quotations.size() <= 5
+          ) ||
+          (
+            oldData.status in ['pending', 'approved'] &&
+            isCompanyAdmin(oldData.companyId) &&
+            newData.diff(oldData).affectedKeys().hasOnly([
+              'isSingleSource',
+              'singleSourceReason',
+              'singleSourceByUid',
+              'singleSourceByName',
+              'singleSourceAt',
+              'updatedAt'
+            ]) &&
+            newData.isSingleSource is bool &&
+            (!('singleSourceReason' in newData) || (newData.singleSourceReason is string && newData.singleSourceReason.size() <= 500))
+          ) ||
+          (
+            oldData.status == 'approved' &&
+            (isPurchaseRep(oldData.companyId) || isCompanyAdmin(oldData.companyId)) &&
+            newData.diff(oldData).affectedKeys().hasOnly(['invoice', 'updatedAt']) &&
+            newData.invoice is map
+          )
+        );
+    }
+
+    function isValidNotificationCreate(data) {
+      return data.keys().hasAll([
+          'companyId',
+          'recipientUid',
+          'senderUid',
+          'senderName',
+          'type',
+          'title',
+          'message',
+          'requestId',
+          'requestCode',
+          'requestCategory',
+          'link',
+          'read',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyId',
+          'recipientUid',
+          'senderUid',
+          'senderName',
+          'type',
+          'title',
+          'message',
+          'requestId',
+          'requestCode',
+          'requestCategory',
+          'link',
+          'read',
+          'createdAt',
+          'readAt'
+        ]) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        isValidId(data.recipientUid) &&
+        data.senderUid == request.auth.uid &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
+        data.type in ['approval_needed', 'step_approved', 'request_approved', 'request_rejected', 'request_cancelled', 'account_activation_needed'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        isValidId(data.requestId) &&
+        data.requestCode is string && data.requestCode.size() >= 3 && data.requestCode.size() <= 32 &&
+        data.requestCategory in ['employee', 'material'] &&
+        data.link is string && data.link.size() >= 1 && data.link.size() <= 300 && data.link.matches('^/(requests\\\\?.*|admin/users(\\\\?.*)?)$') &&
+        data.read == false &&
+        data.createdAt == request.time;
+    }
+
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll([
+          'userId',
+          'companyId',
+          'endpoint',
+          'p256dh',
+          'auth',
+          'enabled',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'companyId',
+          'endpoint',
+          'p256dh',
+          'auth',
+          'userAgent',
+          'enabled',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.endpoint is string && data.endpoint.size() >= 10 && data.endpoint.size() <= 1000 && data.endpoint.matches('^https://.*$') &&
+        data.p256dh is string && data.p256dh.size() >= 10 && data.p256dh.size() <= 300 &&
+        data.auth is string && data.auth.size() >= 8 && data.auth.size() <= 200 &&
+        (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300)) &&
+        data.enabled is bool;
+    }
+
+    function isValidSequenceCreate(data) {
+      return data.keys().hasAll(['companyId', 'category', 'lastNumber', 'updatedAt']) &&
+        data.keys().hasOnly(['companyId', 'category', 'lastNumber', 'updatedAt']) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.category in ['employee', 'material'] &&
+        data.lastNumber is int && data.lastNumber == 1 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSequenceUpdate(newData, oldData) {
+      return newData.companyId == oldData.companyId &&
+        newData.category == oldData.category &&
+        newData.lastNumber is int &&
+        newData.lastNumber == oldData.lastNumber + 1 &&
+        newData.diff(oldData).affectedKeys().hasOnly(['lastNumber', 'updatedAt']) &&
+        newData.updatedAt == request.time;
+    }
+
     match /users/{id} {
-      allow read: if request.auth != null && (request.auth.uid == id || isAdmin());
-      allow create: if request.auth != null;
-      allow update: if request.auth != null && (request.auth.uid == id || isAdmin());
-      allow delete: if isAdmin();
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          request.auth.uid == id &&
+          request.resource.data.companyId is string &&
+          exists(/databases/$(database)/documents/companies/$(request.resource.data.companyId)) &&
+          (
+            (
+              request.resource.data.role == 'employee' &&
+              request.resource.data.disabled == true &&
+              request.resource.data.activationStatus == 'pending' &&
+              (!('workflowRoles' in request.resource.data) || request.resource.data.workflowRoles.size() == 0)
+            ) ||
+            (
+              request.resource.data.role == 'admin' &&
+              ownsCompany(request.resource.data.companyId)
+            )
+          )
+        ) ||
+        (
+          callerExists() &&
+          callerData().role == 'admin' &&
+          request.resource.data.companyId == callerData().companyId
+        )
+      );
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          request.auth.uid == id &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'workflowRoles', 'disabled', 'activationStatus']) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['companyId', 'allowedCompanies']) ||
+            (
+              (!('companyId' in resource.data) || resource.data.companyId == '') &&
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies'])
+            ) ||
+            (
+              resource.data.role == 'admin' &&
+              request.resource.data.companyId is string &&
+              (
+                request.resource.data.companyId == resource.data.companyId ||
+                ('allowedCompanies' in resource.data && request.resource.data.companyId in resource.data.allowedCompanies) ||
+                ownsCompany(request.resource.data.companyId)
+              ) &&
+              (
+                !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies']) ||
+                (
+                  request.resource.data.allowedCompanies is list &&
+                  (
+                    request.resource.data.allowedCompanies.hasOnly(
+                      ('allowedCompanies' in resource.data ? resource.data.allowedCompanies : []).concat([resource.data.companyId])
+                    ) ||
+                    (
+                      'lastLinkedCompanyId' in request.resource.data &&
+                      ownsCompany(request.resource.data.lastLinkedCompanyId) &&
+                      request.resource.data.allowedCompanies.hasOnly(
+                        ('allowedCompanies' in resource.data ? resource.data.allowedCompanies : []).concat([resource.data.companyId, request.resource.data.lastLinkedCompanyId])
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        ) ||
+        (
+          callerExists() &&
+          callerData().role == 'admin' &&
+          callerData().companyId == resource.data.companyId &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies']) &&
+          (
+            request.resource.data.companyId == resource.data.companyId ||
+            ownsCompany(request.resource.data.companyId)
+          )
+        )
+      );
+      allow delete: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isCompanyAdmin(resource.data.companyId)
+      );
     }
+
     match /attendance/{id} {
-      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if request.auth != null;
-      allow update: if request.auth != null && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isActiveAccount();
+      allow update: if isAuthenticated() && isActiveAccount();
       allow delete: if isAdmin();
     }
+
     match /projects/{id} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+      allow get: if isValidId(id) && (
+        !('companyId' in resource.data) ? isAuthenticated() : isCompanyMember(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        !('companyId' in resource.data) ||
+        isCompanyMember(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isValidProjectDoc(request.resource.data) &&
+        isCompanyAdmin(request.resource.data.companyId);
+      allow update: if isValidId(id) &&
+        isValidProjectDoc(request.resource.data) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        (
+          request.resource.data.companyId == resource.data.companyId ||
+          ownsCompany(request.resource.data.companyId) ||
+          isSuperAdmin()
+        );
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
+
     match /shifts/{id} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
-    }
-    match /settings/{id} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
-    }
-    match /holidays/{id} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+      allow read: if isAuthenticated();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
-    match /broadcasts/{id} {
-      allow read: if request.auth != null;
-      allow create, update, delete: if isAdmin();
+
+    match /settings/{id} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
     }
+
+    match /holidays/{id} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /broadcasts/{id} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
     match /payroll_adjustments/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /companies/{id} {
+      allow read: if true;
+      allow create: if isAuthenticated() &&
+        request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          isCompanyAdmin(id) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])
+        ) ||
+        (
+          callerExists() &&
+          callerData().companyId == id &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeCount', 'updatedAt'])
+        )
+      );
+      allow delete: if isSuperAdmin() || (isCompanyAdmin(id) && resource.data.ownerId == request.auth.uid);
+    }
+
+    match /approval_workflows/{id} {
+      allow get: if isValidId(id) && isCompanyMember(resource.data.companyId);
+      allow list: if isCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isValidWorkflowDoc(request.resource.data) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(id) &&
+        isValidWorkflowDoc(request.resource.data) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        request.resource.data.companyId == resource.data.companyId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
+    }
+
+    match /employee_requests/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.requesterId == request.auth.uid ||
+        request.auth.uid in resource.data.viewerUids ||
+        isCompanyAdmin(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.requesterId == request.auth.uid ||
+        request.auth.uid in resource.data.viewerUids ||
+        isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        isActiveAccount() &&
+        isValidBaseRequestCreate(request.resource.data, 'employee') &&
+        request.resource.data.requestType in [
+          'leave',
+          'loan_advance',
+          'salary_certificate',
+          'overtime_adjustment',
+          'shift_change',
+          'expense_claim',
+          'general'
+        ];
+      allow update: if isValidId(id) && isAuthenticated() &&
+        isActiveAccount() &&
+        isValidRequestUpdate(request.resource.data, resource.data);
+      allow delete: if isValidId(id) && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+    }
+
+    match /material_requests/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.requesterId == request.auth.uid ||
+        request.auth.uid in resource.data.viewerUids ||
+        isCompanyAdmin(resource.data.companyId) ||
+        isPurchaseRep(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.requesterId == request.auth.uid ||
+        request.auth.uid in resource.data.viewerUids ||
+        isCompanyAdmin(resource.data.companyId) ||
+        isPurchaseRep(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        isActiveAccount() &&
+        isValidBaseRequestCreate(request.resource.data, 'material') &&
+        request.resource.data.requestType in [
+          'site_consumables',
+          'tools_equipment',
+          'ppe_safety',
+          'it_assets',
+          'spare_parts',
+          'office_supplies',
+          'general'
+        ] &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() >= 1 &&
+        request.resource.data.items.size() <= 50 &&
+        request.resource.data.totalEstimatedCost is number &&
+        request.resource.data.totalEstimatedCost >= 0 &&
+        (!('attachments' in request.resource.data) || (
+          request.resource.data.attachments is list &&
+          request.resource.data.attachments.size() <= 3
+        ));
+      allow update: if isValidId(id) && isAuthenticated() &&
+        isActiveAccount() && (
+        isValidRequestUpdate(request.resource.data, resource.data) ||
+        isValidMaterialExtrasUpdate(request.resource.data, resource.data)
+      );
+      allow delete: if isValidId(id) && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+    }
+
+    match /notifications/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+      );
+      allow create: if isValidId(id) &&
+        isAuthenticated() &&
+        isValidNotificationCreate(request.resource.data) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        (
+          isActiveAccount() ||
+          (
+            request.resource.data.type == 'account_activation_needed' &&
+            request.resource.data.requestId == request.auth.uid
+          )
+        ) &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid));
+      allow update: if isValidId(id) &&
+        isAuthenticated() &&
+        resource.data.recipientUid == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']) &&
+        request.resource.data.read is bool &&
+        (!('readAt' in request.resource.data) || request.resource.data.readAt == request.time);
+      allow delete: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+      );
+    }
+
+    match /push_subscriptions/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        isCompanyMember(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        isCompanyMember(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isAuthenticated() &&
+        isValidPushSubscription(request.resource.data) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(id) &&
+        isAuthenticated() &&
+        isValidPushSubscription(request.resource.data) &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.companyId == resource.data.companyId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || resource.data.userId == request.auth.uid
+      );
+    }
+
+    match /request_sequences/{id} {
+      allow get: if isValidId(id) && (
+        resource == null ? isAuthenticated() : isCompanyMember(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        isActiveAccount() &&
+        isValidSequenceCreate(request.resource.data);
+      allow update: if isValidId(id) &&
+        isCompanyMember(resource.data.companyId) &&
+        isActiveAccount() &&
+        isValidSequenceUpdate(request.resource.data, resource.data);
+      allow delete: if isValidId(id) && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+    }
+
+    match /config/{docId} {
+      allow read, write: if false;
     }
   }
 }`;

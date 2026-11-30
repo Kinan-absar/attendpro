@@ -1,0 +1,373 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as ReactRouterDOM from 'react-router-dom';
+import { AppNotification, NotificationCapabilities, User } from '../types';
+import { dataService } from '../services/dataService';
+import { useLanguage } from '../utils/LanguageContext';
+import {
+  disableOptionalPush,
+  enableOptionalPush,
+  getOptionalPushStatus,
+  PushStatusResult,
+} from '../utils/pushClient';
+
+const { useNavigate } = ReactRouterDOM as any;
+
+interface Props {
+  user: User;
+  notifications: AppNotification[];
+  pendingApprovalsCount: number;
+  align?: 'start' | 'end';
+  compact?: boolean;
+}
+
+const NotificationBell: React.FC<Props> = ({
+  user,
+  notifications,
+  pendingApprovalsCount,
+  align = 'end',
+  compact = false,
+}) => {
+  const { t, isRtl, language } = useLanguage();
+  const navigate = useNavigate();
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const [open, setOpen] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [capabilities, setCapabilities] = useState<NotificationCapabilities | null>(null);
+  const [pushStatus, setPushStatus] = useState<PushStatusResult | null>(null);
+  const [togglingPush, setTogglingPush] = useState(false);
+  const [pushNote, setPushNote] = useState<string | null>(null);
+
+  const unreadIds = useMemo(
+    () => notifications.filter((n) => !n.read).map((n) => n.id),
+    [notifications]
+  );
+  const unreadCount = unreadIds.length;
+  const badgeCount = unreadCount > 0 ? unreadCount : pendingApprovalsCount;
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    (async () => {
+      try {
+        const caps = await dataService.getNotificationCapabilities();
+        if (!active) return;
+        setCapabilities(caps);
+        const status = await getOptionalPushStatus(caps.vapidPublicKey);
+        if (active) setPushStatus(status);
+      } catch {
+        const status = await getOptionalPushStatus(null);
+        if (active) setPushStatus(status);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [open, user.id]);
+
+  const formatTimestamp = (d: Date) => {
+    try {
+      const diffMs = Date.now() - d.getTime();
+      const diffMins = Math.floor(diffMs / 60000);
+      if (diffMins < 1) return t('justNowLabel');
+      if (diffMins < 60) return `${diffMins}${language === 'ar' ? 'د' : 'm'}`;
+      const diffHrs = Math.floor(diffMins / 60);
+      if (diffHrs < 24) return `${diffHrs}${language === 'ar' ? 'س' : 'h'}`;
+      return d.toLocaleDateString(language === 'ar' ? 'ar-SA' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+      });
+    } catch {
+      return '';
+    }
+  };
+
+  const getTypeIcon = (type: AppNotification['type']) => {
+    switch (type) {
+      case 'account_activation_needed':
+        return { icon: 'fa-user-clock', cls: 'bg-amber-100 text-amber-700' };
+      case 'approval_needed':
+        return { icon: 'fa-bell', cls: 'bg-indigo-100 text-indigo-600' };
+      case 'step_approved':
+        return { icon: 'fa-forward-step', cls: 'bg-sky-100 text-sky-600' };
+      case 'request_approved':
+        return { icon: 'fa-circle-check', cls: 'bg-emerald-100 text-emerald-600' };
+      case 'request_rejected':
+        return { icon: 'fa-circle-xmark', cls: 'bg-rose-100 text-rose-600' };
+      default:
+        return { icon: 'fa-ban', cls: 'bg-slate-100 text-slate-600' };
+    }
+  };
+
+  const handleOpenNotification = async (notif: AppNotification) => {
+    setOpen(false);
+    if (!notif.read) {
+      dataService.markNotificationRead(notif.id).catch(() => {});
+    }
+    const target =
+      notif.link && (notif.link.startsWith('/requests') || notif.link.startsWith('/admin/users'))
+        ? notif.link
+        : `/requests?id=${encodeURIComponent(notif.requestId)}&category=${encodeURIComponent(notif.requestCategory)}`;
+    navigate(target);
+  };
+
+  const handleMarkAllRead = async () => {
+    if (unreadIds.length === 0 || markingAll) return;
+    setMarkingAll(true);
+    try {
+      await dataService.markAllNotificationsRead(unreadIds);
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const handleReviewPending = () => {
+    setOpen(false);
+    navigate('/requests?tab=approvals');
+  };
+
+  const handleToggleOptionalPush = async () => {
+    if (togglingPush) return;
+    setPushNote(null);
+    setTogglingPush(true);
+    try {
+      const isCurrentlyOn =
+        pushStatus?.permission === 'granted' &&
+        (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled');
+
+      if (isCurrentlyOn) {
+        await disableOptionalPush();
+        localStorage.removeItem('attendancepro_optional_push');
+        setPushNote(t('pushDisabledNote'));
+      } else {
+        const res = await enableOptionalPush(capabilities?.vapidPublicKey || null);
+        if (res.permission === 'granted') {
+          localStorage.setItem('attendancepro_optional_push', 'enabled');
+          setPushNote(t('pushEnabledNote'));
+        } else {
+          setPushNote(t('pushPermissionDeniedNote'));
+        }
+      }
+      const nextStatus = await getOptionalPushStatus(capabilities?.vapidPublicKey || null);
+      setPushStatus(nextStatus);
+    } catch (err: any) {
+      setPushNote(err?.message || t('pushUnsupportedNote'));
+    } finally {
+      setTogglingPush(false);
+    }
+  };
+
+  const isPushEnabled = Boolean(
+    pushStatus?.permission === 'granted' &&
+      (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+  );
+
+  return (
+    <div ref={containerRef} className="relative shrink-0" dir={isRtl ? 'rtl' : 'ltr'}>
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label={t('notificationsTitle')}
+        aria-expanded={open}
+        className={`relative inline-flex items-center justify-center rounded-xl border transition-all ${
+          compact
+            ? 'w-9 h-9 bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-indigo-600 hover:border-indigo-200 shadow-sm'
+            : 'w-10 h-10 bg-white border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 shadow-sm'
+        }`}
+      >
+        <i className="fa-solid fa-bell text-sm"></i>
+        {badgeCount > 0 && (
+          <span
+            className={`absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums shadow-sm ${
+              unreadCount > 0 ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white'
+            }`}
+          >
+            {badgeCount > 99 ? '99+' : badgeCount}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div
+          className={`fixed inset-x-3 top-16 md:absolute md:inset-x-auto md:top-full md:mt-2 md:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl z-[180] overflow-hidden flex flex-col max-h-[78vh] ${
+            align === 'start' ? 'md:start-0' : 'md:end-0'
+          }`}
+        >
+          {/* Header */}
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70">
+            <div className="text-start min-w-0">
+              <h3 className="text-sm font-black text-slate-900 truncate">{t('notificationsTitle')}</h3>
+              <p className="text-[11px] font-medium text-slate-500">
+                {unreadCount > 0
+                  ? `${unreadCount} ${t('unreadCountLabel')}`
+                  : t('allCaughtUpLabel')}
+              </p>
+            </div>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllRead}
+                disabled={markingAll}
+                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                {t('markAllReadBtn')}
+              </button>
+            )}
+          </div>
+
+          {/* Pending Approvals Summary */}
+          {pendingApprovalsCount > 0 && (
+            <div className="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0 text-start">
+                <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0 tabular-nums">
+                  {pendingApprovalsCount}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-indigo-950 truncate">
+                    {t('pendingApprovalsAlertTitle')}
+                  </p>
+                  <p className="text-[11px] text-indigo-700 truncate">
+                    {t('pendingApprovalsActionHint')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleReviewPending}
+                className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 whitespace-nowrap shrink-0"
+              >
+                {t('reviewBtn')}
+              </button>
+            </div>
+          )}
+
+          {/* Notifications List */}
+          <div className="overflow-y-auto flex-1 divide-y divide-slate-100">
+            {notifications.length === 0 ? (
+              <div className="py-10 px-4 text-center space-y-1.5">
+                <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <i className="fa-regular fa-bell-slash text-sm"></i>
+                </div>
+                <p className="text-xs font-bold text-slate-700">{t('noNotificationsTitle')}</p>
+                <p className="text-[11px] text-slate-400">{t('noNotificationsSub')}</p>
+              </div>
+            ) : (
+              notifications.map((notif) => {
+                const iconMeta = getTypeIcon(notif.type);
+                return (
+                  <button
+                    key={notif.id}
+                    type="button"
+                    onClick={() => handleOpenNotification(notif)}
+                    className={`w-full px-4 py-3 text-start flex items-start gap-3 hover:bg-slate-50 transition-colors ${
+                      !notif.read ? 'bg-indigo-50/35' : 'bg-white'
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 text-xs ${iconMeta.cls}`}
+                    >
+                      <i className={`fa-solid ${iconMeta.icon}`}></i>
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 truncate">{notif.title}</p>
+                        <span className="text-[10px] font-semibold text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
+                          {formatTimestamp(notif.createdAt)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                        {notif.message}
+                      </p>
+                      <p className="text-[10px] font-bold text-indigo-600 inline-flex items-center gap-1 pt-0.5">
+                        <span>
+                          {notif.type === 'account_activation_needed'
+                            ? t('openStaffManagementLabel')
+                            : t('openRequestLabel')}
+                        </span>
+                        <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-[9px]`}></i>
+                      </p>
+                    </div>
+                    {!notif.read && (
+                      <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0 mt-2"></span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Alert Channels Footer */}
+          <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 space-y-2 text-start">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <i className="fa-solid fa-envelope text-indigo-600 text-xs shrink-0"></i>
+                <span className="text-[11px] font-bold text-slate-700 truncate">
+                  {t('primaryEmailAlertsShort')}
+                </span>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                  capabilities?.emailConfigured
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {capabilities?.emailConfigured ? t('active') : t('emailSetupPendingShort')}
+              </span>
+            </div>
+
+            {pushStatus?.supported && (
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                <div className="flex items-center gap-2 min-w-0">
+                  <i className="fa-solid fa-mobile-screen-button text-slate-500 text-xs shrink-0"></i>
+                  <span className="text-[11px] font-medium text-slate-600 truncate">
+                    {t('optionalPushShort')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleOptionalPush}
+                  disabled={togglingPush}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all whitespace-nowrap shrink-0 ${
+                    isPushEnabled
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {togglingPush
+                    ? '...'
+                    : isPushEnabled
+                      ? t('disableBtn')
+                      : t('enableBtn')}
+                </button>
+              </div>
+            )}
+
+            {pushNote && (
+              <p className="text-[10px] font-medium text-slate-500">{pushNote}</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default NotificationBell;

@@ -1,56 +1,495 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
     // Core helper functions
     function isAuthenticated() {
       return request.auth != null;
     }
-    
+
     function isSuperAdmin() {
-      return isAuthenticated() && (
-        request.auth.token.email == "kinan88m@gmail.com"
-      );
+      return isAuthenticated() &&
+        request.auth.token.email == "kinan88m@gmail.com" &&
+        request.auth.token.email_verified == true;
     }
-    
+
+    function callerExists() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function isAdmin() {
       return isAuthenticated() && (
-        isSuperAdmin() || 
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+        isSuperAdmin() ||
+        (callerExists() && callerData().role == 'admin')
       );
+    }
+
+    function isCompanyMember(cid) {
+      return isAuthenticated() && (
+        isSuperAdmin() ||
+        (callerExists() && cid is string && callerData().companyId == cid)
+      );
+    }
+
+    function isCompanyAdmin(cid) {
+      return isAuthenticated() && (
+        isSuperAdmin() ||
+        (callerExists() &&
+         cid is string &&
+         callerData().role == 'admin' &&
+         callerData().companyId == cid)
+      );
+    }
+
+    function isActiveAccount() {
+      return isSuperAdmin() || (
+        callerExists() &&
+        (!('disabled' in callerData()) || callerData().disabled != true) &&
+        (!('activationStatus' in callerData()) || callerData().activationStatus == 'active')
+      );
+    }
+
+    function ownsCompany(cid) {
+      return cid is string &&
+        exists(/databases/$(database)/documents/companies/$(cid)) &&
+        get(/databases/$(database)/documents/companies/$(cid)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidWorkflowDoc(data) {
+      return data.keys().hasAll([
+          'companyId',
+          'name',
+          'requestCategory',
+          'isDefault',
+          'active',
+          'steps',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyId',
+          'name',
+          'description',
+          'requestCategory',
+          'isDefault',
+          'active',
+          'steps',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        data.requestCategory in ['employee', 'material', 'both'] &&
+        data.isDefault is bool &&
+        data.active is bool &&
+        data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 10;
+    }
+
+    function isValidProjectDoc(data) {
+      return data.keys().hasAll(['companyId', 'name', 'geofence', 'assignedUserIds']) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        data.geofence is map &&
+        data.assignedUserIds is list &&
+        (!('employeeWorkflowId' in data) || (data.employeeWorkflowId is string && data.employeeWorkflowId.size() <= 128)) &&
+        (!('materialWorkflowId' in data) || (data.materialWorkflowId is string && data.materialWorkflowId.size() <= 128));
+    }
+
+    function isValidBaseRequestCreate(data, expectedCategory) {
+      return data.keys().hasAll([
+          'requestCode',
+          'companyId',
+          'category',
+          'requestType',
+          'requesterId',
+          'requesterName',
+          'requesterEmployeeId',
+          'requesterDepartment',
+          'workflowId',
+          'workflowName',
+          'title',
+          'description',
+          'priority',
+          'status',
+          'currentStepIndex',
+          'currentStepTitle',
+          'currentStepRole',
+          'currentStepAllowAdminOverride',
+          'steps',
+          'viewerUids',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.requestCode is string && data.requestCode.size() >= 3 && data.requestCode.size() <= 32 &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.category == expectedCategory &&
+        data.requesterId == request.auth.uid &&
+        data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 150 &&
+        data.requesterEmployeeId is string && data.requesterEmployeeId.size() <= 64 &&
+        data.requesterDepartment is string && data.requesterDepartment.size() <= 100 &&
+        data.workflowId is string && data.workflowId.size() >= 1 && data.workflowId.size() <= 128 &&
+        data.workflowName is string && data.workflowName.size() >= 1 && data.workflowName.size() <= 120 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() <= 2000 &&
+        data.priority in ['low', 'normal', 'high', 'urgent'] &&
+        data.status == 'pending' &&
+        data.currentStepIndex == 0 &&
+        data.currentStepTitle is string && data.currentStepTitle.size() >= 1 && data.currentStepTitle.size() <= 120 &&
+        data.currentStepRole in ['supervisor', 'project_manager', 'hr_manager', 'finance_manager', 'procurement_officer', 'purchase_representative', 'admin'] &&
+        data.currentStepAllowAdminOverride is bool &&
+        data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 10 &&
+        data.steps[0].status == 'pending' &&
+        data.viewerUids is list && data.viewerUids.size() >= 1 && data.viewerUids.size() <= 50 &&
+        request.auth.uid in data.viewerUids &&
+        (!('requestDate' in data) || (data.requestDate is string && data.requestDate.size() <= 20)) &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function canActOnCurrentStep(reqData) {
+      return isSuperAdmin() || (
+        isCompanyMember(reqData.companyId) && (
+          (reqData.currentStepAllowAdminOverride == true && callerData().role == 'admin') ||
+          ('currentStepSpecificUserId' in reqData &&
+           reqData.currentStepSpecificUserId is string &&
+           reqData.currentStepSpecificUserId == request.auth.uid) ||
+          (reqData.currentStepRole == 'admin' && callerData().role == 'admin') ||
+          ('workflowRoles' in callerData() &&
+           callerData().workflowRoles is list &&
+           reqData.currentStepRole in callerData().workflowRoles)
+        )
+      );
+    }
+
+    function isValidRequestUpdate(newData, oldData) {
+      return oldData.status == 'pending' &&
+        newData.companyId == oldData.companyId &&
+        newData.requesterId == oldData.requesterId &&
+        newData.category == oldData.category &&
+        newData.requestCode == oldData.requestCode &&
+        newData.createdAt == oldData.createdAt &&
+        newData.updatedAt == request.time &&
+        (
+          (
+            isCompanyAdmin(oldData.companyId) &&
+            newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'updatedAt']) &&
+            newData.viewerUids is list &&
+            newData.viewerUids.size() >= 1 &&
+            newData.viewerUids.size() <= 50
+          ) ||
+          (
+            newData.diff(oldData).affectedKeys().hasOnly([
+              'status',
+              'currentStepIndex',
+              'currentStepTitle',
+              'currentStepRole',
+              'currentStepSpecificUserId',
+              'currentStepAllowAdminOverride',
+              'steps',
+              'rejectionReason',
+              'completedAt',
+              'updatedAt'
+            ]) &&
+            newData.steps is list &&
+            newData.steps.size() == oldData.steps.size() &&
+            (
+              (
+                newData.status == 'cancelled' &&
+                newData.currentStepIndex == -1 &&
+                (oldData.requesterId == request.auth.uid || isCompanyAdmin(oldData.companyId))
+              ) ||
+              (
+                newData.status in ['pending', 'approved', 'rejected'] &&
+                canActOnCurrentStep(oldData) &&
+                (
+                  newData.status != 'rejected' ||
+                  ('rejectionReason' in newData &&
+                   newData.rejectionReason is string &&
+                   newData.rejectionReason.size() >= 1 &&
+                   newData.rejectionReason.size() <= 1000)
+                )
+              )
+            )
+          )
+        );
+    }
+
+    function isPurchaseRep(cid) {
+      return isAuthenticated() && (
+        isSuperAdmin() ||
+        (callerExists() &&
+         cid is string &&
+         callerData().companyId == cid &&
+         'workflowRoles' in callerData() &&
+         callerData().workflowRoles is list &&
+         ('purchase_representative' in callerData().workflowRoles ||
+          'procurement_officer' in callerData().workflowRoles))
+      );
+    }
+
+    function isValidMaterialExtrasUpdate(newData, oldData) {
+      return newData.companyId == oldData.companyId &&
+        newData.requesterId == oldData.requesterId &&
+        newData.category == oldData.category &&
+        newData.requestCode == oldData.requestCode &&
+        newData.createdAt == oldData.createdAt &&
+        newData.updatedAt == request.time &&
+        (
+          (
+            oldData.status in ['pending', 'approved'] &&
+            isPurchaseRep(oldData.companyId) &&
+            newData.diff(oldData).affectedKeys().hasOnly(['quotations', 'updatedAt']) &&
+            newData.quotations is list &&
+            newData.quotations.size() <= 5
+          ) ||
+          (
+            oldData.status in ['pending', 'approved'] &&
+            isCompanyAdmin(oldData.companyId) &&
+            newData.diff(oldData).affectedKeys().hasOnly([
+              'isSingleSource',
+              'singleSourceReason',
+              'singleSourceByUid',
+              'singleSourceByName',
+              'singleSourceAt',
+              'updatedAt'
+            ]) &&
+            newData.isSingleSource is bool &&
+            (!('singleSourceReason' in newData) || (newData.singleSourceReason is string && newData.singleSourceReason.size() <= 500))
+          ) ||
+          (
+            oldData.status == 'approved' &&
+            (isPurchaseRep(oldData.companyId) || isCompanyAdmin(oldData.companyId)) &&
+            newData.diff(oldData).affectedKeys().hasOnly(['invoice', 'updatedAt']) &&
+            newData.invoice is map
+          )
+        );
+    }
+
+    function isValidNotificationCreate(data) {
+      return data.keys().hasAll([
+          'companyId',
+          'recipientUid',
+          'senderUid',
+          'senderName',
+          'type',
+          'title',
+          'message',
+          'requestId',
+          'requestCode',
+          'requestCategory',
+          'link',
+          'read',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyId',
+          'recipientUid',
+          'senderUid',
+          'senderName',
+          'type',
+          'title',
+          'message',
+          'requestId',
+          'requestCode',
+          'requestCategory',
+          'link',
+          'read',
+          'createdAt',
+          'readAt'
+        ]) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        isValidId(data.recipientUid) &&
+        data.senderUid == request.auth.uid &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
+        data.type in ['approval_needed', 'step_approved', 'request_approved', 'request_rejected', 'request_cancelled', 'account_activation_needed'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        isValidId(data.requestId) &&
+        data.requestCode is string && data.requestCode.size() >= 3 && data.requestCode.size() <= 32 &&
+        data.requestCategory in ['employee', 'material'] &&
+        data.link is string && data.link.size() >= 1 && data.link.size() <= 300 && data.link.matches('^/(requests\\?.*|admin/users(\\?.*)?)$') &&
+        data.read == false &&
+        data.createdAt == request.time;
+    }
+
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll([
+          'userId',
+          'companyId',
+          'endpoint',
+          'p256dh',
+          'auth',
+          'enabled',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'companyId',
+          'endpoint',
+          'p256dh',
+          'auth',
+          'userAgent',
+          'enabled',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.endpoint is string && data.endpoint.size() >= 10 && data.endpoint.size() <= 1000 && data.endpoint.matches('^https://.*$') &&
+        data.p256dh is string && data.p256dh.size() >= 10 && data.p256dh.size() <= 300 &&
+        data.auth is string && data.auth.size() >= 8 && data.auth.size() <= 200 &&
+        (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300)) &&
+        data.enabled is bool;
+    }
+
+    function isValidSequenceCreate(data) {
+      return data.keys().hasAll(['companyId', 'category', 'lastNumber', 'updatedAt']) &&
+        data.keys().hasOnly(['companyId', 'category', 'lastNumber', 'updatedAt']) &&
+        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        data.category in ['employee', 'material'] &&
+        data.lastNumber is int && data.lastNumber == 1 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSequenceUpdate(newData, oldData) {
+      return newData.companyId == oldData.companyId &&
+        newData.category == oldData.category &&
+        newData.lastNumber is int &&
+        newData.lastNumber == oldData.lastNumber + 1 &&
+        newData.diff(oldData).affectedKeys().hasOnly(['lastNumber', 'updatedAt']) &&
+        newData.updatedAt == request.time;
     }
 
     match /users/{id} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated() && (
-        request.auth.uid == id || 
+
+      // Allow legitimate signup (employee or founder of a newly created company)
+      // and company admin employee creation. Prevent self-assigning admin or workflowRoles on signup.
+      allow create: if isAuthenticated() && (
         isSuperAdmin() ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.companyId == resource.data.companyId)
+        (
+          request.auth.uid == id &&
+          request.resource.data.companyId is string &&
+          exists(/databases/$(database)/documents/companies/$(request.resource.data.companyId)) &&
+          (
+            (
+              request.resource.data.role == 'employee' &&
+              request.resource.data.disabled == true &&
+              request.resource.data.activationStatus == 'pending' &&
+              (!('workflowRoles' in request.resource.data) || request.resource.data.workflowRoles.size() == 0)
+            ) ||
+            (
+              request.resource.data.role == 'admin' &&
+              ownsCompany(request.resource.data.companyId)
+            )
+          )
+        ) ||
+        (
+          callerExists() &&
+          callerData().role == 'admin' &&
+          request.resource.data.companyId == callerData().companyId
+        )
       );
+
+      // Prevent non-admin users from self-escalating role, workflowRoles, activationStatus, disabled, or companyId/allowedCompanies.
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          request.auth.uid == id &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'workflowRoles', 'disabled', 'activationStatus']) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['companyId', 'allowedCompanies']) ||
+            (
+              (!('companyId' in resource.data) || resource.data.companyId == '') &&
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies'])
+            ) ||
+            (
+              resource.data.role == 'admin' &&
+              request.resource.data.companyId is string &&
+              (
+                request.resource.data.companyId == resource.data.companyId ||
+                ('allowedCompanies' in resource.data && request.resource.data.companyId in resource.data.allowedCompanies) ||
+                ownsCompany(request.resource.data.companyId)
+              ) &&
+              (
+                !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies']) ||
+                (
+                  request.resource.data.allowedCompanies is list &&
+                  (
+                    request.resource.data.allowedCompanies.hasOnly(
+                      ('allowedCompanies' in resource.data ? resource.data.allowedCompanies : []).concat([resource.data.companyId])
+                    ) ||
+                    (
+                      'lastLinkedCompanyId' in request.resource.data &&
+                      ownsCompany(request.resource.data.lastLinkedCompanyId) &&
+                      request.resource.data.allowedCompanies.hasOnly(
+                        ('allowedCompanies' in resource.data ? resource.data.allowedCompanies : []).concat([resource.data.companyId, request.resource.data.lastLinkedCompanyId])
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        ) ||
+        (
+          callerExists() &&
+          callerData().role == 'admin' &&
+          callerData().companyId == resource.data.companyId &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies']) &&
+          (
+            request.resource.data.companyId == resource.data.companyId ||
+            ownsCompany(request.resource.data.companyId)
+          )
+        )
+      );
+
       allow delete: if isAuthenticated() && (
         isSuperAdmin() ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.companyId == resource.data.companyId)
+        isCompanyAdmin(resource.data.companyId)
       );
     }
 
     match /attendance/{id} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
+      allow create: if isAuthenticated() && isActiveAccount();
+      allow update: if isAuthenticated() && isActiveAccount();
       allow delete: if isAdmin();
     }
 
     match /projects/{id} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow get: if isValidId(id) && (
+        !('companyId' in resource.data) ? isAuthenticated() : isCompanyMember(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        !('companyId' in resource.data) ||
+        isCompanyMember(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isValidProjectDoc(request.resource.data) &&
+        isCompanyAdmin(request.resource.data.companyId);
+      allow update: if isValidId(id) &&
+        isValidProjectDoc(request.resource.data) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        (
+          request.resource.data.companyId == resource.data.companyId ||
+          ownsCompany(request.resource.data.companyId) ||
+          isSuperAdmin()
+        );
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
     match /shifts/{id} {
@@ -89,21 +528,277 @@ service cloud.firestore {
     }
 
     match /companies/{id} {
-      allow read: if true; // Allowed so anyone can check company existence during signup
-      allow create: if isAuthenticated();
+      // Allowed so signup can verify company existence before creating Auth user
+      allow read: if true;
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.ownerId == request.auth.uid;
+
       allow update: if isAuthenticated() && (
-        // Deny ALL client writes to the five subscription fields (plan, employeeLimit, subscriptionStatus, paypalSubscriptionId, paymentProvider)
-        // because the authoritative write path is the server (via Admin SDK / PayPal APIs / Webhooks) and NOT the client.
-        // Even a superadmin cannot write these fields via the client SDK to ensure strict server-authoritative data integrity.
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'employeeLimit', 'subscriptionStatus', 'paypalSubscriptionId', 'paymentProvider']) &&
+        isSuperAdmin() ||
         (
-          isSuperAdmin() || 
-          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.companyId == id && 
-           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId']))
+          isCompanyAdmin(id) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])
+        ) ||
+        (
+          callerExists() &&
+          callerData().companyId == id &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeCount', 'updatedAt'])
         )
       );
-      allow delete: if isSuperAdmin();
+
+      allow delete: if isSuperAdmin() || (isCompanyAdmin(id) && resource.data.ownerId == request.auth.uid);
+    }
+
+    match /approval_workflows/{id} {
+      allow get: if isValidId(id) && isCompanyMember(resource.data.companyId);
+      allow list: if isCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isValidWorkflowDoc(request.resource.data) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(id) &&
+        isValidWorkflowDoc(request.resource.data) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        request.resource.data.companyId == resource.data.companyId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
+    }
+
+    match /employee_requests/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.requesterId == request.auth.uid ||
+        request.auth.uid in resource.data.viewerUids ||
+        isCompanyAdmin(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.requesterId == request.auth.uid ||
+        request.auth.uid in resource.data.viewerUids ||
+        isCompanyAdmin(resource.data.companyId)
+      );
+
+      allow create: if isValidId(id) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        isActiveAccount() &&
+        isValidBaseRequestCreate(request.resource.data, 'employee') &&
+        request.resource.data.requestType in [
+          'leave',
+          'loan_advance',
+          'salary_certificate',
+          'overtime_adjustment',
+          'shift_change',
+          'expense_claim',
+          'general'
+        ] &&
+        request.resource.data.keys().hasOnly([
+          'requestCode',
+          'companyId',
+          'category',
+          'requestType',
+          'requesterId',
+          'requesterName',
+          'requesterEmployeeId',
+          'requesterDepartment',
+          'workflowId',
+          'workflowName',
+          'title',
+          'description',
+          'priority',
+          'projectId',
+          'projectName',
+          'status',
+          'currentStepIndex',
+          'currentStepTitle',
+          'currentStepRole',
+          'currentStepSpecificUserId',
+          'currentStepAllowAdminOverride',
+          'steps',
+          'viewerUids',
+          'startDate',
+          'endDate',
+          'amount',
+          'currency',
+          'leaveCategory',
+          'attachmentUrl',
+          'requestDate',
+          'createdAt',
+          'updatedAt'
+        ]);
+
+      allow update: if isValidId(id) && isAuthenticated() &&
+        isActiveAccount() &&
+        isValidRequestUpdate(request.resource.data, resource.data);
+
+      allow delete: if isValidId(id) && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+    }
+
+    match /material_requests/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.requesterId == request.auth.uid ||
+        request.auth.uid in resource.data.viewerUids ||
+        isCompanyAdmin(resource.data.companyId) ||
+        isPurchaseRep(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.requesterId == request.auth.uid ||
+        request.auth.uid in resource.data.viewerUids ||
+        isCompanyAdmin(resource.data.companyId) ||
+        isPurchaseRep(resource.data.companyId)
+      );
+
+      allow create: if isValidId(id) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        isActiveAccount() &&
+        isValidBaseRequestCreate(request.resource.data, 'material') &&
+        request.resource.data.requestType in [
+          'site_consumables',
+          'tools_equipment',
+          'ppe_safety',
+          'it_assets',
+          'spare_parts',
+          'office_supplies',
+          'general'
+        ] &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() >= 1 &&
+        request.resource.data.items.size() <= 50 &&
+        request.resource.data.totalEstimatedCost is number &&
+        request.resource.data.totalEstimatedCost >= 0 &&
+        (!('attachments' in request.resource.data) || (
+          request.resource.data.attachments is list &&
+          request.resource.data.attachments.size() <= 3
+        )) &&
+        request.resource.data.keys().hasOnly([
+          'requestCode',
+          'companyId',
+          'category',
+          'requestType',
+          'requesterId',
+          'requesterName',
+          'requesterEmployeeId',
+          'requesterDepartment',
+          'workflowId',
+          'workflowName',
+          'title',
+          'description',
+          'priority',
+          'projectId',
+          'projectName',
+          'neededByDate',
+          'deliveryLocation',
+          'items',
+          'totalEstimatedCost',
+          'currency',
+          'attachments',
+          'status',
+          'currentStepIndex',
+          'currentStepTitle',
+          'currentStepRole',
+          'currentStepSpecificUserId',
+          'currentStepAllowAdminOverride',
+          'steps',
+          'viewerUids',
+          'requestDate',
+          'createdAt',
+          'updatedAt'
+        ]);
+
+      allow update: if isValidId(id) && isAuthenticated() &&
+        isActiveAccount() && (
+        isValidRequestUpdate(request.resource.data, resource.data) ||
+        isValidMaterialExtrasUpdate(request.resource.data, resource.data)
+      );
+
+      allow delete: if isValidId(id) && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+    }
+
+    match /notifications/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+      );
+      allow create: if isValidId(id) &&
+        isAuthenticated() &&
+        isValidNotificationCreate(request.resource.data) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        (
+          isActiveAccount() ||
+          (
+            request.resource.data.type == 'account_activation_needed' &&
+            request.resource.data.requestId == request.auth.uid
+          )
+        ) &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid));
+      allow update: if isValidId(id) &&
+        isAuthenticated() &&
+        resource.data.recipientUid == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']) &&
+        request.resource.data.read is bool &&
+        (!('readAt' in request.resource.data) || request.resource.data.readAt == request.time);
+      allow delete: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+      );
+    }
+
+    match /push_subscriptions/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        isCompanyMember(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        isCompanyMember(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isAuthenticated() &&
+        isValidPushSubscription(request.resource.data) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(id) &&
+        isAuthenticated() &&
+        isValidPushSubscription(request.resource.data) &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.companyId == resource.data.companyId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || resource.data.userId == request.auth.uid
+      );
+    }
+
+    match /request_sequences/{id} {
+      allow get: if isValidId(id) && (
+        resource == null ? isAuthenticated() : isCompanyMember(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isCompanyMember(request.resource.data.companyId) &&
+        isActiveAccount() &&
+        isValidSequenceCreate(request.resource.data);
+      allow update: if isValidId(id) &&
+        isCompanyMember(resource.data.companyId) &&
+        isActiveAccount() &&
+        isValidSequenceUpdate(request.resource.data, resource.data);
+      allow delete: if isValidId(id) && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
     }
 
     match /config/{docId} {

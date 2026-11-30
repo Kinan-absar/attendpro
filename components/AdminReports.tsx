@@ -424,10 +424,10 @@ const AdminReports: React.FC = () => {
 
   if (selectedEmployee) {
     return (
-      <div className="space-y-6">
+      <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6 text-start">
         <button
           onClick={() => setSelectedEmployee(null)}
-          className={`flex items-center text-indigo-600 font-bold hover:text-indigo-800 transition-colors no-print ${isRtl ? 'space-x-reverse' : ''} space-x-2`}
+          className="flex items-center gap-2 text-indigo-600 font-bold hover:text-indigo-800 transition-colors no-print"
         >
           <i className={`fa-solid ${isRtl ? 'fa-arrow-right' : 'fa-arrow-left'}`}></i>
           <span>{t('backToReports')}</span>
@@ -441,10 +441,10 @@ const AdminReports: React.FC = () => {
   }
 
   return (
-    <div className="space-y-8 pb-12 animate-fadeIn">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-8 pb-12 animate-fadeIn text-start">
       {/* HEADER SECTION */}
       <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
-        <div>
+        <div className="text-start">
           <h1 className="text-3xl font-black text-slate-900 tracking-tight text-start">{t('payrollOversight')}</h1>
           <p className="text-slate-500 text-start">{t('payrollOversightSub')}</p>
         </div>
@@ -458,7 +458,7 @@ const AdminReports: React.FC = () => {
             <span>{t('manageHolidaysBtn')}</span>
           </button>
           <div className="flex flex-col">
-            <span className="text-[9px] font-black text-indigo-600 uppercase tracking-widest mb-1.5 ml-1 flex items-center gap-1 text-start">
+            <span className="text-[9px] font-black text-indigo-600 uppercase tracking-widest mb-1.5 ms-1 flex items-center gap-1 text-start">
               <i className="fa-solid fa-clock-rotate-left"></i> {t('stdHoursLabel')}
             </span>
             <input
@@ -479,7 +479,7 @@ const AdminReports: React.FC = () => {
           </button>
 
           <div className="flex flex-col">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('fromDate')}</label>
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('fromDate')}</label>
             <input 
               type="date" 
               value={fromDate} 
@@ -488,7 +488,7 @@ const AdminReports: React.FC = () => {
             />
           </div>
           <div className="flex flex-col">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('toDate')}</label>
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('toDate')}</label>
             <input 
               type="date" 
               value={toDate} 
@@ -516,10 +516,10 @@ const AdminReports: React.FC = () => {
             </button>
             
             {showExportMenu && (
-              <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-2xl shadow-2xl z-[150] overflow-hidden animate-fadeIn">
+              <div className="absolute end-0 mt-2 w-52 bg-white border border-slate-200 rounded-2xl shadow-2xl z-[150] overflow-hidden animate-fadeIn">
                 <button 
                   onClick={handlePrint}
-                  className={`w-full text-start px-5 py-4 hover:bg-slate-50 flex items-center ${isRtl ? 'space-x-reverse' : ''} space-x-3 transition-colors`}
+                  className="w-full text-start px-5 py-4 hover:bg-slate-50 flex items-center gap-3 transition-colors"
                 >
                   <i className="fa-solid fa-file-pdf text-rose-500"></i>
                   <span className="text-xs font-black uppercase tracking-widest text-slate-700">{t('pdfReportOption')}</span>
@@ -527,7 +527,7 @@ const AdminReports: React.FC = () => {
                 <div className="h-px bg-slate-100"></div>
                 <button 
                   onClick={() => reports.forEach(r => handleExportExcel(r, users))}
-                  className={`w-full text-start px-5 py-4 hover:bg-slate-50 flex items-center ${isRtl ? 'space-x-reverse' : ''} space-x-3 transition-colors`}
+                  className="w-full text-start px-5 py-4 hover:bg-slate-50 flex items-center gap-3 transition-colors"
                 >
                   <i className="fa-solid fa-file-excel text-emerald-500"></i>
                   <span className="text-xs font-black uppercase tracking-widest text-slate-700">{t('excelOption')}</span>
@@ -535,7 +535,7 @@ const AdminReports: React.FC = () => {
                 <div className="h-px bg-slate-100"></div>
                 <button 
                   onClick={() => reports.forEach(r => handleExportMudad(r, users))}
-                  className={`w-full text-start px-5 py-4 hover:bg-slate-50 flex items-center ${isRtl ? 'space-x-reverse' : ''} space-x-3 transition-colors`}
+                  className="w-full text-start px-5 py-4 hover:bg-slate-50 flex items-center gap-3 transition-colors"
                 >
                   <i className="fa-solid fa-file-lines text-emerald-600"></i>
                   <span className="text-xs font-black uppercase tracking-widest text-slate-700">{t('mudadOption')}</span>
@@ -582,32 +582,32 @@ const AdminReports: React.FC = () => {
              
              <div className="p-8 space-y-6">
                 <div className="bg-slate-50 p-6 rounded-2xl border border-slate-200 space-y-4">
-                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('holidayName') || "Holiday Name"}</label>
-                        <input type="text" value={newHoliday.name} onChange={e => setNewHoliday({...newHoliday, name: e.target.value})} placeholder="e.g. Eid Al-Fitr" className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500 text-start" />
+                        <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('holidayName') || "Holiday Name"}</label>
+                        <input type="text" value={newHoliday.name} onChange={e => setNewHoliday({...newHoliday, name: e.target.value})} placeholder="Eid Al-Fitr" className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500 text-start" />
                       </div>
                       <div>
-                        <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('date') || "Date"}</label>
+                        <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('date') || "Date"}</label>
                         <input type="date" value={newHoliday.date} onChange={e => setNewHoliday({...newHoliday, date: e.target.value})} className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500 text-start" />
                       </div>
                    </div>
-                   <button onClick={handleAddHoliday} disabled={isSavingHoliday} className="w-full py-3 bg-indigo-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-indigo-700 transition-all disabled:opacity-50">
-                      {isSavingHoliday ? <i className="fa-solid fa-circle-notch fa-spin mr-2"></i> : <i className="fa-solid fa-plus mr-2"></i>}
-                      {t('addToCalendar') || "Add to Calendar"}
+                   <button onClick={handleAddHoliday} disabled={isSavingHoliday} className="w-full py-3 bg-indigo-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-indigo-700 transition-all disabled:opacity-50 flex items-center justify-center gap-2">
+                      {isSavingHoliday ? <i className="fa-solid fa-circle-notch fa-spin"></i> : <i className="fa-solid fa-plus"></i>}
+                      <span>{t('addToCalendar') || "Add to Calendar"}</span>
                    </button>
                 </div>
 
-                <div className="max-h-[300px] overflow-y-auto pr-2 no-scrollbar space-y-2">
+                <div className="max-h-[300px] overflow-y-auto pe-2 no-scrollbar space-y-2">
                    {holidays.length === 0 ? (
                       <div className="text-center py-10">
                         <i className="fa-solid fa-calendar-day text-3xl text-slate-100 mb-3 block"></i>
                         <p className="text-slate-400 font-bold text-xs uppercase tracking-widest">{t('noHolidaysScheduled') || "No holidays scheduled."}</p>
                       </div>
                    ) : holidays.map(h => (
-                      <div key={h.id} className={`flex items-center justify-between p-4 bg-white border border-slate-100 rounded-2xl shadow-sm group hover:border-rose-100 transition-all ${isRtl ? 'flex-row-reverse' : ''}`}>
-                        <div className={`flex items-center ${isRtl ? 'space-x-reverse' : ''} space-x-4`}>
-                          <div className="w-10 h-10 bg-rose-50 text-rose-500 rounded-xl flex items-center justify-center">
+                      <div key={h.id} className="flex items-center justify-between p-4 bg-white border border-slate-100 rounded-2xl shadow-sm group hover:border-rose-100 transition-all">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 bg-rose-50 text-rose-500 rounded-xl flex items-center justify-center shrink-0">
                             <i className="fa-solid fa-gift"></i>
                           </div>
                           <div className="text-start">
@@ -615,7 +615,7 @@ const AdminReports: React.FC = () => {
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">{new Date(h.date).toLocaleDateString()}</p>
                           </div>
                         </div>
-                        <button onClick={() => setHolidayToDelete(h)} className="w-8 h-8 rounded-lg bg-slate-50 text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all">
+                        <button onClick={() => setHolidayToDelete(h)} className="w-8 h-8 rounded-lg bg-slate-50 text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all shrink-0">
                            <i className="fa-solid fa-trash-can text-xs"></i>
                         </button>
                       </div>
@@ -627,9 +627,9 @@ const AdminReports: React.FC = () => {
       )}
 
       {/* FILTER CONTROLS */}
-      <div className={`flex flex-wrap ${isRtl ? 'flex-row-reverse' : ''} gap-4 no-print p-6 bg-slate-50 rounded-[1.5rem] border border-slate-200`}>
-         <div className="flex flex-col min-w-[150px]">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('company') || "Company"}</label>
+      <div className="flex flex-wrap gap-4 no-print p-6 bg-slate-50 rounded-[1.5rem] border border-slate-200">
+         <div className="flex flex-col min-w-[150px] flex-1">
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('company') || "Company"}</label>
             <select value={selectedCompanyFilter} onChange={(e) => setSelectedCompanyFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer">
               <option value="all">{t('allCompanies') || "All Companies"}</option>
               {[...new Set(users.map(u => u.company || 'Absar Alomran'))].sort().map((company, idx) => (
@@ -637,8 +637,8 @@ const AdminReports: React.FC = () => {
               ))}
             </select>
          </div>
-         <div className="flex flex-col min-w-[150px]">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('projectSite') || "Project / Site"}</label>
+         <div className="flex flex-col min-w-[150px] flex-1">
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('projectSite') || "Project / Site"}</label>
             <select value={selectedProjectFilter} onChange={(e) => setSelectedProjectFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer">
               <option value="all">{t('allProjects') || "All Projects"}</option>
               {projects.map((p, idx) => (
@@ -647,8 +647,8 @@ const AdminReports: React.FC = () => {
               <option value="none">{t('unassignedSite') || "Unassigned Site"}</option>
             </select>
          </div>
-         <div className="flex flex-col min-w-[150px]">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('staffMember') || "Staff Member"}</label>
+         <div className="flex flex-col min-w-[150px] flex-1">
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('staffMember') || "Staff Member"}</label>
             <select value={selectedEmployeeFilter} onChange={(e) => setSelectedEmployeeFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer">
               <option value="all">{t('allEmployees') || "All Employees"}</option>
               {[...new Set(users.map(u => u.name))].sort().map((name, idx) => (
@@ -787,8 +787,8 @@ const AdminReports: React.FC = () => {
           const renderUserRow = (data: any, isPrint: boolean) => {
             const { user, stats, grossSalary, absentDeduction, hourlyDeduction, totalDeduction, overtimePay, otherDed, reimb, netSalary, totalAbsentDays, diff } = data;
             return (
-              <tr key={isPrint ? `print-${user.id}` : `ui-${user.id}`} className={`${isPrint ? 'hidden print:table-row' : 'hover:bg-slate-50/50 transition-colors print:hidden'} ${isRtl ? 'text-right' : 'text-left'}`}>
-                <td className={`px-2 py-2 truncate text-[10px] ${isRtl ? 'text-right' : 'text-left'}`} title={user.name}>
+              <tr key={isPrint ? `print-${user.id}` : `ui-${user.id}`} className={`${isPrint ? 'hidden print:table-row' : 'hover:bg-slate-50/50 transition-colors print:hidden'} text-start`}>
+                <td className="px-2 py-2 truncate text-[10px] text-start" title={user.name}>
                   <div className="flex flex-col">
                     {user.isOnLeave && (
                       <div className="flex items-center gap-1 text-[8px] font-black text-indigo-500 uppercase tracking-tighter mb-0.5">
@@ -798,18 +798,18 @@ const AdminReports: React.FC = () => {
                     )}
                     <button 
                       onClick={() => setEditingUser(user)}
-                      className={`font-bold text-indigo-600 hover:text-indigo-800 hover:underline transition-colors cursor-pointer ${isRtl ? 'text-right' : 'text-left'} no-print`}
+                      className="font-bold text-indigo-600 hover:text-indigo-800 hover:underline transition-colors cursor-pointer text-start no-print"
                     >
                       {user.name}
                     </button>
-                    <span className={`hidden print:inline font-bold text-slate-900 text-[10px] ${isRtl ? 'text-right' : 'text-left'}`}>
+                    <span className="hidden print:inline font-bold text-slate-900 text-[10px] text-start">
                       {user.name}
                     </span>
                   </div>
                 </td>
-                <td className="px-1 py-2 text-center font-bold text-slate-500 no-print">{stats.shiftCount}</td>
-                <td className={`px-1 py-2 font-mono font-bold no-print ${isRtl ? 'text-left' : 'text-right'}`}>{formatHoursToHHMM(stats.totalHours)}</td>
-                <td className={`px-1 py-2 font-mono font-bold no-print ${isRtl ? 'text-left' : 'text-right'} ${diff < -0.01 ? 'text-rose-500' : diff > 0.01 ? 'text-emerald-500' : 'text-slate-400'}`}>
+                <td className="px-1 py-2 text-center font-bold text-slate-500 no-print tabular-nums">{stats.shiftCount}</td>
+                <td className="px-1 py-2 font-mono font-bold no-print text-end tabular-nums" dir="ltr">{formatHoursToHHMM(stats.totalHours)}</td>
+                <td className={`px-1 py-2 font-mono font-bold no-print text-end tabular-nums ${diff < -0.01 ? 'text-rose-500' : diff > 0.01 ? 'text-emerald-500' : 'text-slate-400'}`} dir="ltr">
                   {diff > 0 ? '+' : ''}{formatHoursToHHMM(Math.abs(diff))}
                 </td>
                 <td className="px-1 py-2 text-center no-print">
@@ -817,40 +817,40 @@ const AdminReports: React.FC = () => {
                      <span className="px-1.5 py-0.5 bg-rose-500 text-white rounded text-[8px] font-black">{stats.flaggedCount}F</span>
                   ) : <i className="fa-solid fa-circle-check text-emerald-400 text-[8px]"></i>}
                 </td>
-                <td className={`px-2 py-2 font-mono font-bold text-slate-600 ${isRtl ? 'text-left' : 'text-right'}`}>{grossSalary.toLocaleString(undefined, { maximumFractionDigits: 0 })}</td>
-                <td className={`px-2 py-2 font-mono font-bold text-rose-400 ${isRtl ? 'text-left' : 'text-right'}`}>
+                <td className="px-2 py-2 font-mono font-bold text-slate-600 text-end tabular-nums" dir="ltr">{grossSalary.toLocaleString(undefined, { maximumFractionDigits: 0 })}</td>
+                <td className="px-2 py-2 font-mono font-bold text-rose-400 text-end tabular-nums" dir="ltr">
                    {absentDeduction > 0 ? `-${absentDeduction.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '-'}
                 </td>
-                <td className={`px-2 py-2 font-mono font-bold text-rose-400 ${isRtl ? 'text-left' : 'text-right'}`}>
+                <td className="px-2 py-2 font-mono font-bold text-rose-400 text-end tabular-nums" dir="ltr">
                    {hourlyDeduction > 0 ? `-${hourlyDeduction.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '-'}
                 </td>
-                <td className={`px-2 py-2 font-mono font-bold text-rose-600 ${isRtl ? 'text-left' : 'text-right'}`}>
+                <td className="px-2 py-2 font-mono font-bold text-rose-600 text-end tabular-nums" dir="ltr">
                    {totalDeduction > 0 ? totalDeduction.toLocaleString(undefined, { maximumFractionDigits: 0 }) : '-'}
                 </td>
-                <td className={`px-2 py-2 font-mono font-bold text-emerald-600 ${isRtl ? 'text-left' : 'text-right'}`}>
+                <td className="px-2 py-2 font-mono font-bold text-emerald-600 text-end tabular-nums" dir="ltr">
                    {overtimePay > 0 ? `+${overtimePay.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '-'}
                 </td>
                 <td className="px-1 py-2 text-center">
                   <div className="flex flex-col items-center">
-                    <span className="text-[9px] font-black text-rose-500 mb-0.5">{stats.absentDays}</span>
-                    <input type="number" step="0.5" value={payrollAdjustments[`${report.year}-${report.month}-${user.id}`]?.absentDays || ''} onChange={(e) => handleValueChange(user.id, report.year, report.month, 'absentDays', parseFloat(e.target.value) || 0)} className="w-10 px-1 py-0.5 bg-rose-50 border border-rose-100 rounded text-center font-mono text-[8px] font-bold text-rose-700 outline-none no-print-input" placeholder="Adj" />
+                    <span className="text-[9px] font-black text-rose-500 mb-0.5 tabular-nums">{stats.absentDays}</span>
+                    <input type="number" step="0.5" value={payrollAdjustments[`${report.year}-${report.month}-${user.id}`]?.absentDays || ''} onChange={(e) => handleValueChange(user.id, report.year, report.month, 'absentDays', parseFloat(e.target.value) || 0)} className="w-10 px-1 py-0.5 bg-rose-50 border border-rose-100 rounded text-center font-mono text-[8px] font-bold text-rose-700 outline-none no-print-input" placeholder="0" />
                   </div>
                   <span className="hidden print:inline font-mono font-bold text-rose-700 text-[9px]">{totalAbsentDays || '-'}</span>
                 </td>
                 <td className="px-2 py-2 text-center">
-                  <input type="number" value={payrollAdjustments[`${report.year}-${report.month}-${user.id}`]?.otherDeductions || ''} onChange={(e) => handleValueChange(user.id, report.year, report.month, 'otherDeductions', parseFloat(e.target.value) || 0)} className="w-12 px-1 py-0.5 bg-rose-50 border border-rose-100 rounded text-right font-mono text-[9px] font-bold text-rose-700 outline-none no-print-input" />
+                  <input type="number" value={payrollAdjustments[`${report.year}-${report.month}-${user.id}`]?.otherDeductions || ''} onChange={(e) => handleValueChange(user.id, report.year, report.month, 'otherDeductions', parseFloat(e.target.value) || 0)} className="w-12 px-1 py-0.5 bg-rose-50 border border-rose-100 rounded text-end font-mono text-[9px] font-bold text-rose-700 outline-none no-print-input" />
                   <span className="hidden print:inline font-mono font-bold text-rose-700 text-[9px]">{otherDed > 0 ? `-${otherDed}` : '-'}</span>
                 </td>
                 <td className="px-2 py-2 text-center">
-                  <input type="number" value={payrollAdjustments[`${report.year}-${report.month}-${user.id}`]?.reimbursements || ''} onChange={(e) => handleValueChange(user.id, report.year, report.month, 'reimbursements', parseFloat(e.target.value) || 0)} className="w-12 px-1 py-0.5 bg-emerald-50 border border-emerald-100 rounded text-right font-mono text-[9px] font-bold text-emerald-700 outline-none no-print-input" />
+                  <input type="number" value={payrollAdjustments[`${report.year}-${report.month}-${user.id}`]?.reimbursements || ''} onChange={(e) => handleValueChange(user.id, report.year, report.month, 'reimbursements', parseFloat(e.target.value) || 0)} className="w-12 px-1 py-0.5 bg-emerald-50 border border-emerald-100 rounded text-end font-mono text-[9px] font-bold text-emerald-700 outline-none no-print-input" />
                   <span className="hidden print:inline font-mono font-bold text-emerald-700 text-[9px]">{reimb > 0 ? `+${reimb}` : '-'}</span>
                 </td>
-                <td className={`px-3 py-2 ${isRtl ? 'text-left' : 'text-right'}`}>
-                   <span className="font-mono font-black text-slate-900 bg-slate-100 px-1.5 py-1 rounded">
+                <td className="px-3 py-2 text-end">
+                   <span className="font-mono font-black text-slate-900 bg-slate-100 px-1.5 py-1 rounded tabular-nums" dir="ltr">
                      {netSalary.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                    </span>
                 </td>
-                <td className="px-4 py-2 text-right no-print">
+                <td className="px-4 py-2 text-end no-print">
                   <button onClick={() => handleViewEmployee(user.name)} className="w-6 h-6 rounded bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors" title={t('logs') || "Logs"}><i className="fa-solid fa-magnifying-glass-chart text-[8px]"></i></button>
                 </td>
               </tr>
@@ -859,9 +859,9 @@ const AdminReports: React.FC = () => {
 
           return (
             <div key={`${report.year}-${report.month}`} className="bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100 overflow-hidden mb-12 card relative">
-              <div className={`px-8 py-6 bg-slate-50 border-b border-slate-100 flex flex-wrap gap-6 items-center justify-between no-print ${isRtl ? 'flex-row-reverse' : ''}`}>
-                <div className={`flex items-center ${isRtl ? 'space-x-reverse' : ''} space-x-4`}>
-                  <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-indigo-100">
+              <div className="px-8 py-6 bg-slate-50 border-b border-slate-100 flex flex-wrap gap-6 items-center justify-between no-print">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-indigo-100 shrink-0">
                     <i className="fa-solid fa-calendar-check text-xl"></i>
                   </div>
                   <div className="text-start">
@@ -879,21 +879,21 @@ const AdminReports: React.FC = () => {
                 <table className="w-full text-[10px] table-auto print:table-auto min-w-[850px] print:min-w-full print:w-full">
                   <thead>
                     <tr className="bg-slate-50/50">
-                      <th className={`px-2 py-4 font-black text-slate-400 uppercase text-[9px] tracking-widest w-[14%] print:w-[25%] ${isRtl ? 'text-right' : 'text-left'}`}>{t('activeColEmployee') || "Employee"}</th>
+                      <th className="px-2 py-4 font-black text-slate-400 uppercase text-[9px] tracking-widest w-[14%] print:w-[25%] text-start">{t('activeColEmployee') || "Employee"}</th>
                       <th className="px-1 py-4 text-center font-black text-slate-400 uppercase text-[9px] tracking-widest no-print w-[6%]">{t('shiftsHeader') || "Shifts"}</th>
-                      <th className={`px-1 py-4 font-black text-slate-400 uppercase text-[9px] tracking-widest no-print w-[8%] ${isRtl ? 'text-left' : 'text-right'}`}>{t('hoursHeader') || "Hours"}</th>
-                      <th className={`px-1 py-4 font-black text-slate-400 uppercase text-[9px] tracking-widest no-print w-[8%] ${isRtl ? 'text-left' : 'text-right'}`}>{t('diffHeader') || "Diff"}</th>
+                      <th className="px-1 py-4 font-black text-slate-400 uppercase text-[9px] tracking-widest no-print w-[8%] text-end">{t('hoursHeader') || "Hours"}</th>
+                      <th className="px-1 py-4 font-black text-slate-400 uppercase text-[9px] tracking-widest no-print w-[8%] text-end">{t('diffHeader') || "Diff"}</th>
                       <th className="px-1 py-4 text-center font-black text-rose-500 uppercase text-[9px] tracking-widest no-print w-[6%]">{t('flagsHeader') || "Flags"}</th>
-                      <th className={`px-2 py-4 font-black text-indigo-400 uppercase text-[9px] tracking-widest w-[10%] print:w-[12%] ${isRtl ? 'text-left' : 'text-right'}`}>{t('grossHeader') || "Gross"}</th>
-                      <th className={`px-2 py-4 font-black text-rose-400/70 uppercase text-[8px] tracking-widest w-[7%] ${isRtl ? 'text-left' : 'text-right'}`}>{t('dayDedHeader') || "Day Ded."}</th>
-                      <th className={`px-2 py-4 font-black text-rose-400/70 uppercase text-[8px] tracking-widest w-[7%] ${isRtl ? 'text-left' : 'text-right'}`}>{t('hourDedHeader') || "Hour Ded."}</th>
-                      <th className={`px-2 py-4 font-black text-rose-500 uppercase text-[9px] tracking-widest w-[8%] print:w-[10%] ${isRtl ? 'text-left' : 'text-right'}`}>{t('totalDedHeader') || "Total Ded."}</th>
-                      <th className={`px-2 py-4 font-black text-emerald-400 uppercase text-[9px] tracking-widest w-[8%] print:w-[10%] ${isRtl ? 'text-left' : 'text-right'}`}>{t('otHeader') || "OT"}</th>
+                      <th className="px-2 py-4 font-black text-indigo-400 uppercase text-[9px] tracking-widest w-[10%] print:w-[12%] text-end">{t('grossHeader') || "Gross"}</th>
+                      <th className="px-2 py-4 font-black text-rose-400/70 uppercase text-[8px] tracking-widest w-[7%] text-end">{t('dayDedHeader') || "Day Ded."}</th>
+                      <th className="px-2 py-4 font-black text-rose-400/70 uppercase text-[8px] tracking-widest w-[7%] text-end">{t('hourDedHeader') || "Hour Ded."}</th>
+                      <th className="px-2 py-4 font-black text-rose-500 uppercase text-[9px] tracking-widest w-[8%] print:w-[10%] text-end">{t('totalDedHeader') || "Total Ded."}</th>
+                      <th className="px-2 py-4 font-black text-emerald-400 uppercase text-[9px] tracking-widest w-[8%] print:w-[10%] text-end">{t('otHeader') || "OT"}</th>
                       <th className="px-1 py-4 text-center font-black text-rose-400 uppercase text-[9px] tracking-widest w-[6%] print:w-[8%]">{t('absDaysHeader') || "Abs. Days"}</th>
                       <th className="px-2 py-4 text-center font-black text-rose-600 uppercase text-[9px] tracking-widest w-[8%] print:w-[10%]">{t('otherDedHeader') || "Other Ded."}</th>
                       <th className="px-2 py-4 text-center font-black text-emerald-600 uppercase text-[9px] tracking-widest w-[8%] print:w-[10%]">{t('reimbHeader') || "Reimb."}</th>
-                      <th className={`px-3 py-4 font-black text-slate-900 uppercase text-[9px] tracking-widest w-[10%] print:w-[15%] ${isRtl ? 'text-left' : 'text-right'}`}>{t('netHeader') || "Net"}</th>
-                      <th className="px-4 py-4 text-right no-print w-[5%]"></th>
+                      <th className="px-3 py-4 font-black text-slate-900 uppercase text-[9px] tracking-widest w-[10%] print:w-[15%] text-end">{t('netHeader') || "Net"}</th>
+                      <th className="px-4 py-4 text-end no-print w-[5%]"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -911,23 +911,23 @@ const AdminReports: React.FC = () => {
                       return (
                         <React.Fragment key={pId}>
                           <tr className="bg-slate-100/50 hidden print:table-row">
-                            <td colSpan={13} className={`px-4 py-2 font-black text-slate-900 uppercase tracking-widest text-[9px] ${isRtl ? 'text-right' : 'text-left'}`}>
-                              <i className="fa-solid fa-location-dot mr-2 text-indigo-500"></i>
+                            <td colSpan={13} className="px-4 py-2 font-black text-slate-900 uppercase tracking-widest text-[9px] text-start">
+                              <i className="fa-solid fa-location-dot me-2 text-indigo-500"></i>
                               {projectName}
                             </td>
                           </tr>
                           {groupUsers.map(data => renderUserRow(data, true))}
                           <tr className="bg-slate-50 font-bold border-t border-slate-200 hidden print:table-row">
                             <td colSpan={13} className="px-2 py-2 print:hidden">
-                               <div className={`flex justify-between items-center ${isRtl ? 'flex-row-reverse' : ''}`}>
+                               <div className="flex justify-between items-center">
                                  <span className="uppercase text-[8px] tracking-widest text-slate-500">{t('projectSubtotal') || "Project Subtotal"}</span>
-                                 <span className="font-mono text-slate-900 text-[9px]">{groupNet.toLocaleString(undefined, {maximumFractionDigits:0})}</span>
+                                 <span className="font-mono text-slate-900 text-[9px]" dir="ltr">{groupNet.toLocaleString(undefined, {maximumFractionDigits:0})}</span>
                                </div>
                             </td>
                             <td colSpan={8} className="px-2 py-2 hidden print:table-cell">
-                               <div className={`flex justify-between items-center ${isRtl ? 'flex-row-reverse' : ''}`}>
+                               <div className="flex justify-between items-center">
                                  <span className="uppercase text-[8px] tracking-widest text-slate-500">{t('projectSubtotal') || "Project Subtotal"}</span>
-                                 <span className="font-mono text-slate-900 text-[9px]">{groupNet.toLocaleString(undefined, {maximumFractionDigits:0})}</span>
+                                 <span className="font-mono text-slate-900 text-[9px]" dir="ltr">{groupNet.toLocaleString(undefined, {maximumFractionDigits:0})}</span>
                                </div>
                             </td>
                           </tr>
@@ -935,21 +935,21 @@ const AdminReports: React.FC = () => {
                       );
                     })}
                     <tr className="bg-slate-900 text-white font-black tfoot-print">
-                      <td className={`px-2 py-4 uppercase text-[8px] tracking-widest overflow-hidden whitespace-nowrap ${isRtl ? 'text-right' : 'text-left'}`}>
+                      <td className="px-2 py-4 uppercase text-[8px] tracking-widest overflow-hidden whitespace-nowrap text-start">
                         <span className="print:hidden">{t('groupTotals') || "Group Totals"}</span>
                         <span className="hidden print:inline">{t('grandTotals') || "Grand Totals"}</span>
                       </td>
                       <td className="px-1 py-4 no-print"></td>
-                      <td className={`px-1 py-4 font-mono no-print text-[9px] ${isRtl ? 'text-left' : 'text-right'}`}>{formatHoursToHHMM(grandTotalHours)}</td>
+                      <td className="px-1 py-4 font-mono no-print text-[9px] text-end tabular-nums" dir="ltr">{formatHoursToHHMM(grandTotalHours)}</td>
                       <td className="px-1 py-4 no-print"></td>
                       <td className="px-1 py-4 no-print"></td>
-                      <td className={`px-2 py-4 font-mono text-indigo-300 text-[9px] ${isRtl ? 'text-left' : 'text-right'}`}>SR {grandTotalGross.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
-                      <td className={`px-2 py-4 font-mono text-rose-300 text-[9px] ${isRtl ? 'text-left' : 'text-right'}`}>-SR {grandTotalDeduc.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
-                      <td className={`px-2 py-4 font-mono text-emerald-300 text-[9px] ${isRtl ? 'text-left' : 'text-right'}`}>+SR {grandTotalOT.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                      <td className="px-2 py-4 font-mono text-indigo-300 text-[9px] text-end tabular-nums" dir="ltr">SR {grandTotalGross.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                      <td className="px-2 py-4 font-mono text-rose-300 text-[9px] text-end tabular-nums" dir="ltr">-SR {grandTotalDeduc.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                      <td className="px-2 py-4 font-mono text-emerald-300 text-[9px] text-end tabular-nums" dir="ltr">+SR {grandTotalOT.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
                       <td className="px-1 py-4 text-center font-mono text-rose-300 text-[9px]"></td>
-                      <td className="px-2 py-4 text-center font-mono text-rose-400 text-[9px]">-SR {grandTotalOtherDed.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
-                      <td className="px-2 py-4 text-center font-mono text-emerald-400 text-[9px]">+SR {grandTotalReimb.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
-                      <td className={`px-3 py-4 font-mono whitespace-nowrap text-[10px] print-black-text text-indigo-100 ${isRtl ? 'text-left' : 'text-right'}`}>SR {grandTotalNet.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                      <td className="px-2 py-4 text-center font-mono text-rose-400 text-[9px] tabular-nums" dir="ltr">-SR {grandTotalOtherDed.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                      <td className="px-2 py-4 text-center font-mono text-emerald-400 text-[9px] tabular-nums" dir="ltr">+SR {grandTotalReimb.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                      <td className="px-3 py-4 font-mono whitespace-nowrap text-[10px] print-black-text text-indigo-100 text-end tabular-nums" dir="ltr">SR {grandTotalNet.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
                       <td className="px-4 py-4 no-print"></td>
                     </tr>
                   </tbody>

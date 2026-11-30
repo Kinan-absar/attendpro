@@ -13,7 +13,7 @@ interface Props {
 }
 
 const History: React.FC<Props> = ({ history, user, onRefresh }) => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const { showAlert } = useDialog();
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
   const [saving, setSaving] = useState(false);
@@ -132,19 +132,19 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
   const now = new Date();
 
   return (
-    <div className="space-y-6 animate-fadeIn pb-12">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6 animate-fadeIn pb-12 text-start">
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 no-print">
-        <div>
+        <div className="text-start">
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">{t('myLogsHeader')}</h1>
           <p className="text-slate-500 font-medium">{t('myLogsSub')} <span className="text-indigo-600 font-bold">{user.name}</span></p>
         </div>
         <div className="flex flex-wrap items-end gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
           <div className="flex flex-col">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('fromDate')}</label>
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('fromDate')}</label>
             <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none" />
           </div>
           <div className="flex flex-col">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-start">{t('toDate')}</label>
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('toDate')}</label>
             <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none" />
           </div>
           <div className="flex gap-2">
@@ -162,14 +162,14 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
       </div>
 
       <div className="hidden print:block mb-8 border-b-2 border-slate-900 pb-6">
-        <div className="flex justify-between items-start">
-          <div>
-            <h1 className="text-2xl font-black uppercase tracking-tighter">Attendance Timesheet</h1>
+        <div className="flex justify-between items-start gap-4">
+          <div className="text-start">
+            <h1 className="text-2xl font-black uppercase tracking-tighter">{t('attendanceTimesheet')}</h1>
             <p className="text-sm font-bold text-slate-600">{t('employee')}: {user.name} ({user.employeeId})</p>
-            <p className="text-xs font-medium text-slate-500 mt-1">{t('period')}: {startDate || 'Beginning'} — {endDate || 'Present'}</p>
+            <p className="text-xs font-medium text-slate-500 mt-1">{t('period')}: {startDate || t('beginningLabel')} — {endDate || t('presentLabel')}</p>
           </div>
-          <div className="text-right">
-            <p className="text-xs font-black uppercase text-slate-400 tracking-widest">Absar Alomran Construction</p>
+          <div className="text-end">
+            <p className="text-xs font-black uppercase text-slate-400 tracking-widest">{user.company || 'Absar Alomran'}</p>
             <p className="text-xs font-bold mt-1">{t('generated')}: {new Date().toLocaleDateString()}</p>
           </div>
         </div>
@@ -183,15 +183,15 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full text-start">
               <thead className="bg-slate-50/50">
                 <tr>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest">{t('dateCol')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest">{t('checkInCol')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest">{t('checkOutCol')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-right">{t('durationCol')}</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('dateCol')}</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('checkInCol')}</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('checkOutCol')}</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-end">{t('durationCol')}</th>
                   <th className="px-6 py-4 text-center text-[10px] font-black uppercase text-slate-400 tracking-widest">{t('status')}</th>
-                  <th className="px-6 py-4 text-right text-[10px] font-black uppercase text-slate-400 tracking-widest no-print">{t('actions')}</th>
+                  <th className="px-6 py-4 text-end text-[10px] font-black uppercase text-slate-400 tracking-widest no-print">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -212,14 +212,16 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
                       <td className="px-6 py-4 font-bold text-slate-900">
                         {cinDate.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
                       </td>
-                      <td className="px-6 py-4 font-mono text-xs font-bold text-slate-500">
+                      <td className="px-6 py-4 font-mono text-xs font-bold text-slate-500 tabular-nums" dir="ltr">
                         {cinDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </td>
-                      <td className="px-6 py-4 font-mono text-xs font-bold text-slate-500">
-                        {coutDate ? coutDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : (isStale ? '--' : t('ongoing'))}
+                      <td className="px-6 py-4 font-mono text-xs font-bold text-slate-500 tabular-nums">
+                        {coutDate ? (
+                          <span dir="ltr">{coutDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        ) : (isStale ? '--' : t('ongoing'))}
                       </td>
-                      <td className="px-6 py-4 text-right">
-                        <span className="font-mono font-black text-slate-700">
+                      <td className="px-6 py-4 text-end">
+                        <span className="font-mono font-black text-slate-700 tabular-nums" dir="ltr">
                           {finalDuration > 0 ? formatMinutesToHHMM(finalDuration) : '--'}
                         </span>
                       </td>
@@ -232,7 +234,7 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
                           {!coutDate && !isStale && <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase rounded border border-indigo-200">{t('active')}</span>}
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-right no-print">
+                      <td className="px-6 py-4 text-end no-print">
                         {dataService.getCurrentUser()?.role === 'admin' && (
                           <button onClick={() => setEditingRecord(record)} className="w-8 h-8 rounded-lg bg-slate-50 text-slate-400 hover:text-indigo-600 shadow-sm"><i className="fa-solid fa-pen-to-square text-xs"></i></button>
                         )}
@@ -243,8 +245,8 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
               </tbody>
               <tfoot className="bg-slate-900 text-white font-black">
                 <tr>
-                  <td colSpan={3} className="px-6 py-4 uppercase text-[10px] tracking-widest">{t('totalBillableHours')}</td>
-                  <td className="px-6 py-4 text-right font-mono text-indigo-200">{formatMinutesToHHMM(totalHours * 60)}</td>
+                  <td colSpan={3} className="px-6 py-4 uppercase text-[10px] tracking-widest text-start">{t('totalBillableHours')}</td>
+                  <td className="px-6 py-4 text-end font-mono text-indigo-200 tabular-nums" dir="ltr">{formatMinutesToHHMM(totalHours * 60)}</td>
                   <td className="px-6 py-4"></td>
                   <td className="px-6 py-4 no-print"></td>
                 </tr>
@@ -261,15 +263,15 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
       </div>
 
       {editingRecord && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+        <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
           <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
             <div className="bg-indigo-600 p-8 text-white flex justify-between items-center">
-              <div><h2 className="text-xl font-black">{t('correctShiftData')}</h2><p className="text-[10px] font-black uppercase opacity-70">{t('adminAuditOverride')}</p></div>
+              <div className="text-start"><h2 className="text-xl font-black">{t('correctShiftData')}</h2><p className="text-[10px] font-black uppercase opacity-70">{t('adminAuditOverride')}</p></div>
               <button onClick={() => setEditingRecord(null)} className="text-white/60 hover:text-white"><i className="fa-solid fa-circle-xmark text-2xl"></i></button>
             </div>
             <form onSubmit={handleUpdate} className="p-8 space-y-6">
-              <div><label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">{t('checkInCol')}</label><input name="checkIn" type="datetime-local" defaultValue={formatDateForInput(new Date(editingRecord.checkIn))} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold" /></div>
-              <div><label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">{t('checkOutCol')}</label><input name="checkOut" type="datetime-local" defaultValue={editingRecord.checkOut ? formatDateForInput(new Date(editingRecord.checkOut)) : ''} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold" /></div>
+              <div><label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('checkInCol')}</label><input name="checkIn" type="datetime-local" defaultValue={formatDateForInput(new Date(editingRecord.checkIn))} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold" /></div>
+              <div><label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('checkOutCol')}</label><input name="checkOut" type="datetime-local" defaultValue={editingRecord.checkOut ? formatDateForInput(new Date(editingRecord.checkOut)) : ''} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold" /></div>
               <div className="pt-4 flex gap-4">
                 <button type="button" onClick={() => setEditingRecord(null)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black text-xs uppercase">{t('cancel')}</button>
                 <button disabled={saving} className="flex-1 py-4 bg-indigo-600 text-white rounded-2xl font-black text-xs uppercase shadow-xl shadow-indigo-100">{saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : t('publishCorrection')}</button>

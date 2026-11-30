@@ -1,5 +1,223 @@
 export type UserRole = 'admin' | 'employee';
 
+export type ApprovalRole =
+  | 'supervisor'
+  | 'project_manager'
+  | 'hr_manager'
+  | 'finance_manager'
+  | 'procurement_officer'
+  | 'purchase_representative'
+  | 'admin';
+
+export type RequestCategory = 'employee' | 'material';
+export type WorkflowCategory = RequestCategory | 'both';
+
+export type EmployeeRequestType =
+  | 'leave'
+  | 'loan_advance'
+  | 'salary_certificate'
+  | 'overtime_adjustment'
+  | 'shift_change'
+  | 'expense_claim'
+  | 'general';
+
+export type MaterialRequestType =
+  | 'site_consumables'
+  | 'tools_equipment'
+  | 'ppe_safety'
+  | 'it_assets'
+  | 'spare_parts'
+  | 'office_supplies'
+  | 'general';
+
+export type RequestPriority = 'low' | 'normal' | 'high' | 'urgent';
+export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type StepStatus = 'waiting' | 'pending' | 'approved' | 'rejected' | 'skipped';
+
+export interface WorkflowStep {
+  id: string;
+  stepOrder: number;
+  title: string;
+  requiredRole: ApprovalRole;
+  specificUserId?: string;
+  specificUserName?: string;
+  allowAdminOverride: boolean;
+  slaHours?: number;
+}
+
+export interface ApprovalWorkflow {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  requestCategory: WorkflowCategory;
+  isDefault: boolean;
+  active: boolean;
+  steps: WorkflowStep[];
+  createdByUid?: string;
+  createdAt: Date;
+  updatedAt?: Date;
+}
+
+export interface RequestApprovalStep {
+  id: string;
+  stepOrder: number;
+  title: string;
+  requiredRole: ApprovalRole;
+  specificUserId?: string;
+  specificUserName?: string;
+  allowAdminOverride: boolean;
+  slaHours?: number;
+  status: StepStatus;
+  actorUid?: string;
+  actorName?: string;
+  actorRole?: string;
+  note?: string;
+  actedAt?: string; // ISO timestamp string for deterministic array serialization
+}
+
+export interface MaterialRequestItem {
+  id: string;
+  name: string;
+  sku?: string;
+  quantity: number;
+  unit: string;
+  estimatedUnitCost?: number;
+  notes?: string;
+}
+
+export interface RequestAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+  uploadedByUid: string;
+  uploadedByName: string;
+  uploadedAt: string;
+}
+
+export interface MaterialQuotation {
+  id: string;
+  vendorName?: string;
+  notes?: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+  uploadedByUid: string;
+  uploadedByName: string;
+  uploadedAt: string;
+}
+
+export interface BaseRequestRecord {
+  id: string;
+  requestCode: string;
+  companyId: string;
+  category: RequestCategory;
+  requesterId: string;
+  requesterName: string;
+  requesterEmployeeId: string;
+  requesterDepartment: string;
+  workflowId: string;
+  workflowName: string;
+  title: string;
+  description: string;
+  priority: RequestPriority;
+  projectId?: string;
+  projectName?: string;
+  status: RequestStatus;
+  currentStepIndex: number; // -1 once terminal
+  currentStepTitle?: string;
+  currentStepRole?: ApprovalRole | null;
+  currentStepSpecificUserId?: string | null;
+  currentStepAllowAdminOverride?: boolean;
+  steps: RequestApprovalStep[];
+  viewerUids: string[];
+  rejectionReason?: string;
+  requestDate?: string; // ISO YYYY-MM-DD
+  createdAt: Date;
+  updatedAt?: Date;
+  completedAt?: Date;
+}
+
+export interface EmployeeRequest extends BaseRequestRecord {
+  category: 'employee';
+  requestType: EmployeeRequestType;
+  startDate?: string; // ISO YYYY-MM-DD
+  endDate?: string;   // ISO YYYY-MM-DD
+  amount?: number;
+  currency?: string;
+  leaveCategory?: string;
+  attachmentUrl?: string;
+}
+
+export interface MaterialRequest extends BaseRequestRecord {
+  category: 'material';
+  requestType: MaterialRequestType;
+  neededByDate?: string; // ISO YYYY-MM-DD
+  deliveryLocation?: string;
+  items: MaterialRequestItem[];
+  totalEstimatedCost: number;
+  currency?: string;
+  attachments?: RequestAttachment[];
+  quotations?: MaterialQuotation[];
+  isSingleSource?: boolean;
+  singleSourceReason?: string;
+  singleSourceByUid?: string;
+  singleSourceByName?: string;
+  singleSourceAt?: string;
+  invoice?: RequestAttachment;
+}
+
+export type NotificationType =
+  | 'approval_needed'
+  | 'step_approved'
+  | 'request_approved'
+  | 'request_rejected'
+  | 'request_cancelled'
+  | 'account_activation_needed';
+
+export interface AppNotification {
+  id: string;
+  companyId: string;
+  recipientUid: string;
+  senderUid: string;
+  senderName: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  requestId: string;
+  requestCode: string;
+  requestCategory: RequestCategory;
+  link: string;
+  read: boolean;
+  createdAt: Date;
+  readAt?: Date;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  userId: string;
+  companyId: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  userAgent?: string;
+  enabled: boolean;
+  createdAt: Date;
+  updatedAt?: Date;
+}
+
+export interface NotificationCapabilities {
+  emailConfigured: boolean;
+  emailProvider: 'smtp' | 'resend' | 'none';
+  pushConfigured: boolean;
+  vapidPublicKey: string | null;
+}
+
+export type ActivationStatus = 'pending' | 'active' | 'suspended';
+
 export interface User {
   id: string;
   email: string;
@@ -7,6 +225,9 @@ export interface User {
   employeeId: string;
   department: string;
   role: UserRole;
+  workflowRoles?: ApprovalRole[];
+  disabled?: boolean;
+  activationStatus?: ActivationStatus;
   avatar?: string;
   grossSalary?: number;
   company?: string;
@@ -36,18 +257,7 @@ export interface Company {
   name: string;
   companyName: string;
   ownerId?: string;
-  plan: 'free' | 'basic' | 'business' | 'enterprise';
-  employeeLimit: number;
-  employeeCount: number;
-  subscriptionStatus: 'active' | 'trial' | 'expired' | 'cancelled';
-  trialEnds?: Date | null;
-  subscriptionStart?: Date | null;
-  subscriptionEnd?: Date | null;
-  paymentProvider?: string | null;
-  customerId?: string | null;
-  subscriptionId?: string | null;
-  paypalSubscriptionId?: string | null;
-  billingCycle?: 'monthly' | 'annual';
+  employeeCount?: number;
   createdAt: Date;
   updatedAt?: Date;
 }
@@ -58,8 +268,8 @@ export interface Broadcast {
   message: string;
   type: 'info' | 'warning' | 'urgent';
   active: boolean;
-  targetProjectIds?: string[]; // New: Filter by specific projects
-  targetUserIds?: string[];    // New: Filter by specific individuals
+  targetProjectIds?: string[];
+  targetUserIds?: string[];
   createdAt: Date;
   updatedAt?: Date;
 }
@@ -101,9 +311,12 @@ export interface Geofence {
 
 export interface Project {
   id: string;
+  companyId?: string;
   name: string;
   geofence: Geofence;
   assignedUserIds: string[];
+  employeeWorkflowId?: string;
+  materialWorkflowId?: string;
 }
 
 export interface Holiday {
@@ -119,7 +332,7 @@ export interface ShiftSchedule {
   endTime: string;
   workingDays: string[];
   assignedUserIds: string[];
-  disableAutoClose?: boolean; // New: Exception for midnight closure
+  disableAutoClose?: boolean;
 }
 
 export interface MonthlyReport {

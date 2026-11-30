@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="TeamFlow">
+  <rect width="512" height="512" rx="116" fill="#142D4E" />
+  <g transform="translate(88 88) scale(10.5)">
+    <path
+      d="M 6 8 H 14.4 Q 16 8 16 9.6 V 24"
+      fill="none"
+      stroke="#FFFFFF"
+      stroke-width="3.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M 16 16.5 V 9.6 Q 16 8 17.6 8 H 26"
+      fill="none"
+      stroke="#14B8A6"
+      stroke-width="3.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>
