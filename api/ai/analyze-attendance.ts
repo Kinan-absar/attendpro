@@ -14,9 +14,15 @@ export default async function handler(req: any, res: any) {
     const app = await getApp();
     const query = req.url?.split('?')[1];
     req.url = '/api/ai/analyze-attendance' + (query ? `?${query}` : '');
-    return app(req, res);
+    await new Promise<void>((resolve) => {
+      res.once('finish', resolve);
+      res.once('close', resolve);
+      app(req, res);
+    });
   } catch (err: any) {
     console.error("[Vercel Handler Error] Failed inside analyze-attendance serverless wrapper:", err);
-    res.status(500).json({ error: "Internal Server Error", message: err.message || String(err) });
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Internal Server Error", message: err.message || String(err) });
+    }
   }
 }

@@ -1,11 +1,11 @@
-import {
+import type {
   BaseRequestRecord,
   NotificationType,
   RequestApprovalStep,
   RequestCategory,
   User,
-} from '../types';
-import { userMatchesStepRequirement } from './workflowEngine';
+} from '../types.js';
+import { userMatchesStepRequirement } from './workflowEngine.js';
 
 export interface NotificationTarget {
   uid: string;
@@ -72,7 +72,7 @@ export function buildNewRequestNotifications(
     BaseRequestRecord,
     'id' | 'requestCode' | 'category' | 'title' | 'requesterId' | 'requesterName' | 'steps' | 'currentStepIndex'
   >,
-  staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'workflowRoles' | 'companyId' | 'disabled'>>
+  staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'workflowRoles' | 'companyId' | 'disabled' | 'activationStatus'>>
 ): NotificationDispatchPlan[] {
   const activeStep = request.steps[request.currentStepIndex] || request.steps[0];
   if (!activeStep) return [];
@@ -109,7 +109,7 @@ export function buildDecisionNotifications(
     rejectionReason?: string;
   },
   actor: Pick<User, 'id' | 'name' | 'email'>,
-  staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'workflowRoles' | 'companyId' | 'disabled'>>
+  staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'workflowRoles' | 'companyId' | 'disabled' | 'activationStatus'>>
 ): NotificationDispatchPlan[] {
   const plans: NotificationDispatchPlan[] = [];
   const link = buildRequestDeepLinkPath(beforeRequest.category, beforeRequest.id);
@@ -209,7 +209,7 @@ export function buildCancellationNotifications(
     'id' | 'requestCode' | 'category' | 'title' | 'requesterId' | 'requesterName' | 'steps' | 'currentStepIndex'
   >,
   actor: Pick<User, 'id' | 'name'>,
-  staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'workflowRoles' | 'companyId' | 'disabled'>>
+  staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'workflowRoles' | 'companyId' | 'disabled' | 'activationStatus'>>
 ): NotificationDispatchPlan[] {
   const link = buildRequestDeepLinkPath(beforeRequest.category, beforeRequest.id);
   const activeStep = beforeRequest.steps[beforeRequest.currentStepIndex];

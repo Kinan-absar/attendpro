@@ -7,7 +7,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import nodemailer from 'nodemailer';
 import { setVapidDetails, sendNotification, generateVAPIDKeys } from 'web-push';
 import { buildRequestAbsoluteUrl, renderAlertEmailContent } from './utils/notificationEngine.js';
-import { NotificationType, RequestCategory } from './types.js';
+import type { NotificationType, RequestCategory } from './types.js';
 
 const projectId = process.env.PROJECT_ID || 'attendance-pro-a9257';
 let authInstance: ReturnType<typeof getAuth> | null = null;
@@ -224,6 +224,12 @@ async function deliverEmails(params: {
 
 export async function createApp(options?: { includeFrontend?: boolean }): Promise<express.Express> {
   const app = express();
+  app.use((req, _res, next) => {
+    if (req.body && typeof req.body === 'object') {
+      (req as any)._body = true;
+    }
+    next();
+  });
   app.use(express.json({ limit: '512kb' }));
 
   // AI Attendance Analysis Endpoint (Server-Side Gemini Key)

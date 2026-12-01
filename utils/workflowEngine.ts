@@ -1,4 +1,4 @@
-import {
+import type {
   ApprovalRole,
   ApprovalWorkflow,
   BaseRequestRecord,
@@ -8,7 +8,7 @@ import {
   RequestCategory,
   User,
   WorkflowStep,
-} from '../types';
+} from '../types.js';
 
 export const APPROVAL_ROLES: { value: ApprovalRole; labelKey: string; defaultLabel: string }[] = [
   { value: 'employee_manager', labelKey: 'roleEmployeeManager', defaultLabel: "Employee's Manager" },
