@@ -233,10 +233,13 @@ async function ensureAndPersistSubscription(
   return keys;
 }
 
-export async function enableOptionalPush(vapidPublicKey?: string | null): Promise<{
+export async function enableOptionalPush(
+  vapidPublicKeyOrLoader?: string | null | (() => Promise<string | null>)
+): Promise<{
   permission: NotificationPermission;
   subscribedToWebPush: boolean;
   subscription?: { endpoint: string; p256dh: string; auth: string };
+  pushError?: string;
 }> {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     if (isIosSafariNotStandalone()) {
@@ -245,17 +248,44 @@ export async function enableOptionalPush(vapidPublicKey?: string | null): Promis
     throw new Error('Browser notifications are not supported in this browser.');
   }
 
+  // Call requestPermission immediately on user click/tap so iOS WebKit preserves user-gesture activation
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
     return { permission, subscribedToWebPush: false };
   }
 
-  if (!vapidPublicKey) {
-    throw new Error('Server push configuration is missing. Refresh the page and try again.');
+  let vapidPublicKey: string | null = null;
+  try {
+    vapidPublicKey =
+      typeof vapidPublicKeyOrLoader === 'function'
+        ? await vapidPublicKeyOrLoader()
+        : (vapidPublicKeyOrLoader ?? null);
+  } catch (err: any) {
+    return {
+      permission,
+      subscribedToWebPush: false,
+      pushError: err?.message || 'Could not reach server push configuration.',
+    };
   }
 
-  const keys = await ensureAndPersistSubscription(vapidPublicKey);
-  return { permission, subscribedToWebPush: true, subscription: keys };
+  if (!vapidPublicKey) {
+    return {
+      permission,
+      subscribedToWebPush: false,
+      pushError: 'Server push key is unavailable right now.',
+    };
+  }
+
+  try {
+    const keys = await ensureAndPersistSubscription(vapidPublicKey);
+    return { permission, subscribedToWebPush: true, subscription: keys };
+  } catch (err: any) {
+    return {
+      permission,
+      subscribedToWebPush: false,
+      pushError: err?.message || 'Failed registering background push subscription.',
+    };
+  }
 }
 
 export async function syncExistingPushSubscription(

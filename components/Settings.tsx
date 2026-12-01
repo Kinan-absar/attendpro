@@ -156,20 +156,29 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         pushStatus?.permission === 'granted' && pushStatus.subscribed
       );
 
+      let resolvedVapidKey = notifCapabilities?.vapidPublicKey || null;
       if (currentlyEnabled) {
         await disableOptionalPush();
         localStorage.removeItem('attendancepro_optional_push');
         setNotifFeedback({ text: t('pushDisabledNote'), isError: false });
       } else {
-        let caps = notifCapabilities;
-        if (!caps?.vapidPublicKey) {
-          caps = await dataService.getNotificationCapabilities();
+        const res = await enableOptionalPush(async () => {
+          if (resolvedVapidKey) return resolvedVapidKey;
+          const caps = await dataService.getNotificationCapabilities();
           setNotifCapabilities(caps);
-        }
-        const res = await enableOptionalPush(caps?.vapidPublicKey || null);
-        if (res.permission === 'granted' && res.subscribedToWebPush) {
+          resolvedVapidKey = caps?.vapidPublicKey || null;
+          return resolvedVapidKey;
+        });
+        if (res.permission === 'granted') {
           localStorage.setItem('attendancepro_optional_push', 'enabled');
-          setNotifFeedback({ text: t('pushEnabledNote'), isError: false });
+          if (res.subscribedToWebPush) {
+            setNotifFeedback({ text: t('pushEnabledNote'), isError: false });
+          } else {
+            setNotifFeedback({
+              text: res.pushError || t('pushResyncNeededNote'),
+              isError: true,
+            });
+          }
         } else {
           setNotifFeedback({
             text: pushStatus?.inIframe ? t('pushIframeBlockedHint') : t('pushPermissionDeniedNote'),
@@ -177,7 +186,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
           });
         }
       }
-      const next = await getOptionalPushStatus(notifCapabilities?.vapidPublicKey || null);
+      const next = await getOptionalPushStatus(resolvedVapidKey);
       setPushStatus(next);
     } catch (err: any) {
       setNotifFeedback({ text: err?.message || t('pushUnsupportedNote'), isError: true });

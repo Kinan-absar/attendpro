@@ -3612,8 +3612,25 @@ class DataService {
       if (freshToken) {
         resp = await fetch(url, { ...init, headers: buildHeaders(freshToken) });
       }
+    } else if (resp.status >= 500 && resp.status <= 504) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      const retryToken = (await auth.currentUser?.getIdToken()) || idToken;
+      resp = await fetch(url, { ...init, headers: buildHeaders(retryToken) });
     }
     return resp;
+  }
+
+  private async extractApiError(resp: Response, fallback: string): Promise<string> {
+    const raw = await resp.text().catch(() => '');
+    try {
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.error) return String(parsed.error);
+      if (parsed?.message) return String(parsed.message);
+    } catch {
+      // Non-JSON body (e.g., proxy HTML)
+    }
+    const snippet = raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    return snippet ? `${fallback} (HTTP ${resp.status}: ${snippet})` : `${fallback} (HTTP ${resp.status}).`;
   }
 
   async getNotificationCapabilities(): Promise<NotificationCapabilities> {
@@ -3622,8 +3639,7 @@ class DataService {
     }
     const resp = await this.fetchApi('/api/notifications/capabilities');
     if (!resp.ok) {
-      const data = await resp.json().catch(() => ({}));
-      throw new Error(data.error || `Failed to fetch notification capabilities (HTTP ${resp.status}).`);
+      throw new Error(await this.extractApiError(resp, 'Failed to fetch notification capabilities'));
     }
     return resp.json();
   }
@@ -3632,11 +3648,10 @@ class DataService {
     const resp = await this.fetchApi('/api/notifications/test-email', {
       method: 'POST',
     });
-    const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data.error || `Failed to send test email alert (HTTP ${resp.status}).`);
+      throw new Error(await this.extractApiError(resp, 'Failed to send test email alert'));
     }
-    return data;
+    return resp.json();
   }
 
   async sendTestPushAlert(
@@ -3650,13 +3665,13 @@ class DataService {
       },
       body: JSON.stringify({ subscription, delaySeconds }),
     });
-    const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      const err: any = new Error(data.error || `Failed to send test push notification (HTTP ${resp.status}).`);
-      err.stale = Boolean(data.stale);
+      const msg = await this.extractApiError(resp, 'Failed to send test push notification');
+      const err: any = new Error(msg);
+      if (msg.includes('410') || msg.includes('404')) err.stale = true;
       throw err;
     }
-    return data;
+    return resp.json();
   }
 
   async getOwnPushSubscriptions(): Promise<PushSubscriptionRecord[]> {

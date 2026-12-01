@@ -152,25 +152,31 @@ const NotificationBell: React.FC<Props> = ({
         pushStatus?.permission === 'granted' && pushStatus.subscribed
       );
 
+      let resolvedVapidKey = capabilities?.vapidPublicKey || null;
       if (isCurrentlyOn) {
         await disableOptionalPush();
         localStorage.removeItem('attendancepro_optional_push');
         setPushNote(t('pushDisabledNote'));
       } else {
-        let caps = capabilities;
-        if (!caps?.vapidPublicKey) {
-          caps = await dataService.getNotificationCapabilities();
+        const res = await enableOptionalPush(async () => {
+          if (resolvedVapidKey) return resolvedVapidKey;
+          const caps = await dataService.getNotificationCapabilities();
           setCapabilities(caps);
-        }
-        const res = await enableOptionalPush(caps?.vapidPublicKey || null);
-        if (res.permission === 'granted' && res.subscribedToWebPush) {
+          resolvedVapidKey = caps?.vapidPublicKey || null;
+          return resolvedVapidKey;
+        });
+        if (res.permission === 'granted') {
           localStorage.setItem('attendancepro_optional_push', 'enabled');
-          setPushNote(t('pushEnabledNote'));
+          setPushNote(
+            res.subscribedToWebPush
+              ? t('pushEnabledNote')
+              : res.pushError || t('pushResyncNeededNote')
+          );
         } else {
           setPushNote(pushStatus?.inIframe ? t('pushIframeBlockedHint') : t('pushPermissionDeniedNote'));
         }
       }
-      const nextStatus = await getOptionalPushStatus(capabilities?.vapidPublicKey || null);
+      const nextStatus = await getOptionalPushStatus(resolvedVapidKey);
       setPushStatus(nextStatus);
     } catch (err: any) {
       setPushNote(err?.message || t('pushUnsupportedNote'));

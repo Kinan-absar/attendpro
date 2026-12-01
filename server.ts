@@ -277,20 +277,29 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
     }
   });
 
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, ts: Date.now() });
+  });
+
   // Notification Capabilities (Email primary status + Optional Web Push status)
   app.get('/api/notifications/capabilities', async (req, res) => {
-    const decoded = await verifyBearerUser(req, res);
-    if (!decoded) return;
+    try {
+      const decoded = await verifyBearerUser(req, res);
+      if (!decoded) return;
 
-    const emailProvider = getEmailProvider();
-    const pushCfg = getPushConfig();
-    return res.json({
-      emailConfigured: emailProvider !== 'none',
-      emailProvider,
-      pushConfigured: pushCfg.configured,
-      pushPersistent: pushCfg.persistent,
-      vapidPublicKey: pushCfg.publicKey,
-    });
+      const emailProvider = getEmailProvider();
+      const pushCfg = getPushConfig();
+      return res.json({
+        emailConfigured: emailProvider !== 'none',
+        emailProvider,
+        pushConfigured: pushCfg.configured,
+        pushPersistent: pushCfg.persistent,
+        vapidPublicKey: pushCfg.publicKey,
+      });
+    } catch (err: any) {
+      console.error('[Capabilities] Unexpected error:', err?.message || err);
+      return res.status(500).json({ error: err?.message || 'Capabilities check failed.' });
+    }
   });
 
   // Dispatch Primary Email Alert + Optional Web Push for Request Workflow Events
@@ -547,6 +556,13 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
         stale: statusCode === 404 || statusCode === 410,
       });
     }
+  });
+
+  // Ensure /api/* errors always return structured JSON
+  app.use('/api', (err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error('[API Error]', err?.message || err);
+    if (res.headersSent) return;
+    res.status(err?.status || 500).json({ error: err?.message || 'Internal API error.' });
   });
 
   // Frontend / Vite Middleware (Port 3000 Dev & Express 5 Prod Fallback)
