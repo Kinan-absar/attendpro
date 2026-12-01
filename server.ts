@@ -6,7 +6,11 @@ import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 import { GoogleGenAI, Type } from '@google/genai';
 import nodemailer from 'nodemailer';
 import { setVapidDetails, sendNotification, generateVAPIDKeys } from 'web-push';
-import { buildRequestAbsoluteUrl, renderAlertEmailContent } from './utils/notificationEngine.js';
+import {
+  buildRequestAbsoluteUrl,
+  buildRequestDeepLinkPath,
+  renderAlertEmailContent,
+} from './utils/notificationEngine.js';
 import type { NotificationType, RequestCategory } from './types.js';
 
 const projectId = process.env.PROJECT_ID || 'attendance-pro-a9257';
@@ -95,18 +99,25 @@ function getPushConfig(): {
 }
 
 function resolveTrustedOrigin(req: express.Request): string {
-  const configured = process.env.APP_URL?.trim().replace(/\/+$/, '');
-  if (configured && /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(configured)) {
-    return configured;
+  const reqOriginHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+  if (reqOriginHeader && /^https:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(reqOriginHeader)) {
+    return reqOriginHeader;
   }
   const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
     .split(',')[0]
     .trim();
   const proto = forwardedProto === 'http' ? 'http' : 'https';
-  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000')
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
     .split(',')[0]
     .trim();
-  const safeHost = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : 'localhost:3000';
+  if (rawHost && /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) && !rawHost.startsWith('localhost')) {
+    return `${proto}://${rawHost}`;
+  }
+  const configured = process.env.APP_URL?.trim().replace(/\/+$/, '');
+  if (configured && /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(configured)) {
+    return configured;
+  }
+  const safeHost = rawHost && /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : 'localhost:3000';
   return `${proto}://${safeHost}`;
 }
 
@@ -390,11 +401,16 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
       const vapidSubject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@teamflow.app';
       setVapidDetails(vapidSubject, pushCfg.publicKey, pushCfg.privateKey);
 
+      const pushRelativeUrl =
+        type === 'account_activation_needed'
+          ? `/#/admin/users?activate=${encodeURIComponent(requestId)}`
+          : `/#${buildRequestDeepLinkPath(requestCategory as RequestCategory, requestId)}`;
+
       const pushPayload = JSON.stringify({
         title: title.trim().slice(0, 160),
         body: message.trim().slice(0, 240),
         tag: `req-${requestId}`,
-        url: requestUrl,
+        url: pushRelativeUrl,
       });
 
       const validSubs = pushSubscriptions
@@ -536,12 +552,11 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
     const vapidSubject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@teamflow.app';
     setVapidDetails(vapidSubject, pushCfg.publicKey, pushCfg.privateKey);
 
-    const origin = resolveTrustedOrigin(req);
     const payload = JSON.stringify({
       title: 'TeamFlow Background Push Active',
       body: 'Background & closed-app push notifications are working on this device.',
       tag: `test-push-${Date.now()}`,
-      url: `${origin}/#/requests`,
+      url: '/#/requests',
     });
 
     try {

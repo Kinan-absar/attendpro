@@ -30,11 +30,25 @@ self.addEventListener('push', function (event) {
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
   var rawUrl = (event.notification.data && event.notification.data.url) || '/#/requests';
-  var targetUrl;
+  var relativePath = '/#/requests';
   try {
-    targetUrl = new URL(rawUrl, self.location.origin).href;
+    var parsed = new URL(rawUrl, self.location.origin);
+    var pathPart = parsed.pathname || '/';
+    var searchPart = parsed.search || '';
+    var hashPart = parsed.hash || '';
+    relativePath = (pathPart === '/' ? '' : pathPart) + searchPart + (hashPart || '#/requests');
+    if (!relativePath.startsWith('/')) {
+      relativePath = '/' + relativePath;
+    }
   } catch (e) {
-    targetUrl = self.location.origin + '/#/requests';
+    relativePath = '/#/requests';
+  }
+  var targetUrl = self.location.origin + relativePath;
+  var targetHash = '';
+  try {
+    targetHash = new URL(targetUrl).hash || '#/requests';
+  } catch (e2) {
+    targetHash = '#/requests';
   }
 
   event.waitUntil(
@@ -42,6 +56,18 @@ self.addEventListener('notificationclick', function (event) {
       for (var i = 0; i < clientList.length; i++) {
         var client = clientList[i];
         if (client && 'focus' in client) {
+          try {
+            if (typeof client.postMessage === 'function') {
+              client.postMessage({
+                type: 'TEAMFLOW_NAVIGATE',
+                hash: targetHash,
+                url: targetUrl,
+              });
+              return client.focus();
+            }
+          } catch (e3) {
+            // Fall through to navigate/focus
+          }
           if (typeof client.navigate === 'function') {
             return client.navigate(targetUrl)
               .then(function (navigatedClient) {

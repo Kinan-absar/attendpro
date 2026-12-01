@@ -881,6 +881,12 @@ const translations: Record<LanguageType, Record<string, string>> = {
     pushIosInstallHint: "On iPhone/iPad: tap Share -> Add to Home Screen, then open the installed TeamFlow app to receive closed-app push notifications.",
     pushResyncNeededNote: "Browser permission is granted, but background push is not registered on this device yet. Tap Enable to connect.",
     pushTempKeysNote: "Server is using temporary push keys. Set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY env vars so subscriptions survive server restarts.",
+    pwaFirstOpenTitle: "Enable Location & Notifications",
+    pwaFirstOpenSub: "Allow location access for attendance check-ins and push notifications for instant request updates.",
+    pwaFirstOpenLocation: "Location Access",
+    pwaFirstOpenPush: "Push Notifications",
+    pwaFirstOpenAllowBtn: "Allow & Enable",
+    pwaFirstOpenLaterBtn: "Not Now",
 
     // Pending Account Activation
     pendingActivationTitle: "Account Pending Activation",
@@ -1856,6 +1862,12 @@ const translations: Record<LanguageType, Record<string, string>> = {
     pushIosInstallHint: "على أجهزة iPhone وiPad: اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية»، وافتح التطبيق المثبّت لتفعيل الإشعارات عند إغلاق التطبيق.",
     pushResyncNeededNote: "تم منح إذن الإشعارات، ولكن هذا الجهاز غير مسجّل للإشعارات في الخلفية بعد. اضغط تفعيل للربط.",
     pushTempKeysNote: "يستخدم الخادم مفاتيح دفع مؤقتة للجلسة الحالية. أضف VAPID_PUBLIC_KEY وVAPID_PRIVATE_KEY في متغيرات البيئة لاستمرار الاشتراك بعد إعادة تشغيل الخادم.",
+    pwaFirstOpenTitle: "تفعيل الموقع والإشعارات",
+    pwaFirstOpenSub: "اسمح بالوصول إلى الموقع لتسجيل الحضور وتفعيل الإشعارات الفورية للطلبات والاعتمادات.",
+    pwaFirstOpenLocation: "صلاحية الموقع",
+    pwaFirstOpenPush: "الإشعارات الفورية",
+    pwaFirstOpenAllowBtn: "السماح والتفعيل",
+    pwaFirstOpenLaterBtn: "ليس الآن",
 
     // Pending Account Activation (AR)
     pendingActivationTitle: "الحساب بانتظار التفعيل",

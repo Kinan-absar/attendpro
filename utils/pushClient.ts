@@ -69,6 +69,14 @@ async function getReadyServiceWorkerRegistration(): Promise<ServiceWorkerRegistr
   }
 }
 
+export function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  return (
+    window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
+    (navigator as any).standalone === true
+  );
+}
+
 export function isIosSafariNotStandalone(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
@@ -76,10 +84,7 @@ export function isIosSafariNotStandalone(): boolean {
     /iPad|iPhone|iPod/.test(ua) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (!isIos) return false;
-  const isStandalone =
-    window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
-    (navigator as any).standalone === true;
-  return !isStandalone;
+  return !isStandalonePwa();
 }
 
 export function isEmbeddedIframe(): boolean {

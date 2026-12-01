@@ -24,8 +24,10 @@ import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButto
 import { BrandLogo } from './components/BrandLogo';
 import { userHasApprovalRole } from './utils/workflowEngine';
 import {
+  enableOptionalPush,
   getCurrentPushSubscriptionKeys,
   hasActivePushSubscription,
+  isStandalonePwa,
   syncExistingPushSubscription,
 } from './utils/pushClient';
 
@@ -298,7 +300,10 @@ const App: React.FC = () => {
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [showPwaFirstOpenModal, setShowPwaFirstOpenModal] = useState(false);
+  const [pwaPromptBusy, setPwaPromptBusy] = useState(false);
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
+  const pwaFirstOpenAttemptedRef = useRef(false);
 
   const isAccountBlocked = Boolean(user && (user.disabled || user.activationStatus === 'pending'));
 
@@ -336,6 +341,18 @@ const App: React.FC = () => {
     });
   }, []);
 
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event?.data?.type === 'TEAMFLOW_NAVIGATE' && typeof event.data.hash === 'string') {
+        const nextHash = event.data.hash.startsWith('#') ? event.data.hash : `#${event.data.hash}`;
+        window.location.hash = nextHash;
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+  }, []);
+
   // Real-time In-App Notifications & Pending Approvals Count
   useEffect(() => {
     if (!user || user.disabled || user.activationStatus === 'pending') {
@@ -356,6 +373,66 @@ const App: React.FC = () => {
         .getNotificationCapabilities()
         .then((caps) => syncExistingPushSubscription(caps.vapidPublicKey))
         .catch(() => {});
+    }
+
+    const PWA_FIRST_OPEN_KEY = 'teamflow_pwa_first_open_prompted_v1';
+    if (
+      typeof window !== 'undefined' &&
+      isStandalonePwa() &&
+      !pwaFirstOpenAttemptedRef.current &&
+      localStorage.getItem(PWA_FIRST_OPEN_KEY) !== 'done'
+    ) {
+      pwaFirstOpenAttemptedRef.current = true;
+
+      if ('geolocation' in navigator) {
+        try {
+          navigator.geolocation.getCurrentPosition(
+            () => {},
+            () => {},
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+          );
+        } catch {
+          // Ignore synchronous geolocation errors
+        }
+      }
+
+      if ('Notification' in window) {
+        if (Notification.permission === 'granted') {
+          localStorage.setItem('attendancepro_optional_push', 'enabled');
+          localStorage.setItem(PWA_FIRST_OPEN_KEY, 'done');
+          dataService
+            .getNotificationCapabilities()
+            .then((caps) => syncExistingPushSubscription(caps.vapidPublicKey))
+            .catch(() => {});
+        } else if (Notification.permission === 'denied') {
+          localStorage.setItem(PWA_FIRST_OPEN_KEY, 'done');
+        } else {
+          // Attempt automatic prompt (works on Android Chrome; iOS WebKit requires a tap gesture, so fall back to modal)
+          (async () => {
+            try {
+              const perm = await Notification.requestPermission();
+              if (perm === 'granted') {
+                localStorage.setItem('attendancepro_optional_push', 'enabled');
+                localStorage.setItem(PWA_FIRST_OPEN_KEY, 'done');
+                const caps = await dataService.getNotificationCapabilities();
+                await syncExistingPushSubscription(caps.vapidPublicKey);
+              } else if (perm === 'denied') {
+                localStorage.setItem(PWA_FIRST_OPEN_KEY, 'done');
+              } else {
+                setShowPwaFirstOpenModal(true);
+              }
+            } catch {
+              if (Notification.permission === 'default') {
+                setShowPwaFirstOpenModal(true);
+              } else {
+                localStorage.setItem(PWA_FIRST_OPEN_KEY, 'done');
+              }
+            }
+          })();
+        }
+      } else {
+        localStorage.setItem(PWA_FIRST_OPEN_KEY, 'done');
+      }
     }
 
     const unsubNotifs = dataService.subscribeToNotifications(user.id, (items) => {
@@ -589,10 +666,96 @@ const App: React.FC = () => {
     );
   }
 
+  const handleAllowPwaPermissions = async () => {
+    setPwaPromptBusy(true);
+    try {
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        const res = await enableOptionalPush(async () => {
+          const caps = await dataService.getNotificationCapabilities();
+          return caps?.vapidPublicKey || null;
+        });
+        if (res.permission === 'granted') {
+          localStorage.setItem('attendancepro_optional_push', 'enabled');
+        }
+      }
+      if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          () => {},
+          () => {},
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+        );
+      }
+    } catch {
+      // Non-fatal: user may decline OS prompt
+    } finally {
+      localStorage.setItem('teamflow_pwa_first_open_prompted_v1', 'done');
+      setShowPwaFirstOpenModal(false);
+      setPwaPromptBusy(false);
+    }
+  };
+
+  const handleDismissPwaPermissions = () => {
+    localStorage.setItem('teamflow_pwa_first_open_prompted_v1', 'done');
+    setShowPwaFirstOpenModal(false);
+  };
+
   return (
     <HashRouter>
       <OfflineIndicator />
       <ReloadPrompt />
+      {showPwaFirstOpenModal && (
+        <div
+          className="fixed inset-0 z-[260] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+          dir={isRtl ? 'rtl' : 'ltr'}
+        >
+          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4 animate-fadeIn">
+            <div className="flex items-start gap-3 text-start">
+              <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <i className="fa-solid fa-bell text-lg"></i>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-black text-slate-900">{t('pwaFirstOpenTitle')}</h3>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">{t('pwaFirstOpenSub')}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start">
+                <i className="fa-solid fa-location-dot text-indigo-600 text-sm shrink-0"></i>
+                <span className="text-xs font-bold text-slate-800">{t('pwaFirstOpenLocation')}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start">
+                <i className="fa-solid fa-mobile-screen-button text-indigo-600 text-sm shrink-0"></i>
+                <span className="text-xs font-bold text-slate-800">{t('pwaFirstOpenPush')}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleDismissPwaPermissions}
+                disabled={pwaPromptBusy}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-50"
+              >
+                {t('pwaFirstOpenLaterBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={handleAllowPwaPermissions}
+                disabled={pwaPromptBusy}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 inline-flex items-center gap-2 shadow-sm"
+              >
+                {pwaPromptBusy ? (
+                  <i className="fa-solid fa-circle-notch fa-spin"></i>
+                ) : (
+                  <i className="fa-solid fa-check"></i>
+                )}
+                <span>{t('pwaFirstOpenAllowBtn')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 overflow-x-clip">
         <Navigation
           user={user}
