@@ -107,6 +107,8 @@ const NotificationBell: React.FC<Props> = ({
         return { icon: 'fa-bell', cls: 'bg-indigo-100 text-indigo-600' };
       case 'step_approved':
         return { icon: 'fa-forward-step', cls: 'bg-sky-100 text-sky-600' };
+      case 'request_returned':
+        return { icon: 'fa-rotate-left', cls: 'bg-amber-100 text-amber-700' };
       case 'request_approved':
         return { icon: 'fa-circle-check', cls: 'bg-emerald-100 text-emerald-600' };
       case 'request_rejected':

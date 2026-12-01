@@ -8,6 +8,8 @@ import {
   buildNewUserActivationNotifications,
   buildRequestAbsoluteUrl,
   buildRequestDeepLinkPath,
+  buildResubmittedForCorrectionNotifications,
+  buildReturnForCorrectionNotifications,
   escapeHtml,
   renderAlertEmailContent,
 } from '../utils/notificationEngine';
@@ -430,3 +432,61 @@ test('buildDecisionNotifications does not notify company admin for HR step unles
   assert.ok(recipientUids.includes('u-admin-with-hr'));
   assert.ok(!recipientUids.includes('u-admin'));
 });
+
+test('buildReturnForCorrectionNotifications alerts requester and buildResubmittedForCorrectionNotifications alerts returning approver only', () => {
+  const stepReturnedReq = {
+    id: 'req-corr-1',
+    requestCode: 'MAT-0500',
+    category: 'material' as const,
+    title: 'Site Cables',
+    requesterId: 'u-emp',
+    requesterName: 'Ali Worker',
+    steps: [
+      { ...twoSteps[0], status: 'approved' as const },
+      { ...twoSteps[1], status: 'returned' as const },
+    ],
+    currentStepIndex: 1,
+    resubmissionNote: 'Fixed cable gauge specification',
+  };
+
+  const returnPlans = buildReturnForCorrectionNotifications(
+    stepReturnedReq,
+    { currentStepTitle: 'Finance Sign-off', returnReason: 'Please specify AWG cable gauge' },
+    { id: 'u-fin', name: 'Omar Finance', email: 'omar@company.com' },
+    sampleStaff
+  );
+  assert.equal(returnPlans.length, 1);
+  assert.equal(returnPlans[0].type, 'request_returned');
+  assert.deepEqual(returnPlans[0].recipients.map((r) => r.uid), ['u-emp']);
+  assert.ok(returnPlans[0].message.includes('Please specify AWG cable gauge'));
+
+  const email = renderAlertEmailContent({
+    type: returnPlans[0].type,
+    title: returnPlans[0].title,
+    message: returnPlans[0].message,
+    requestCode: returnPlans[0].requestCode,
+    requestCategory: returnPlans[0].requestCategory,
+    requestTitle: returnPlans[0].requestTitle,
+    stepTitle: returnPlans[0].stepTitle,
+    actorName: 'Omar Finance',
+    requestUrl: 'https://teamflow-absar.vercel.app/#/requests?id=req-corr-1&category=material',
+  });
+  assert.ok(email.html.includes('Correction Requested'));
+
+  const resubmitPlans = buildResubmittedForCorrectionNotifications(
+    {
+      ...stepReturnedReq,
+      steps: [
+        { ...twoSteps[0], status: 'approved' as const },
+        { ...twoSteps[1], status: 'pending' as const },
+      ],
+    },
+    { id: 'u-emp', name: 'Ali Worker' },
+    sampleStaff
+  );
+  assert.equal(resubmitPlans.length, 1);
+  assert.equal(resubmitPlans[0].type, 'approval_needed');
+  assert.deepEqual(resubmitPlans[0].recipients.map((r) => r.uid), ['u-fin']);
+  assert.ok(resubmitPlans[0].message.includes('Fixed cable gauge specification'));
+});
+

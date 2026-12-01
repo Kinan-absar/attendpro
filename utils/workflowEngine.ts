@@ -254,6 +254,19 @@ export function canUserActOnRequest(
   return userMatchesStepRequirement(activeStep, user);
 }
 
+export function canUserCorrectReturnedRequest(
+  request: Pick<BaseRequestRecord, 'status' | 'companyId' | 'requesterId'>,
+  user: Pick<User, 'id' | 'companyId'> | null | undefined
+): boolean {
+  if (!user || !user.id) return false;
+  if (request.status !== 'returned') return false;
+  if (request.requesterId !== user.id) return false;
+  const reqCid = (request.companyId || '').trim().toUpperCase();
+  const userCid = (user.companyId || '').trim().toUpperCase();
+  if (reqCid && userCid && reqCid !== userCid) return false;
+  return true;
+}
+
 export interface WorkflowInitializationOptions {
   requesterManagerId?: string;
   requesterManagerName?: string;
@@ -452,6 +465,139 @@ export function applyStepDecision<T extends BaseRequestRecord>(
   };
 }
 
+export function applyStepReturnForCorrection<T extends BaseRequestRecord>(
+  request: T,
+  actor: Pick<User, 'id' | 'name' | 'role' | 'workflowRoles' | 'companyId'>,
+  note: string,
+  nowIso: string = new Date().toISOString()
+): {
+  status: 'returned';
+  currentStepIndex: number;
+  currentStepTitle: string;
+  currentStepRole: ApprovalRole;
+  currentStepSpecificUserId: string | null;
+  currentStepAllowAdminOverride: boolean;
+  steps: RequestApprovalStep[];
+  returnReason: string;
+  returnedByUid: string;
+  returnedByName: string;
+  returnedAt: string;
+} {
+  if (request.status !== 'pending') {
+    throw new Error(`Cannot return a request with status "${request.status}".`);
+  }
+  if (!canUserActOnRequest(request, actor)) {
+    throw new Error('PERMISSION_DENIED: Your assigned roles do not match the active approval step.');
+  }
+
+  const cleanNote = (note || '').trim().slice(0, 1000);
+  if (!cleanNote) {
+    throw new Error('Please enter correction instructions when returning a request.');
+  }
+
+  const idx = request.currentStepIndex;
+  const currentStep = request.steps[idx];
+  const actorRoles = getUserEffectiveApprovalRoles(actor);
+  const isSpecificAssignee =
+    Boolean(currentStep.specificUserId) && actor.id === currentStep.specificUserId!.trim();
+  const resolvedActorRole = actorRoles.includes(currentStep.requiredRole)
+    ? currentStep.requiredRole
+    : isSpecificAssignee
+      ? currentStep.requiredRole
+      : actor.role === 'admin'
+        ? 'admin'
+        : actorRoles[0] || actor.role;
+
+  const actorName = (actor.name || 'Approver').trim() || 'Approver';
+
+  const updatedSteps: RequestApprovalStep[] = request.steps.map((step, i) => {
+    if (i !== idx) return step;
+    return {
+      ...step,
+      status: 'returned',
+      actorUid: actor.id,
+      actorName,
+      actorRole: resolvedActorRole,
+      note: cleanNote,
+      actedAt: nowIso,
+    };
+  });
+
+  return {
+    status: 'returned',
+    currentStepIndex: idx,
+    currentStepTitle: currentStep.title,
+    currentStepRole: currentStep.requiredRole,
+    currentStepSpecificUserId: currentStep.specificUserId || null,
+    currentStepAllowAdminOverride: currentStep.allowAdminOverride,
+    steps: updatedSteps,
+    returnReason: cleanNote,
+    returnedByUid: actor.id,
+    returnedByName: actorName,
+    returnedAt: nowIso,
+  };
+}
+
+export function applyRequesterCorrectionResubmit<T extends BaseRequestRecord>(
+  request: T,
+  requester: Pick<User, 'id' | 'companyId'>,
+  resubmissionNote?: string,
+  nowIso: string = new Date().toISOString()
+): {
+  status: 'pending';
+  currentStepIndex: number;
+  currentStepTitle: string;
+  currentStepRole: ApprovalRole;
+  currentStepSpecificUserId: string | null;
+  currentStepAllowAdminOverride: boolean;
+  steps: RequestApprovalStep[];
+  resubmissionNote?: string;
+  resubmittedAt: string;
+} {
+  if (request.status !== 'returned') {
+    throw new Error(`Cannot resubmit a request with status "${request.status}".`);
+  }
+  if (!canUserCorrectReturnedRequest(request, requester)) {
+    throw new Error('PERMISSION_DENIED: Only the original requester can correct and resubmit this request.');
+  }
+  const idx = request.currentStepIndex;
+  if (idx < 0 || idx >= request.steps.length) {
+    throw new Error('Returning approval step could not be resolved.');
+  }
+
+  const targetStep = request.steps[idx];
+  const cleanResubmissionNote = (resubmissionNote || '').trim().slice(0, 1000);
+
+  const updatedSteps: RequestApprovalStep[] = request.steps.map((step, i) => {
+    if (i !== idx) return step;
+    const resetStep: RequestApprovalStep = {
+      id: step.id,
+      stepOrder: step.stepOrder,
+      title: step.title,
+      requiredRole: step.requiredRole,
+      ...(step.specificUserId ? { specificUserId: step.specificUserId } : {}),
+      ...(step.specificUserName ? { specificUserName: step.specificUserName } : {}),
+      allowAdminOverride: step.allowAdminOverride,
+      ...(typeof step.slaHours === 'number' && step.slaHours > 0 ? { slaHours: step.slaHours } : {}),
+      status: 'pending',
+      ...(cleanResubmissionNote ? { note: cleanResubmissionNote } : {}),
+    };
+    return resetStep;
+  });
+
+  return {
+    status: 'pending',
+    currentStepIndex: idx,
+    currentStepTitle: targetStep.title,
+    currentStepRole: targetStep.requiredRole,
+    currentStepSpecificUserId: targetStep.specificUserId || null,
+    currentStepAllowAdminOverride: targetStep.allowAdminOverride,
+    steps: updatedSteps,
+    ...(cleanResubmissionNote ? { resubmissionNote: cleanResubmissionNote } : {}),
+    resubmittedAt: nowIso,
+  };
+}
+
 export function applyCancellation<T extends BaseRequestRecord>(
   request: T,
   actorUid: string,
@@ -465,14 +611,16 @@ export function applyCancellation<T extends BaseRequestRecord>(
   currentStepAllowAdminOverride: false;
   steps: RequestApprovalStep[];
 } {
-  if (request.status !== 'pending') {
-    throw new Error('Only pending requests can be cancelled.');
+  if (request.status !== 'pending' && request.status !== 'returned') {
+    throw new Error('Only pending or returned requests can be cancelled.');
   }
   if (request.requesterId !== actorUid && !isAdmin) {
     throw new Error('Only the requester or a company administrator can cancel this request.');
   }
   const updatedSteps: RequestApprovalStep[] = request.steps.map((s) =>
-    s.status === 'pending' || s.status === 'waiting' ? { ...s, status: 'skipped' } : s
+    s.status === 'pending' || s.status === 'waiting' || s.status === 'returned'
+      ? { ...s, status: 'skipped' }
+      : s
   );
   return {
     status: 'cancelled',

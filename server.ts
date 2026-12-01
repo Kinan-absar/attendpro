@@ -341,6 +341,7 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
     const validTypes: NotificationType[] = [
       'approval_needed',
       'step_approved',
+      'request_returned',
       'request_approved',
       'request_rejected',
       'request_cancelled',

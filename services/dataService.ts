@@ -62,7 +62,9 @@ import {
 } from '../types';
 import {
   applyCancellation,
+  applyRequesterCorrectionResubmit,
   applyStepDecision,
+  applyStepReturnForCorrection,
   buildDefaultWorkflowSeeds,
   buildRequestSequenceDocId,
   calculateMaterialTotalCost,
@@ -87,6 +89,8 @@ import {
   buildDecisionNotifications,
   buildNewRequestNotifications,
   buildNewUserActivationNotifications,
+  buildResubmittedForCorrectionNotifications,
+  buildReturnForCorrectionNotifications,
   NotificationDispatchPlan
 } from '../utils/notificationEngine';
 import { ImportMode, ParsedEmployeeRow } from '../utils/employeeExcel';
@@ -3369,6 +3373,261 @@ class DataService {
     }
   }
 
+  async returnRequestForCorrection(
+    category: RequestCategory,
+    requestId: string,
+    note: string
+  ): Promise<void> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    const collName = category === 'employee' ? EMPLOYEE_REQUESTS : MATERIAL_REQUESTS;
+    const reqRef = doc(db, collName, requestId);
+
+    try {
+      let beforeRequest: EmployeeRequest | MaterialRequest | null = null;
+      let transitionResult: ReturnType<typeof applyStepReturnForCorrection> | null = null;
+
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists()) {
+          throw new Error('Request record was not found.');
+        }
+        const current = this.mapRequestDoc<EmployeeRequest | MaterialRequest>(snap.id, snap.data());
+        const transition = applyStepReturnForCorrection(current, user, note);
+        beforeRequest = current;
+        transitionResult = transition;
+
+        tx.update(
+          reqRef,
+          this.sanitize({
+            status: transition.status,
+            currentStepIndex: transition.currentStepIndex,
+            currentStepTitle: transition.currentStepTitle,
+            currentStepRole: transition.currentStepRole,
+            currentStepSpecificUserId: transition.currentStepSpecificUserId,
+            currentStepAllowAdminOverride: transition.currentStepAllowAdminOverride,
+            steps: transition.steps,
+            returnReason: transition.returnReason,
+            returnedByUid: transition.returnedByUid,
+            returnedByName: transition.returnedByName,
+            returnedAt: transition.returnedAt,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      });
+
+      if (beforeRequest && transitionResult) {
+        const staff = await this.getCompanyStaffDirectory();
+        const plans = buildReturnForCorrectionNotifications(beforeRequest, transitionResult, user, staff);
+        await this.persistAndDispatchNotificationPlans(plans, (beforeRequest as any).companyId || user.companyId || '', user);
+      }
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${collName}/${requestId}`);
+    }
+  }
+
+  async resubmitCorrectedRequest(
+    category: RequestCategory,
+    requestId: string,
+    input:
+      | {
+          category: 'employee';
+          requestType: EmployeeRequestType;
+          title: string;
+          description: string;
+          requestDate?: string;
+          startDate?: string;
+          endDate?: string;
+          resubmissionNote?: string;
+        }
+      | {
+          category: 'material';
+          title: string;
+          description: string;
+          requestDate?: string;
+          neededByDate?: string;
+          deliveryLocation?: string;
+          items: MaterialRequestItem[];
+          attachments?: Array<Pick<RequestAttachment, 'id' | 'name' | 'mimeType' | 'sizeBytes' | 'dataUrl' | 'uploadedByUid' | 'uploadedByName' | 'uploadedAt'>>;
+          resubmissionNote?: string;
+        }
+  ): Promise<EmployeeRequest | MaterialRequest> {
+    this.ensureAuth();
+    const user = this.currentUser!;
+    const collName = category === 'employee' ? EMPLOYEE_REQUESTS : MATERIAL_REQUESTS;
+    const reqRef = doc(db, collName, requestId);
+
+    const title = (input.title || '').trim();
+    if (title.length < 2 || title.length > 160) {
+      throw new Error('Request title must be between 2 and 160 characters.');
+    }
+    const cleanDescription = (input.description || '').trim().slice(0, 2000);
+    const effectiveRequestDate = formatLocalDateYmd(parseLocalDateYmd(input.requestDate));
+
+    let empPatch: Record<string, any> | null = null;
+    let matPatch: Record<string, any> | null = null;
+
+    if (input.category === 'employee') {
+      const cleanStartDate = input.requestType === 'leave' ? (input.startDate || '').trim() : '';
+      const cleanEndDate = input.requestType === 'leave' ? (input.endDate || '').trim() : '';
+      if (input.requestType === 'leave') {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanStartDate) || !/^\d{4}-\d{2}-\d{2}$/.test(cleanEndDate)) {
+          throw new Error('Start date and end date are required for Leave requests.');
+        }
+        if (cleanEndDate < cleanStartDate) {
+          throw new Error('End date cannot be earlier than start date.');
+        }
+      }
+      empPatch = {
+        requestType: input.requestType,
+        title,
+        description: cleanDescription,
+        requestDate: effectiveRequestDate,
+        startDate: cleanStartDate ? cleanStartDate : deleteField(),
+        endDate: cleanEndDate ? cleanEndDate : deleteField(),
+      };
+    } else {
+      if (!isValidMaterialDeliveryDate(input.neededByDate, parseLocalDateYmd(effectiveRequestDate))) {
+        throw new Error('Delivery date must be at least 3 days after the request date.');
+      }
+      const cleanItems = (input.items || [])
+        .map((item, idx) => ({
+          id: item.id || `item-${idx + 1}`,
+          name: (item.name || '').trim(),
+          ...(item.sku?.trim() ? { sku: item.sku.trim().slice(0, 64) } : {}),
+          quantity: Number(item.quantity),
+          unit: (item.unit || 'pcs').trim().slice(0, 24),
+          ...(typeof item.estimatedUnitCost === 'number' && !Number.isNaN(item.estimatedUnitCost) && item.estimatedUnitCost >= 0
+            ? { estimatedUnitCost: item.estimatedUnitCost }
+            : {}),
+          ...(item.notes?.trim() ? { notes: item.notes.trim().slice(0, 240) } : {}),
+        }))
+        .filter((item) => item.name.length > 0);
+
+      if (cleanItems.length === 0) {
+        throw new Error('Please add at least one material line item.');
+      }
+      if (cleanItems.length > MAX_MATERIAL_ITEMS) {
+        throw new Error(`Material requests cannot exceed ${MAX_MATERIAL_ITEMS} line items.`);
+      }
+      if (cleanItems.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0)) {
+        throw new Error('Each material item must have a positive quantity.');
+      }
+
+      const nowIso = new Date().toISOString();
+      const cleanAttachments: RequestAttachment[] = (input.attachments || [])
+        .slice(0, MAX_MATERIAL_ATTACHMENTS)
+        .filter((att) => att && att.dataUrl && att.name)
+        .map((att, idx) => ({
+          id: att.id && !att.id.startsWith('draft-att-') ? att.id : `att-${Date.now()}-${idx + 1}`,
+          name: att.name.trim().slice(0, 140),
+          mimeType: (att.mimeType || 'application/octet-stream').slice(0, 100),
+          sizeBytes: Number(att.sizeBytes || att.dataUrl.length),
+          dataUrl: att.dataUrl,
+          uploadedByUid: att.uploadedByUid || user.id,
+          uploadedByName: att.uploadedByName || user.name || user.email,
+          uploadedAt: att.uploadedAt || nowIso,
+        }));
+
+      if (cleanAttachments.some((a) => a.dataUrl.length > 290 * 1024)) {
+        throw new Error('One of the attached files exceeds the maximum allowed size (~190 KB).');
+      }
+
+      const totalEstimatedCost = calculateMaterialTotalCost(cleanItems);
+      matPatch = {
+        title,
+        description: cleanDescription,
+        requestDate: effectiveRequestDate,
+        ...(input.neededByDate ? { neededByDate: input.neededByDate } : {}),
+        ...(input.deliveryLocation !== undefined
+          ? input.deliveryLocation.trim()
+            ? { deliveryLocation: input.deliveryLocation.trim().slice(0, 200) }
+            : { deliveryLocation: deleteField() }
+          : {}),
+        items: cleanItems,
+        totalEstimatedCost,
+        attachments: cleanAttachments.length > 0 ? cleanAttachments : deleteField(),
+      };
+    }
+
+    try {
+      let updatedRecord: EmployeeRequest | MaterialRequest | null = null;
+
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists()) {
+          throw new Error('Request record was not found.');
+        }
+        const current = this.mapRequestDoc<EmployeeRequest | MaterialRequest>(snap.id, snap.data());
+        if (current.category !== input.category) {
+          throw new Error('Request category mismatch.');
+        }
+
+        const transition = applyRequesterCorrectionResubmit(current, user, input.resubmissionNote);
+        const fieldPatch = input.category === 'employee' ? empPatch! : matPatch!;
+
+        if (input.category === 'material') {
+          const estimatedBytes =
+            JSON.stringify((matPatch!.attachments === deleteField() ? [] : matPatch!.attachments) || []).length +
+            JSON.stringify((current as MaterialRequest).quotations || []).length +
+            JSON.stringify((current as MaterialRequest).invoice || {}).length;
+          if (estimatedBytes > 880_000) {
+            throw new Error('Total attachment size exceeds document limit. Please attach fewer or smaller files.');
+          }
+        }
+
+        const txPayload: Record<string, any> = {
+          ...fieldPatch,
+          status: transition.status,
+          steps: transition.steps,
+          resubmissionNote: transition.resubmissionNote ? transition.resubmissionNote : deleteField(),
+          resubmittedAt: transition.resubmittedAt,
+          updatedAt: serverTimestamp(),
+        };
+
+        tx.update(reqRef, this.sanitize(txPayload));
+
+        updatedRecord = {
+          ...current,
+          ...(input.category === 'employee'
+            ? {
+                requestType: input.requestType,
+                title,
+                description: cleanDescription,
+                requestDate: effectiveRequestDate,
+                startDate: input.requestType === 'leave' ? (input.startDate || '').trim() : undefined,
+                endDate: input.requestType === 'leave' ? (input.endDate || '').trim() : undefined,
+              }
+            : {
+                title,
+                description: cleanDescription,
+                requestDate: effectiveRequestDate,
+                neededByDate: input.neededByDate || (current as MaterialRequest).neededByDate,
+                deliveryLocation: input.deliveryLocation?.trim() || undefined,
+                items: matPatch!.items,
+                totalEstimatedCost: matPatch!.totalEstimatedCost,
+                attachments: matPatch!.attachments === deleteField() ? undefined : matPatch!.attachments,
+              }),
+          status: 'pending',
+          steps: transition.steps,
+          resubmissionNote: transition.resubmissionNote,
+          resubmittedAt: transition.resubmittedAt,
+          updatedAt: new Date(),
+        } as EmployeeRequest | MaterialRequest;
+      });
+
+      if (updatedRecord) {
+        const staff = await this.getCompanyStaffDirectory();
+        const plans = buildResubmittedForCorrectionNotifications(updatedRecord, user, staff);
+        await this.persistAndDispatchNotificationPlans(plans, (updatedRecord as any).companyId || user.companyId || '', user);
+      }
+
+      return updatedRecord!;
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, `${collName}/${requestId}`);
+    }
+  }
+
   async cancelRequest(category: RequestCategory, requestId: string): Promise<void> {
     this.ensureAuth();
     const user = this.currentUser!;
@@ -3968,22 +4227,72 @@ service cloud.firestore {
       );
     }
 
+    function isValidEmployeeType(t) {
+      return t in [
+        'leave',
+        'housing_allowance',
+        'salary_advance',
+        'business_trip',
+        'training_request',
+        'medical_reimbursement',
+        'vacation_settlement',
+        'asset_equipment',
+        'letter_request',
+        'change_bank_account',
+        'position_transfer',
+        'end_of_service',
+        'other',
+        'loan_advance',
+        'salary_certificate',
+        'overtime_adjustment',
+        'shift_change',
+        'expense_claim',
+        'general'
+      ];
+    }
+
+    function isValidLeaveDatesIfLeave(data) {
+      return data.requestType != 'leave' || (
+        'startDate' in data &&
+        data.startDate is string &&
+        data.startDate.size() == 10 &&
+        'endDate' in data &&
+        data.endDate is string &&
+        data.endDate.size() == 10 &&
+        data.endDate >= data.startDate
+      );
+    }
+
+    function isStepRoutingLocked(newData, oldData) {
+      return newData.currentStepIndex == oldData.currentStepIndex &&
+        newData.currentStepTitle == oldData.currentStepTitle &&
+        newData.currentStepRole == oldData.currentStepRole &&
+        newData.currentStepAllowAdminOverride == oldData.currentStepAllowAdminOverride &&
+        (
+          (!('currentStepSpecificUserId' in oldData) && (!('currentStepSpecificUserId' in newData) || newData.currentStepSpecificUserId == null)) ||
+          ('currentStepSpecificUserId' in oldData && newData.currentStepSpecificUserId == oldData.currentStepSpecificUserId)
+        );
+    }
+
     function isValidRequestUpdate(newData, oldData) {
-      return oldData.status == 'pending' &&
+      return oldData.status in ['pending', 'returned'] &&
         newData.companyId == oldData.companyId &&
         newData.requesterId == oldData.requesterId &&
         newData.category == oldData.category &&
         newData.requestCode == oldData.requestCode &&
+        newData.workflowId == oldData.workflowId &&
+        newData.workflowName == oldData.workflowName &&
         newData.createdAt == oldData.createdAt &&
         newData.updatedAt == request.time &&
+        newData.steps is list &&
+        newData.steps.size() == oldData.steps.size() &&
         (
           (
+            oldData.status == 'pending' &&
             isCompanyAdmin(oldData.companyId) &&
             newData.status == oldData.status &&
             newData.currentStepIndex == oldData.currentStepIndex &&
             newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'steps', 'currentStepSpecificUserId', 'updatedAt']) &&
-            newData.steps is list &&
-            newData.steps.size() == oldData.steps.size() &&
             newData.viewerUids is list &&
             newData.viewerUids.size() >= 1 &&
             newData.viewerUids.size() <= 50
@@ -3998,11 +4307,13 @@ service cloud.firestore {
               'currentStepAllowAdminOverride',
               'steps',
               'rejectionReason',
+              'returnReason',
+              'returnedByUid',
+              'returnedByName',
+              'returnedAt',
               'completedAt',
               'updatedAt'
             ]) &&
-            newData.steps is list &&
-            newData.steps.size() == oldData.steps.size() &&
             (
               (
                 newData.status == 'cancelled' &&
@@ -4010,6 +4321,7 @@ service cloud.firestore {
                 (oldData.requesterId == request.auth.uid || isCompanyAdmin(oldData.companyId))
               ) ||
               (
+                oldData.status == 'pending' &&
                 newData.status in ['pending', 'approved', 'rejected'] &&
                 canActOnCurrentStep(oldData) &&
                 (
@@ -4019,6 +4331,76 @@ service cloud.firestore {
                    newData.rejectionReason.size() >= 1 &&
                    newData.rejectionReason.size() <= 1000)
                 )
+              ) ||
+              (
+                oldData.status == 'pending' &&
+                newData.status == 'returned' &&
+                canActOnCurrentStep(oldData) &&
+                isStepRoutingLocked(newData, oldData) &&
+                'returnReason' in newData &&
+                newData.returnReason is string &&
+                newData.returnReason.size() >= 1 &&
+                newData.returnReason.size() <= 1000
+              )
+            )
+          ) ||
+          (
+            oldData.status == 'returned' &&
+            oldData.requesterId == request.auth.uid &&
+            newData.status == 'pending' &&
+            isStepRoutingLocked(newData, oldData) &&
+            newData.currentStepIndex >= 0 &&
+            newData.currentStepIndex < newData.steps.size() &&
+            newData.steps[newData.currentStepIndex].status == 'pending' &&
+            newData.title is string && newData.title.size() >= 2 && newData.title.size() <= 160 &&
+            newData.description is string && newData.description.size() <= 2000 &&
+            (!('requestDate' in newData) || (newData.requestDate is string && newData.requestDate.size() <= 20)) &&
+            (!('resubmissionNote' in newData) || (newData.resubmissionNote is string && newData.resubmissionNote.size() <= 1000)) &&
+            (
+              (
+                oldData.category == 'employee' &&
+                newData.diff(oldData).affectedKeys().hasOnly([
+                  'title',
+                  'description',
+                  'requestDate',
+                  'requestType',
+                  'startDate',
+                  'endDate',
+                  'amount',
+                  'currency',
+                  'leaveCategory',
+                  'status',
+                  'steps',
+                  'resubmissionNote',
+                  'resubmittedAt',
+                  'updatedAt'
+                ]) &&
+                isValidEmployeeType(newData.requestType) &&
+                isValidLeaveDatesIfLeave(newData)
+              ) ||
+              (
+                oldData.category == 'material' &&
+                newData.diff(oldData).affectedKeys().hasOnly([
+                  'title',
+                  'description',
+                  'requestDate',
+                  'neededByDate',
+                  'deliveryLocation',
+                  'items',
+                  'totalEstimatedCost',
+                  'attachments',
+                  'status',
+                  'steps',
+                  'resubmissionNote',
+                  'resubmittedAt',
+                  'updatedAt'
+                ]) &&
+                newData.items is list &&
+                newData.items.size() >= 1 &&
+                newData.items.size() <= 50 &&
+                newData.totalEstimatedCost is number &&
+                newData.totalEstimatedCost >= 0 &&
+                (!('attachments' in newData) || (newData.attachments is list && newData.attachments.size() <= 3))
               )
             )
           )
@@ -4112,7 +4494,7 @@ service cloud.firestore {
         isValidId(data.recipientUid) &&
         data.senderUid == request.auth.uid &&
         data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
-        data.type in ['approval_needed', 'step_approved', 'request_approved', 'request_rejected', 'request_cancelled', 'account_activation_needed'] &&
+        data.type in ['approval_needed', 'step_approved', 'request_returned', 'request_approved', 'request_rejected', 'request_cancelled', 'account_activation_needed'] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
         data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
         isValidId(data.requestId) &&

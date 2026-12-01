@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyCancellation,
+  applyRequesterCorrectionResubmit,
   applyStepDecision,
+  applyStepReturnForCorrection,
   buildDefaultWorkflowSeeds,
   buildRequestSequenceDocId,
   calculateMaterialTotalCost,
   canUserActOnRequest,
+  canUserCorrectReturnedRequest,
   canUserUploadMaterialQuotations,
   canViewMaterialProcurementDetails,
   computeViewerUids,
@@ -859,3 +862,108 @@ test('userIsAssignedStepApprover excludes plain admins unless step requires admi
   assert.ok(defaultEr.steps.every((s) => s.allowAdminOverride === false));
   assert.ok(defaultMr.steps.every((s) => s.allowAdminOverride === false));
 });
+
+test('applyStepReturnForCorrection and applyRequesterCorrectionResubmit preserve earlier steps and route directly back to returning approver', () => {
+  const init = initializeRequestStepsFromWorkflow(sampleWorkflow);
+  let req: EmployeeRequest = {
+    id: 'req-ret-1',
+    requestCode: 'ER-0201',
+    companyId: COMPANY_ID,
+    category: 'employee',
+    requestType: 'leave',
+    requesterId: plainEmployee.id,
+    requesterName: plainEmployee.name,
+    requesterEmployeeId: plainEmployee.employeeId,
+    requesterDepartment: plainEmployee.department,
+    workflowId: sampleWorkflow.id,
+    workflowName: sampleWorkflow.name,
+    title: 'Annual Leave',
+    description: 'Trip dates',
+    priority: 'normal',
+    startDate: '2026-06-01',
+    endDate: '2026-06-10',
+    status: 'pending',
+    ...init,
+    viewerUids: [plainEmployee.id, supervisorUser.id, hrUser.id, adminUser.id],
+    createdAt: new Date(),
+  };
+
+  // Step 0 approved by supervisor; advances to Step 1 (HR)
+  const step0Approved = applyStepDecision(req, supervisorUser, 'approve', 'Looks good');
+  req = { ...req, ...step0Approved };
+  assert.equal(req.currentStepIndex, 1);
+
+  // HR cannot return without correction note
+  assert.throws(() => applyStepReturnForCorrection(req, hrUser, '   '), /correction instructions/i);
+  // Unauthorized user cannot return
+  assert.throws(() => applyStepReturnForCorrection(req, supervisorUser, 'Fix dates'), /PERMISSION_DENIED/);
+
+  // HR returns request for correction
+  const returned = applyStepReturnForCorrection(req, hrUser, 'Please attach flight ticket and shorten end date');
+  assert.equal(returned.status, 'returned');
+  assert.equal(returned.currentStepIndex, 1);
+  assert.equal(returned.currentStepRole, 'hr_manager');
+  assert.equal(returned.steps[0].status, 'approved');
+  assert.equal(returned.steps[1].status, 'returned');
+  assert.equal(returned.steps[1].note, 'Please attach flight ticket and shorten end date');
+  assert.equal(returned.returnReason, 'Please attach flight ticket and shorten end date');
+
+  req = { ...req, ...returned };
+
+  // While returned, approvers cannot approve/reject until requester resubmits
+  assert.equal(canUserActOnRequest(req, hrUser), false);
+  assert.equal(canUserActOnRequest(req, supervisorUser), false);
+  assert.equal(canUserCorrectReturnedRequest(req, plainEmployee), true);
+  assert.equal(canUserCorrectReturnedRequest(req, hrUser), false);
+  assert.throws(() => applyRequesterCorrectionResubmit(req, hrUser, 'Fixed'), /PERMISSION_DENIED/);
+
+  // Requester edits & resubmits -> goes strictly back to Step 1 (HR), Step 0 stays approved
+  const resubmitted = applyRequesterCorrectionResubmit(req, plainEmployee, 'Updated end date to June 5');
+  assert.equal(resubmitted.status, 'pending');
+  assert.equal(resubmitted.currentStepIndex, 1);
+  assert.equal(resubmitted.currentStepTitle, 'HR Verification');
+  assert.equal(resubmitted.currentStepRole, 'hr_manager');
+  assert.equal(resubmitted.steps[0].status, 'approved');
+  assert.equal(resubmitted.steps[1].status, 'pending');
+  assert.equal(resubmitted.resubmissionNote, 'Updated end date to June 5');
+
+  req = { ...req, ...resubmitted };
+  assert.equal(canUserActOnRequest(req, supervisorUser), false);
+  assert.equal(canUserActOnRequest(req, hrUser), true);
+
+  // HR can now approve directly -> completes workflow
+  const finalApproved = applyStepDecision(req, hrUser, 'approve', 'Updated dates accepted');
+  assert.equal(finalApproved.status, 'approved');
+  assert.equal(finalApproved.completedNow, true);
+});
+
+test('applyCancellation also allows cancelling a returned request by requester or admin', () => {
+  const init = initializeRequestStepsFromWorkflow(sampleWorkflow);
+  const req: EmployeeRequest = {
+    id: 'req-ret-cancel',
+    requestCode: 'ER-0202',
+    companyId: COMPANY_ID,
+    category: 'employee',
+    requestType: 'other',
+    requesterId: plainEmployee.id,
+    requesterName: plainEmployee.name,
+    requesterEmployeeId: plainEmployee.employeeId,
+    requesterDepartment: plainEmployee.department,
+    workflowId: sampleWorkflow.id,
+    workflowName: sampleWorkflow.name,
+    title: 'Correction Request',
+    description: '',
+    priority: 'normal',
+    status: 'pending',
+    ...init,
+    viewerUids: [plainEmployee.id, supervisorUser.id],
+    createdAt: new Date(),
+  };
+
+  const returned = { ...req, ...applyStepReturnForCorrection(req, supervisorUser, 'Missing details') };
+  const cancelled = applyCancellation(returned, plainEmployee.id, false);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.currentStepIndex, -1);
+  assert.ok(cancelled.steps.every((s) => s.status === 'skipped'));
+});
+

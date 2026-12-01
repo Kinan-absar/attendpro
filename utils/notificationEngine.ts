@@ -251,6 +251,83 @@ export function buildCancellationNotifications(
   ];
 }
 
+export function buildReturnForCorrectionNotifications(
+  beforeRequest: Pick<
+    BaseRequestRecord,
+    'id' | 'requestCode' | 'category' | 'title' | 'requesterId' | 'requesterName' | 'steps' | 'currentStepIndex'
+  >,
+  transition: {
+    currentStepTitle: string;
+    returnReason: string;
+  },
+  actor: Pick<User, 'id' | 'name' | 'email'>,
+  staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'workflowRoles' | 'companyId' | 'disabled' | 'activationStatus'>>
+): NotificationDispatchPlan[] {
+  const requesterUser = staff.find((u) => u.id === beforeRequest.requesterId);
+  if (!requesterUser || !requesterUser.email || requesterUser.id === actor.id) {
+    return [];
+  }
+
+  const link = buildRequestDeepLinkPath(beforeRequest.category, beforeRequest.id);
+  const stepTitle = beforeRequest.steps[beforeRequest.currentStepIndex]?.title || transition.currentStepTitle;
+
+  return [
+    {
+      type: 'request_returned',
+      title: `Correction Requested: #${beforeRequest.requestCode}`,
+      message: `${actor.name} returned "${beforeRequest.title}" for correction (${stepTitle}): ${transition.returnReason}`,
+      stepTitle,
+      requestId: beforeRequest.id,
+      requestCode: beforeRequest.requestCode,
+      requestCategory: beforeRequest.category,
+      requestTitle: beforeRequest.title,
+      link,
+      recipients: [
+        {
+          uid: requesterUser.id,
+          name: requesterUser.name || beforeRequest.requesterName || requesterUser.email,
+          email: requesterUser.email.trim(),
+        },
+      ],
+    },
+  ];
+}
+
+export function buildResubmittedForCorrectionNotifications(
+  updatedRequest: Pick<
+    BaseRequestRecord,
+    'id' | 'requestCode' | 'category' | 'title' | 'requesterId' | 'requesterName' | 'steps' | 'currentStepIndex' | 'resubmissionNote'
+  >,
+  requester: Pick<User, 'id' | 'name'>,
+  staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'workflowRoles' | 'companyId' | 'disabled' | 'activationStatus'>>
+): NotificationDispatchPlan[] {
+  const activeStep = updatedRequest.steps[updatedRequest.currentStepIndex];
+  if (!activeStep) return [];
+
+  const approvers = resolveStepApproverUsers(activeStep, staff, requester.id);
+  if (approvers.length === 0) return [];
+
+  const requesterName = (requester.name || updatedRequest.requesterName || 'Requester').trim();
+  const noteSuffix = updatedRequest.resubmissionNote?.trim()
+    ? `: ${updatedRequest.resubmissionNote.trim()}`
+    : '.';
+
+  return [
+    {
+      type: 'approval_needed',
+      title: `Corrected & Returned for Approval: #${updatedRequest.requestCode}`,
+      message: `${requesterName} updated "${updatedRequest.title}" and returned it to ${activeStep.title}${noteSuffix}`,
+      stepTitle: activeStep.title,
+      requestId: updatedRequest.id,
+      requestCode: updatedRequest.requestCode,
+      requestCategory: updatedRequest.category,
+      requestTitle: updatedRequest.title,
+      link: buildRequestDeepLinkPath(updatedRequest.category, updatedRequest.id),
+      recipients: approvers,
+    },
+  ];
+}
+
 export function buildNewUserActivationNotifications(
   newUser: Pick<User, 'id' | 'name' | 'email' | 'department' | 'companyId'>,
   staff: Array<Pick<User, 'id' | 'name' | 'email' | 'role' | 'disabled' | 'activationStatus'>>
@@ -323,24 +400,28 @@ export function renderAlertEmailContent(input: {
       ? '#059669'
       : input.type === 'request_rejected'
         ? '#e11d48'
-        : input.type === 'request_cancelled'
-          ? '#64748b'
-          : input.type === 'account_activation_needed'
-            ? '#d97706'
-            : '#4f46e5';
+        : input.type === 'request_returned'
+          ? '#d97706'
+          : input.type === 'request_cancelled'
+            ? '#64748b'
+            : input.type === 'account_activation_needed'
+              ? '#d97706'
+              : '#4f46e5';
 
   const typeLabel =
     input.type === 'approval_needed'
       ? 'Action Required'
       : input.type === 'step_approved'
         ? 'Workflow Progress'
-        : input.type === 'request_approved'
-          ? 'Approved'
-          : input.type === 'request_rejected'
-            ? 'Rejected'
-            : input.type === 'account_activation_needed'
-              ? 'Activation Required'
-              : 'Cancelled';
+        : input.type === 'request_returned'
+          ? 'Correction Requested'
+          : input.type === 'request_approved'
+            ? 'Approved'
+            : input.type === 'request_rejected'
+              ? 'Rejected'
+              : input.type === 'account_activation_needed'
+                ? 'Activation Required'
+                : 'Cancelled';
 
   const categoryLabel =
     input.type === 'account_activation_needed'

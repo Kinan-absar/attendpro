@@ -48,8 +48,8 @@ export type MaterialRequestType =
   | 'general';
 
 export type RequestPriority = 'low' | 'normal' | 'high' | 'urgent';
-export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
-export type StepStatus = 'waiting' | 'pending' | 'approved' | 'rejected' | 'skipped';
+export type RequestStatus = 'pending' | 'returned' | 'approved' | 'rejected' | 'cancelled';
+export type StepStatus = 'waiting' | 'pending' | 'returned' | 'approved' | 'rejected' | 'skipped';
 
 export interface WorkflowStep {
   id: string;
@@ -152,6 +152,12 @@ export interface BaseRequestRecord {
   steps: RequestApprovalStep[];
   viewerUids: string[];
   rejectionReason?: string;
+  returnReason?: string;
+  returnedByUid?: string;
+  returnedByName?: string;
+  returnedAt?: string;
+  resubmissionNote?: string;
+  resubmittedAt?: string;
   requestDate?: string; // ISO YYYY-MM-DD
   createdAt: Date;
   updatedAt?: Date;
@@ -190,6 +196,7 @@ export interface MaterialRequest extends BaseRequestRecord {
 export type NotificationType =
   | 'approval_needed'
   | 'step_approved'
+  | 'request_returned'
   | 'request_approved'
   | 'request_rejected'
   | 'request_cancelled'

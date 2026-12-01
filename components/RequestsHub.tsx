@@ -19,6 +19,7 @@ import { useDialog } from '../utils/DialogContext';
 import {
   APPROVAL_ROLES,
   canUserActOnRequest,
+  canUserCorrectReturnedRequest,
   canUserUploadMaterialQuotations,
   canViewMaterialProcurementDetails,
   EXPANDED_MATERIAL_UNITS,
@@ -110,6 +111,25 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   const [selectedRequest, setSelectedRequest] = useState<UnifiedRequest | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [acting, setActing] = useState(false);
+
+  // Return-for-correction edit & resubmit state (requester only)
+  const [resubmitting, setResubmitting] = useState(false);
+  const [resubmissionNote, setResubmissionNote] = useState('');
+  const [editEmpType, setEditEmpType] = useState<EmployeeRequestType>('leave');
+  const [editEmpTitle, setEditEmpTitle] = useState('');
+  const [editEmpDescription, setEditEmpDescription] = useState('');
+  const [editEmpRequestDate, setEditEmpRequestDate] = useState('');
+  const [editEmpStartDate, setEditEmpStartDate] = useState('');
+  const [editEmpEndDate, setEditEmpEndDate] = useState('');
+  const [editMatTitle, setEditMatTitle] = useState('');
+  const [editMatDescription, setEditMatDescription] = useState('');
+  const [editMatRequestDate, setEditMatRequestDate] = useState('');
+  const [editMatDeliveryDate, setEditMatDeliveryDate] = useState('');
+  const [editMatDeliveryLocation, setEditMatDeliveryLocation] = useState('');
+  const [editMatItems, setEditMatItems] = useState<MaterialRequestItem[]>([createBlankItem()]);
+  const [editMatAttachments, setEditMatAttachments] = useState<
+    Array<Pick<RequestAttachment, 'id' | 'name' | 'mimeType' | 'sizeBytes' | 'dataUrl' | 'uploadedByUid' | 'uploadedByName' | 'uploadedAt'>>
+  >([]);
 
   // Quotations / Single Source / Invoice state in Detail Modal
   const [quotationVendorName, setQuotationVendorName] = useState('');
@@ -340,8 +360,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     if (match) {
       lastHandledDeepLinkRef.current = key;
       setCategoryTab(match.category);
-      setDecisionNote('');
-      setSelectedRequest(match);
+      seedDetailModalForRequest(match);
       if (canUserActOnRequest(match, user)) {
         setActiveTab('approvals');
       } else if (match.requesterId === user.id) {
@@ -352,9 +371,45 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     }
   }, [loading, allRequests, searchParams, user, isPurchaseRep, hasApprovalRole]);
 
+  const seedDetailModalForRequest = (req: UnifiedRequest) => {
+    setPrintingRequest(null);
+    setDecisionNote('');
+    setResubmissionNote('');
+    setQuotationVendorName('');
+    setQuotationNotes('');
+    setSingleSourceReason(req.category === 'material' ? req.singleSourceReason || '' : '');
+
+    if (req.category === 'employee') {
+      const safeType = EMPLOYEE_TYPES.some((o) => o.value === req.requestType) ? req.requestType : 'leave';
+      setEditEmpType(safeType);
+      setEditEmpTitle(req.title || '');
+      setEditEmpDescription(req.description || '');
+      setEditEmpRequestDate(req.requestDate || formatLocalDateYmd(req.createdAt));
+      setEditEmpStartDate(req.requestType === 'leave' ? req.startDate || '' : '');
+      setEditEmpEndDate(req.requestType === 'leave' ? req.endDate || '' : '');
+    } else {
+      const reqDate = req.requestDate || formatLocalDateYmd(req.createdAt);
+      const minDel = getMinMaterialDeliveryDate(parseLocalDateYmd(reqDate));
+      setEditMatTitle(req.title || '');
+      setEditMatDescription(req.description || '');
+      setEditMatRequestDate(reqDate);
+      setEditMatDeliveryDate(req.neededByDate && req.neededByDate >= minDel ? req.neededByDate : minDel);
+      setEditMatDeliveryLocation(req.deliveryLocation || '');
+      setEditMatItems(
+        Array.isArray(req.items) && req.items.length > 0
+          ? req.items.map((it) => ({ ...it }))
+          : [createBlankItem()]
+      );
+      setEditMatAttachments(Array.isArray(req.attachments) ? req.attachments.map((a) => ({ ...a })) : []);
+    }
+
+    setSelectedRequest(req);
+  };
+
   const closeDetailModal = () => {
     setSelectedRequest(null);
     setPrintingRequest(null);
+    setResubmissionNote('');
     setQuotationVendorName('');
     setQuotationNotes('');
     setSingleSourceReason('');
@@ -367,12 +422,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   };
 
   const openDetailModal = (req: UnifiedRequest) => {
-    setPrintingRequest(null);
-    setDecisionNote('');
-    setQuotationVendorName('');
-    setQuotationNotes('');
-    setSingleSourceReason(req.category === 'material' ? req.singleSourceReason || '' : '');
-    setSelectedRequest(req);
+    seedDetailModalForRequest(req);
   };
 
   const baseList = useMemo(() => {
@@ -397,12 +447,12 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   }, [baseList, statusFilter, searchTerm]);
 
   const empOpenCount = useMemo(
-    () => employeeRequests.filter((r) => r.status === 'pending').length,
+    () => employeeRequests.filter((r) => r.status === 'pending' || r.status === 'returned').length,
     [employeeRequests]
   );
 
   const matOpenCount = useMemo(
-    () => materialRequests.filter((r) => r.status === 'pending').length,
+    () => materialRequests.filter((r) => r.status === 'pending' || r.status === 'returned').length,
     [materialRequests]
   );
 
@@ -410,7 +460,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     const scopeList = showApprovalsSection ? currentCategoryRequests : tabMyRequests;
     return {
       awaitingMe: showApprovalsSection ? pendingAllApprovalsCount : 0,
-      openTotal: scopeList.filter((r) => r.status === 'pending').length,
+      openTotal: scopeList.filter((r) => r.status === 'pending' || r.status === 'returned').length,
       approvedTotal: scopeList.filter((r) => r.status === 'approved').length,
       rejectedOrCancelled: scopeList.filter(
         (r) => r.status === 'rejected' || r.status === 'cancelled'
@@ -751,15 +801,32 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     });
   };
 
-  const handleDecision = async (decision: 'approve' | 'reject') => {
+  const handleDecision = async (decision: 'approve' | 'return' | 'reject') => {
     if (!selectedRequest) return;
     if (decision === 'reject' && !decisionNote.trim()) {
       await showAlert(t('rejectionReasonRequired'), t('warning'), 'warning');
       return;
     }
+    if (decision === 'return' && !decisionNote.trim()) {
+      await showAlert(t('returnReasonRequired'), t('warning'), 'warning');
+      return;
+    }
     setActing(true);
     try {
-      await dataService.decideRequest(selectedRequest.category, selectedRequest.id, decision, decisionNote.trim());
+      if (decision === 'return') {
+        await dataService.returnRequestForCorrection(
+          selectedRequest.category,
+          selectedRequest.id,
+          decisionNote.trim()
+        );
+      } else {
+        await dataService.decideRequest(
+          selectedRequest.category,
+          selectedRequest.id,
+          decision,
+          decisionNote.trim()
+        );
+      }
       setDecisionNote('');
       closeDetailModal();
       await loadAll();
@@ -767,6 +834,138 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       await showAlert(err?.message || 'Action failed.', t('error'), 'error');
     } finally {
       setActing(false);
+    }
+  };
+
+  const handleEditMatRequestDateChange = (nextDate: string) => {
+    setEditMatRequestDate(nextDate);
+    const nextMin = getMinMaterialDeliveryDate(parseLocalDateYmd(nextDate));
+    if (!editMatDeliveryDate || editMatDeliveryDate < nextMin) {
+      setEditMatDeliveryDate(nextMin);
+    }
+  };
+
+  const updateEditMatItem = (idx: number, patch: Partial<MaterialRequestItem>) => {
+    setEditMatItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
+  };
+
+  const handleEditMatAttachmentsSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files: File[] = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (!files.length) return;
+
+    const remainingSlots = MAX_MATERIAL_ATTACHMENTS - editMatAttachments.length;
+    if (remainingSlots <= 0) {
+      await showAlert(t('attachFilesHint'), t('warning'), 'warning');
+      return;
+    }
+
+    const toProcess = files.slice(0, remainingSlots);
+    const added: typeof editMatAttachments = [];
+    for (const file of toProcess) {
+      try {
+        const encoded = await encodeRequestFile(file);
+        added.push({
+          id: `draft-att-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          uploadedByUid: user.id,
+          uploadedByName: user.name || user.email,
+          uploadedAt: new Date().toISOString(),
+          ...encoded,
+        });
+      } catch (err: any) {
+        await showAlert(err?.message || t('fileEncodingError'), t('warning'), 'warning');
+      }
+    }
+    if (added.length > 0) {
+      setEditMatAttachments((prev) => [...prev, ...added].slice(0, MAX_MATERIAL_ATTACHMENTS));
+    }
+  };
+
+  const handleResubmitCorrectedRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRequest || !canUserCorrectReturnedRequest(selectedRequest, user)) return;
+
+    if (selectedRequest.category === 'employee') {
+      if (editEmpTitle.trim().length < 2) {
+        await showAlert(t('requestTitleError'), t('warning'), 'warning');
+        return;
+      }
+      if (editEmpType === 'leave') {
+        if (!editEmpStartDate || !editEmpEndDate) {
+          await showAlert(t('leaveDatesRequiredError'), t('warning'), 'warning');
+          return;
+        }
+        if (editEmpEndDate < editEmpStartDate) {
+          await showAlert(t('leaveEndBeforeStartError'), t('warning'), 'warning');
+          return;
+        }
+      }
+
+      setResubmitting(true);
+      try {
+        await dataService.resubmitCorrectedRequest('employee', selectedRequest.id, {
+          category: 'employee',
+          requestType: editEmpType,
+          title: editEmpTitle.trim(),
+          description: editEmpDescription.trim(),
+          requestDate: editEmpRequestDate,
+          startDate: editEmpType === 'leave' ? editEmpStartDate : undefined,
+          endDate: editEmpType === 'leave' ? editEmpEndDate : undefined,
+          resubmissionNote: resubmissionNote.trim() || undefined,
+        });
+        setResubmissionNote('');
+        closeDetailModal();
+        await loadAll();
+      } catch (err: any) {
+        await showAlert(err?.message || 'Failed to resubmit request.', t('error'), 'error');
+      } finally {
+        setResubmitting(false);
+      }
+      return;
+    }
+
+    if (editMatTitle.trim().length < 2) {
+      await showAlert(t('requestTitleError'), t('warning'), 'warning');
+      return;
+    }
+    if (!isValidMaterialDeliveryDate(editMatDeliveryDate, parseLocalDateYmd(editMatRequestDate))) {
+      await showAlert(t('deliveryDateMinError'), t('warning'), 'warning');
+      return;
+    }
+
+    const validItems = editMatItems
+      .filter((item) => item.name.trim().length > 0)
+      .map((item) => ({
+        ...item,
+        name: item.name.trim(),
+        quantity: Number(item.quantity) > 0 ? Number(item.quantity) : 0,
+        unit: item.unit,
+      }));
+    if (validItems.length === 0 || validItems.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0)) {
+      await showAlert(t('materialItemsRequired'), t('warning'), 'warning');
+      return;
+    }
+
+    setResubmitting(true);
+    try {
+      await dataService.resubmitCorrectedRequest('material', selectedRequest.id, {
+        category: 'material',
+        title: editMatTitle.trim(),
+        description: editMatDescription.trim(),
+        requestDate: editMatRequestDate,
+        neededByDate: editMatDeliveryDate,
+        deliveryLocation: editMatDeliveryLocation.trim(),
+        items: validItems,
+        attachments: editMatAttachments,
+        resubmissionNote: resubmissionNote.trim() || undefined,
+      });
+      setResubmissionNote('');
+      closeDetailModal();
+      await loadAll();
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to resubmit material request.', t('error'), 'error');
+    } finally {
+      setResubmitting(false);
     }
   };
 
@@ -910,6 +1109,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     switch (status) {
       case 'approved':
         return { cls: 'bg-emerald-50 text-emerald-700', label: t('statusApproved') };
+      case 'returned':
+        return { cls: 'bg-amber-100 text-amber-800 border border-amber-200', label: t('statusReturned') };
       case 'rejected':
         return { cls: 'bg-rose-50 text-rose-700', label: t('statusRejected') };
       case 'cancelled':
@@ -967,6 +1168,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         return t('stepStatusWaiting');
       case 'pending':
         return t('stepStatusPending');
+      case 'returned':
+        return t('stepStatusReturned');
       case 'approved':
         return t('stepStatusApproved');
       case 'rejected':
@@ -1233,6 +1436,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               >
                 <option value="all">{t('allStatusesOption')}</option>
                 <option value="pending">{t('statusPending')}</option>
+                <option value="returned">{t('statusReturned')}</option>
                 <option value="approved">{t('statusApproved')}</option>
                 <option value="rejected">{t('statusRejected')}</option>
                 <option value="cancelled">{t('statusCancelled')}</option>
@@ -1266,6 +1470,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                 {visibleRequests.map((req) => {
                   const badge = getStatusBadge(req.status);
                   const actionable = canUserActOnRequest(req, user);
+                  const needsMyCorrection = canUserCorrectReturnedRequest(req, user);
                   const reqDate = getRequestDisplayDate(req);
                   const isMaterial = req.category === 'material';
                   const canViewProcurement = isMaterial && canViewMaterialProcurementDetails(req, user);
@@ -1288,6 +1493,11 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                           {actionable && (
                             <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-600 text-white">
                               {t('actionRequiredBadge')}
+                            </span>
+                          )}
+                          {needsMyCorrection && (
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-600 text-white">
+                              {t('correctionNeededBadge')}
                             </span>
                           )}
                           {canViewProcurement && renderQuotationBadge(req)}
@@ -1321,13 +1531,14 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
 
                       <div className="flex items-center justify-between md:justify-end gap-3 sm:gap-4 min-w-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
                         <div className="md:w-44 min-w-0 text-start md:text-end">
-                          {req.status === 'pending' && req.currentStepIndex >= 0 ? (
+                          {(req.status === 'pending' || req.status === 'returned') && req.currentStepIndex >= 0 ? (
                             <>
                               <p className="text-xs font-bold text-slate-800 truncate">
                                 {t('stepLabel')} {req.currentStepIndex + 1}/{req.steps.length}: {req.currentStepTitle}
                               </p>
-                              <p className="text-[11px] text-slate-500 truncate">
-                                {t('waitingForRole')}: {roleLabel(req.currentStepRole)}
+                              <p className={`text-[11px] truncate ${req.status === 'returned' ? 'text-amber-700 font-semibold' : 'text-slate-500'}`}>
+                                {req.status === 'returned' ? t('returnedAtStepLabel') : t('waitingForRole')}:{' '}
+                                {roleLabel(req.currentStepRole)}
                               </p>
                             </>
                           ) : (
@@ -2064,7 +2275,384 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                 )}
               </div>
 
-              {selectedRequest.description && (
+              {/* RETURNED FOR CORRECTION BANNER */}
+              {selectedRequest.status === 'returned' && (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-1.5 text-start">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-900">
+                      <i className="fa-solid fa-rotate-left"></i>
+                      <span>{t('correctionBannerTitle')}</span>
+                    </span>
+                    {selectedRequest.returnedByName && (
+                      <span className="text-xs font-bold text-amber-800">
+                        · {selectedRequest.returnedByName}
+                      </span>
+                    )}
+                    {selectedRequest.currentStepTitle && (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-200/70 text-[11px] font-bold text-amber-950">
+                        {selectedRequest.currentStepTitle}
+                      </span>
+                    )}
+                  </div>
+                  {selectedRequest.returnReason && (
+                    <p className="text-sm font-medium text-amber-950 whitespace-pre-wrap">
+                      {selectedRequest.returnReason}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* LAST CORRECTION NOTE FROM REQUESTER (SHOWN TO APPROVER ONCE RESUBMITTED) */}
+              {selectedRequest.status === 'pending' && selectedRequest.resubmissionNote && (
+                <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 space-y-1 text-start">
+                  <p className="text-[11px] font-black text-sky-900 uppercase tracking-wider">
+                    <i className="fa-solid fa-reply me-1.5"></i>
+                    {t('lastCorrectionNoteLabel')}
+                  </p>
+                  <p className="text-xs font-medium text-sky-950 whitespace-pre-wrap">
+                    {selectedRequest.resubmissionNote}
+                  </p>
+                </div>
+              )}
+
+              {/* REQUESTER CORRECTION & RESUBMIT FORM */}
+              {canUserCorrectReturnedRequest(selectedRequest, user) && (
+                <form
+                  onSubmit={handleResubmitCorrectedRequest}
+                  className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-amber-300 shadow-sm space-y-4 text-start"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap border-b border-amber-100 pb-3">
+                    <h3 className="text-sm font-black text-slate-900">
+                      <i className="fa-solid fa-pen-to-square text-amber-600 me-2"></i>
+                      {t('editAndResubmitTitle')}
+                    </h3>
+                    {selectedRequest.currentStepTitle && (
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-bold">
+                        {selectedRequest.currentStepTitle}
+                      </span>
+                    )}
+                  </div>
+
+                  {selectedRequest.category === 'employee' ? (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                            {t('requestTypeLabel')}
+                          </label>
+                          <select
+                            value={editEmpType}
+                            onChange={(e) => {
+                              const nextType = e.target.value as EmployeeRequestType;
+                              setEditEmpType(nextType);
+                              if (nextType !== 'leave') {
+                                setEditEmpStartDate('');
+                                setEditEmpEndDate('');
+                              }
+                            }}
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            {EMPLOYEE_TYPES.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {t(opt.labelKey) || opt.fallback}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                            {t('requestDateLabel')} <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            value={editEmpRequestDate}
+                            onChange={(e) => setEditEmpRequestDate(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                          {t('requestTitleLabel')} <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editEmpTitle}
+                          onChange={(e) => setEditEmpTitle(e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+
+                      {editEmpType === 'leave' && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                              {t('fromDate')} <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              type="date"
+                              required
+                              value={editEmpStartDate}
+                              onChange={(e) => setEditEmpStartDate(e.target.value)}
+                              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                              {t('toDate')} <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              type="date"
+                              required
+                              min={editEmpStartDate || undefined}
+                              value={editEmpEndDate}
+                              onChange={(e) => setEditEmpEndDate(e.target.value)}
+                              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                          {t('requestDetailsLabel')}
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={editEmpDescription}
+                          onChange={(e) => setEditEmpDescription(e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                            {t('requestDateLabel')} <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            value={editMatRequestDate}
+                            onChange={(e) => handleEditMatRequestDateChange(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                            {t('deliveryDateLabel')} <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            min={getMinMaterialDeliveryDate(parseLocalDateYmd(editMatRequestDate))}
+                            value={editMatDeliveryDate}
+                            onChange={(e) => setEditMatDeliveryDate(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                            {t('deliveryLocationLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            value={editMatDeliveryLocation}
+                            onChange={(e) => setEditMatDeliveryLocation(e.target.value)}
+                            placeholder={t('deliveryLocationPlaceholder')}
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                          {t('requestTitleLabel')} <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editMatTitle}
+                          onChange={(e) => setEditMatTitle(e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+
+                      {/* Editable Material Items */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-black text-slate-900">
+                            {t('materialItemsTitle')} ({editMatItems.length})
+                          </label>
+                          <button
+                            type="button"
+                            disabled={editMatItems.length >= MAX_MATERIAL_ITEMS}
+                            onClick={() => setEditMatItems((prev) => [...prev, createBlankItem()])}
+                            className="h-8 px-3 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <i className="fa-solid fa-plus"></i>
+                            <span>{t('addLineItemBtn')}</span>
+                          </button>
+                        </div>
+
+                        <div className="space-y-2">
+                          {editMatItems.map((item, idx) => (
+                            <div
+                              key={item.id || idx}
+                              className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                            >
+                              <div className="sm:col-span-6">
+                                <input
+                                  type="text"
+                                  value={item.name}
+                                  onChange={(e) => updateEditMatItem(idx, { name: e.target.value })}
+                                  placeholder={t('itemNamePlaceholder')}
+                                  className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                              </div>
+                              <div className="sm:col-span-2">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  step="any"
+                                  value={item.quantity === 0 ? '' : item.quantity}
+                                  onBlur={(e) => {
+                                    const val = Number(e.target.value);
+                                    if (!Number.isFinite(val) || val <= 0) {
+                                      updateEditMatItem(idx, { quantity: 1 });
+                                    }
+                                  }}
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    updateEditMatItem(idx, { quantity: raw === '' ? 0 : Number(raw) });
+                                  }}
+                                  className="w-full h-9 px-2 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold text-center outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                              </div>
+                              <div className="sm:col-span-3">
+                                <select
+                                  value={item.unit}
+                                  onChange={(e) => updateEditMatItem(idx, { unit: e.target.value })}
+                                  className="w-full h-9 px-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                                >
+                                  {EXPANDED_MATERIAL_UNITS.map((u) => (
+                                    <option key={u.value} value={u.value}>
+                                      {t(u.labelKey) || u.fallback}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="sm:col-span-1 flex justify-end">
+                                <button
+                                  type="button"
+                                  disabled={editMatItems.length <= 1}
+                                  onClick={() => setEditMatItems((prev) => prev.filter((_, i) => i !== idx))}
+                                  className="h-9 w-9 rounded-lg text-rose-500 hover:bg-rose-50 disabled:opacity-25 text-xs inline-flex items-center justify-center"
+                                  title={t('delete')}
+                                >
+                                  <i className="fa-solid fa-trash-can"></i>
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Editable Material Attachments */}
+                      <div className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-slate-700">{t('requesterAttachmentsLabel')}</span>
+                          <label
+                            className={`h-8 px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                              editMatAttachments.length >= MAX_MATERIAL_ATTACHMENTS
+                                ? 'bg-slate-200 text-slate-400 pointer-events-none'
+                                : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            <i className="fa-solid fa-paperclip"></i>
+                            <span>{t('uploadAttachmentBtn')}</span>
+                            <input
+                              type="file"
+                              multiple
+                              accept="image/*,.pdf,application/pdf"
+                              onChange={handleEditMatAttachmentsSelected}
+                              disabled={editMatAttachments.length >= MAX_MATERIAL_ATTACHMENTS}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                        {editMatAttachments.length > 0 && (
+                          <div className="space-y-1">
+                            {editMatAttachments.map((att) => (
+                              <div
+                                key={att.id}
+                                className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"
+                              >
+                                <span className="text-xs font-semibold text-slate-800 truncate">{att.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditMatAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                                  className="text-rose-500 hover:text-rose-700 text-xs shrink-0"
+                                  title={t('delete')}
+                                >
+                                  <i className="fa-solid fa-trash-can"></i>
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                          {t('requestDetailsLabel')}
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={editMatDescription}
+                          onChange={(e) => setEditMatDescription(e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1 text-start">
+                      {t('resubmissionNoteLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      value={resubmissionNote}
+                      onChange={(e) => setResubmissionNote(e.target.value)}
+                      placeholder={t('resubmissionNotePlaceholder')}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={resubmitting}
+                      className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 disabled:opacity-50 inline-flex items-center gap-2"
+                    >
+                      <i className="fa-solid fa-paper-plane"></i>
+                      <span>
+                        {resubmitting
+                          ? t('loading')
+                          : `${t('resubmitToApproverBtn')}${selectedRequest.currentStepTitle ? ` (${selectedRequest.currentStepTitle})` : ''}`}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {!canUserCorrectReturnedRequest(selectedRequest, user) && selectedRequest.description && (
                 <div className="space-y-1">
                   <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('requestDetailsLabel')}</p>
                   <p className="text-sm text-slate-700 whitespace-pre-wrap">{selectedRequest.description}</p>
@@ -2072,7 +2660,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               )}
 
               {/* MATERIAL ITEMS TABLE */}
-              {selectedRequest.category === 'material' &&
+              {!canUserCorrectReturnedRequest(selectedRequest, user) && selectedRequest.category === 'material' &&
                 (() => {
                   const hasAnySku = selectedRequest.items.some((it) => Boolean(it.sku?.trim()));
                   const hasAnyCosts =
@@ -2559,11 +3147,13 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     const statusStyle =
                       step.status === 'approved'
                         ? 'border-emerald-200 bg-emerald-50/50'
-                        : step.status === 'rejected'
-                          ? 'border-rose-200 bg-rose-50/60'
-                          : step.status === 'pending'
-                            ? 'border-indigo-300 bg-indigo-50/60'
-                            : 'border-slate-200 bg-white';
+                        : step.status === 'returned'
+                          ? 'border-amber-300 bg-amber-50/70'
+                          : step.status === 'rejected'
+                            ? 'border-rose-200 bg-rose-50/60'
+                            : step.status === 'pending'
+                              ? 'border-indigo-300 bg-indigo-50/60'
+                              : 'border-slate-200 bg-white';
                     return (
                       <div
                         key={step.id || idx}
@@ -2592,11 +3182,13 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 self-start sm:self-center ${
                             step.status === 'approved'
                               ? 'bg-emerald-100 text-emerald-700'
-                              : step.status === 'rejected'
-                                ? 'bg-rose-100 text-rose-700'
-                                : step.status === 'pending'
-                                  ? 'bg-indigo-600 text-white'
-                                  : 'bg-slate-100 text-slate-500'
+                              : step.status === 'returned'
+                                ? 'bg-amber-100 text-amber-800'
+                                : step.status === 'rejected'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : step.status === 'pending'
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-slate-100 text-slate-500'
                           }`}
                         >
                           {stepStatusLabel(step.status)}
@@ -2633,6 +3225,15 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     <button
                       type="button"
                       disabled={acting}
+                      onClick={() => handleDecision('return')}
+                      className="px-5 py-2.5 bg-amber-500 text-white rounded-xl font-bold text-xs hover:bg-amber-600 transition-all disabled:opacity-50"
+                    >
+                      <i className="fa-solid fa-rotate-left me-1.5"></i>
+                      {t('returnForCorrectionBtn')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={acting}
                       onClick={() => handleDecision('reject')}
                       className="px-5 py-2.5 bg-rose-600 text-white rounded-xl font-bold text-xs hover:bg-rose-700 transition-all disabled:opacity-50"
                     >
@@ -2645,11 +3246,11 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
             </div>
 
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap shrink-0">
-              {selectedRequest.status === 'pending' &&
+              {(selectedRequest.status === 'pending' || selectedRequest.status === 'returned') &&
               (selectedRequest.requesterId === user.id || user.role === 'admin') ? (
                 <button
                   type="button"
-                  disabled={acting}
+                  disabled={acting || resubmitting}
                   onClick={() => handleCancelRequest(selectedRequest)}
                   className="px-4 py-2 bg-white border border-rose-200 text-rose-600 rounded-xl font-bold text-xs hover:bg-rose-50"
                 >

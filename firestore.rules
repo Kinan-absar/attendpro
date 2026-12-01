@@ -172,22 +172,72 @@ service cloud.firestore {
       );
     }
 
+    function isValidEmployeeType(t) {
+      return t in [
+        'leave',
+        'housing_allowance',
+        'salary_advance',
+        'business_trip',
+        'training_request',
+        'medical_reimbursement',
+        'vacation_settlement',
+        'asset_equipment',
+        'letter_request',
+        'change_bank_account',
+        'position_transfer',
+        'end_of_service',
+        'other',
+        'loan_advance',
+        'salary_certificate',
+        'overtime_adjustment',
+        'shift_change',
+        'expense_claim',
+        'general'
+      ];
+    }
+
+    function isValidLeaveDatesIfLeave(data) {
+      return data.requestType != 'leave' || (
+        'startDate' in data &&
+        data.startDate is string &&
+        data.startDate.size() == 10 &&
+        'endDate' in data &&
+        data.endDate is string &&
+        data.endDate.size() == 10 &&
+        data.endDate >= data.startDate
+      );
+    }
+
+    function isStepRoutingLocked(newData, oldData) {
+      return newData.currentStepIndex == oldData.currentStepIndex &&
+        newData.currentStepTitle == oldData.currentStepTitle &&
+        newData.currentStepRole == oldData.currentStepRole &&
+        newData.currentStepAllowAdminOverride == oldData.currentStepAllowAdminOverride &&
+        (
+          (!('currentStepSpecificUserId' in oldData) && (!('currentStepSpecificUserId' in newData) || newData.currentStepSpecificUserId == null)) ||
+          ('currentStepSpecificUserId' in oldData && newData.currentStepSpecificUserId == oldData.currentStepSpecificUserId)
+        );
+    }
+
     function isValidRequestUpdate(newData, oldData) {
-      return oldData.status == 'pending' &&
+      return oldData.status in ['pending', 'returned'] &&
         newData.companyId == oldData.companyId &&
         newData.requesterId == oldData.requesterId &&
         newData.category == oldData.category &&
         newData.requestCode == oldData.requestCode &&
+        newData.workflowId == oldData.workflowId &&
+        newData.workflowName == oldData.workflowName &&
         newData.createdAt == oldData.createdAt &&
         newData.updatedAt == request.time &&
+        newData.steps is list &&
+        newData.steps.size() == oldData.steps.size() &&
         (
           (
+            oldData.status == 'pending' &&
             isCompanyAdmin(oldData.companyId) &&
             newData.status == oldData.status &&
             newData.currentStepIndex == oldData.currentStepIndex &&
             newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'steps', 'currentStepSpecificUserId', 'updatedAt']) &&
-            newData.steps is list &&
-            newData.steps.size() == oldData.steps.size() &&
             newData.viewerUids is list &&
             newData.viewerUids.size() >= 1 &&
             newData.viewerUids.size() <= 50
@@ -202,11 +252,13 @@ service cloud.firestore {
               'currentStepAllowAdminOverride',
               'steps',
               'rejectionReason',
+              'returnReason',
+              'returnedByUid',
+              'returnedByName',
+              'returnedAt',
               'completedAt',
               'updatedAt'
             ]) &&
-            newData.steps is list &&
-            newData.steps.size() == oldData.steps.size() &&
             (
               (
                 newData.status == 'cancelled' &&
@@ -214,6 +266,7 @@ service cloud.firestore {
                 (oldData.requesterId == request.auth.uid || isCompanyAdmin(oldData.companyId))
               ) ||
               (
+                oldData.status == 'pending' &&
                 newData.status in ['pending', 'approved', 'rejected'] &&
                 canActOnCurrentStep(oldData) &&
                 (
@@ -223,6 +276,76 @@ service cloud.firestore {
                    newData.rejectionReason.size() >= 1 &&
                    newData.rejectionReason.size() <= 1000)
                 )
+              ) ||
+              (
+                oldData.status == 'pending' &&
+                newData.status == 'returned' &&
+                canActOnCurrentStep(oldData) &&
+                isStepRoutingLocked(newData, oldData) &&
+                'returnReason' in newData &&
+                newData.returnReason is string &&
+                newData.returnReason.size() >= 1 &&
+                newData.returnReason.size() <= 1000
+              )
+            )
+          ) ||
+          (
+            oldData.status == 'returned' &&
+            oldData.requesterId == request.auth.uid &&
+            newData.status == 'pending' &&
+            isStepRoutingLocked(newData, oldData) &&
+            newData.currentStepIndex >= 0 &&
+            newData.currentStepIndex < newData.steps.size() &&
+            newData.steps[newData.currentStepIndex].status == 'pending' &&
+            newData.title is string && newData.title.size() >= 2 && newData.title.size() <= 160 &&
+            newData.description is string && newData.description.size() <= 2000 &&
+            (!('requestDate' in newData) || (newData.requestDate is string && newData.requestDate.size() <= 20)) &&
+            (!('resubmissionNote' in newData) || (newData.resubmissionNote is string && newData.resubmissionNote.size() <= 1000)) &&
+            (
+              (
+                oldData.category == 'employee' &&
+                newData.diff(oldData).affectedKeys().hasOnly([
+                  'title',
+                  'description',
+                  'requestDate',
+                  'requestType',
+                  'startDate',
+                  'endDate',
+                  'amount',
+                  'currency',
+                  'leaveCategory',
+                  'status',
+                  'steps',
+                  'resubmissionNote',
+                  'resubmittedAt',
+                  'updatedAt'
+                ]) &&
+                isValidEmployeeType(newData.requestType) &&
+                isValidLeaveDatesIfLeave(newData)
+              ) ||
+              (
+                oldData.category == 'material' &&
+                newData.diff(oldData).affectedKeys().hasOnly([
+                  'title',
+                  'description',
+                  'requestDate',
+                  'neededByDate',
+                  'deliveryLocation',
+                  'items',
+                  'totalEstimatedCost',
+                  'attachments',
+                  'status',
+                  'steps',
+                  'resubmissionNote',
+                  'resubmittedAt',
+                  'updatedAt'
+                ]) &&
+                newData.items is list &&
+                newData.items.size() >= 1 &&
+                newData.items.size() <= 50 &&
+                newData.totalEstimatedCost is number &&
+                newData.totalEstimatedCost >= 0 &&
+                (!('attachments' in newData) || (newData.attachments is list && newData.attachments.size() <= 3))
               )
             )
           )
@@ -316,7 +439,7 @@ service cloud.firestore {
         isValidId(data.recipientUid) &&
         data.senderUid == request.auth.uid &&
         data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
-        data.type in ['approval_needed', 'step_approved', 'request_approved', 'request_rejected', 'request_cancelled', 'account_activation_needed'] &&
+        data.type in ['approval_needed', 'step_approved', 'request_returned', 'request_approved', 'request_rejected', 'request_cancelled', 'account_activation_needed'] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
         data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
         isValidId(data.requestId) &&
