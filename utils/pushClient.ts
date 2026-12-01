@@ -82,10 +82,20 @@ export function isIosSafariNotStandalone(): boolean {
   return !isStandalone;
 }
 
+export function isEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 export interface PushStatusResult {
   supported: boolean;
   pushApiSupported: boolean;
   iosNeedsInstall: boolean;
+  inIframe: boolean;
   permission: NotificationPermission | 'unsupported';
   subscribed: boolean;
   serverPushConfigured: boolean;
@@ -95,11 +105,13 @@ export async function getOptionalPushStatus(
   serverVapidPublicKey?: string | null
 ): Promise<PushStatusResult> {
   const iosNeedsInstall = isIosSafariNotStandalone();
+  const inIframe = isEmbeddedIframe();
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return {
       supported: false,
       pushApiSupported: false,
       iosNeedsInstall,
+      inIframe,
       permission: 'unsupported',
       subscribed: false,
       serverPushConfigured: Boolean(serverVapidPublicKey),
@@ -131,6 +143,7 @@ export async function getOptionalPushStatus(
     supported: true,
     pushApiSupported,
     iosNeedsInstall,
+    inIframe,
     permission: Notification.permission,
     subscribed,
     serverPushConfigured: Boolean(serverVapidPublicKey),

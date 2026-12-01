@@ -26,7 +26,7 @@ function initFirebaseAdmin() {
         if (!getApps().length) {
           initializeApp({
             credential: cert(parsedKey),
-            projectId: parsedKey.project_id || projectId,
+            projectId: projectId,
           });
         }
         authInstance = getAuth();
@@ -111,20 +111,26 @@ function resolveTrustedOrigin(req: express.Request): string {
 }
 
 async function verifyBearerUser(req: express.Request, res: express.Response): Promise<DecodedIdToken | null> {
+  const customHeader = req.headers['x-firebase-auth'];
+  const customToken = Array.isArray(customHeader) ? customHeader[0]?.trim() : typeof customHeader === 'string' ? customHeader.trim() : '';
+
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized: Missing Bearer token.' });
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : '';
+
+  const token = customToken || bearerToken;
+  if (!token) {
+    res.status(401).json({ error: 'Unauthorized: Missing auth token.' });
     return null;
   }
-  const token = authHeader.slice('Bearer '.length).trim();
-  if (!token || !authInstance) {
+  if (!authInstance) {
     res.status(401).json({ error: 'Unauthorized: Token verifier unavailable.' });
     return null;
   }
   try {
     return await authInstance.verifyIdToken(token);
-  } catch {
-    res.status(401).json({ error: 'Unauthorized: Invalid Firebase token.' });
+  } catch (err: any) {
+    console.warn('[Firebase Auth] verifyIdToken failed:', err?.code || err?.message || 'unknown');
+    res.status(401).json({ error: `Unauthorized: Invalid Firebase token (${err?.code || 'invalid'}).` });
     return null;
   }
 }

@@ -19,7 +19,7 @@ export const geminiService = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        ...(idToken ? { 'X-Firebase-Auth': idToken } : {}),
       },
       body: JSON.stringify({ history: historySummary }),
     });

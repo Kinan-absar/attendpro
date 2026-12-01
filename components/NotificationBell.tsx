@@ -167,7 +167,7 @@ const NotificationBell: React.FC<Props> = ({
           localStorage.setItem('attendancepro_optional_push', 'enabled');
           setPushNote(t('pushEnabledNote'));
         } else {
-          setPushNote(t('pushPermissionDeniedNote'));
+          setPushNote(pushStatus?.inIframe ? t('pushIframeBlockedHint') : t('pushPermissionDeniedNote'));
         }
       }
       const nextStatus = await getOptionalPushStatus(capabilities?.vapidPublicKey || null);
@@ -362,6 +362,12 @@ const NotificationBell: React.FC<Props> = ({
                       : t('enableBtn')}
                 </button>
               </div>
+            )}
+
+            {pushStatus?.inIframe && pushStatus.permission !== 'granted' && (
+              <p className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                {t('pushIframeBlockedHint')}
+              </p>
             )}
 
             {pushStatus?.iosNeedsInstall && (

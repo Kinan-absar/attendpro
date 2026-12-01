@@ -3441,11 +3441,10 @@ class DataService {
         plans.map((plan) => {
           const recipientUids = new Set(plan.recipients.map((r) => r.uid));
           const targetSubs = companyPushSubs.filter((s) => recipientUids.has(s.userId));
-          return fetch('/api/notifications/dispatch', {
+          return this.fetchApi('/api/notifications/dispatch', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${idToken}`,
             },
             body: JSON.stringify({
               type: plan.type,
@@ -3596,32 +3595,46 @@ class DataService {
     }
   }
 
-  async getNotificationCapabilities(): Promise<NotificationCapabilities> {
+  private async fetchApi(url: string, init: RequestInit = {}): Promise<Response> {
     const idToken = await auth.currentUser?.getIdToken();
     if (!idToken) {
+      throw new Error('Authentication required.');
+    }
+    const buildHeaders = (token: string) => {
+      const headers = new Headers(init.headers || {});
+      headers.set('X-Firebase-Auth', token);
+      return headers;
+    };
+
+    let resp = await fetch(url, { ...init, headers: buildHeaders(idToken) });
+    if (resp.status === 401 && auth.currentUser) {
+      const freshToken = await auth.currentUser.getIdToken(true);
+      if (freshToken) {
+        resp = await fetch(url, { ...init, headers: buildHeaders(freshToken) });
+      }
+    }
+    return resp;
+  }
+
+  async getNotificationCapabilities(): Promise<NotificationCapabilities> {
+    if (!auth.currentUser) {
       return { emailConfigured: false, emailProvider: 'none', pushConfigured: false, pushPersistent: false, vapidPublicKey: null };
     }
-    const resp = await fetch('/api/notifications/capabilities', {
-      headers: { Authorization: `Bearer ${idToken}` },
-    });
+    const resp = await this.fetchApi('/api/notifications/capabilities');
     if (!resp.ok) {
-      throw new Error('Failed to fetch notification capabilities.');
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data.error || `Failed to fetch notification capabilities (HTTP ${resp.status}).`);
     }
     return resp.json();
   }
 
   async sendTestEmailAlert(): Promise<{ ok: boolean; emailProvider: string; sentTo: string }> {
-    const idToken = await auth.currentUser?.getIdToken();
-    if (!idToken) {
-      throw new Error('Authentication required.');
-    }
-    const resp = await fetch('/api/notifications/test-email', {
+    const resp = await this.fetchApi('/api/notifications/test-email', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${idToken}` },
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data.error || 'Failed to send test email alert.');
+      throw new Error(data.error || `Failed to send test email alert (HTTP ${resp.status}).`);
     }
     return data;
   }
@@ -3630,21 +3643,16 @@ class DataService {
     subscription: { endpoint: string; p256dh: string; auth: string },
     delaySeconds = 0
   ): Promise<{ ok: boolean; pushPersistent?: boolean }> {
-    const idToken = await auth.currentUser?.getIdToken();
-    if (!idToken) {
-      throw new Error('Authentication required.');
-    }
-    const resp = await fetch('/api/notifications/test-push', {
+    const resp = await this.fetchApi('/api/notifications/test-push', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
       },
       body: JSON.stringify({ subscription, delaySeconds }),
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      const err: any = new Error(data.error || 'Failed to send test push notification.');
+      const err: any = new Error(data.error || `Failed to send test push notification (HTTP ${resp.status}).`);
       err.stale = Boolean(data.stale);
       throw err;
     }

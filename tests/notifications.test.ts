@@ -273,6 +273,11 @@ test('Notification API endpoints reject unauthenticated requests with HTTP 401',
       body: JSON.stringify({}),
     });
     assert.equal(testPushRes.status, 401);
+
+    const invalidHeaderRes = await fetch(`${baseUrl}/api/notifications/capabilities`, {
+      headers: { 'X-Firebase-Auth': 'not-a-valid-jwt' },
+    });
+    assert.equal(invalidHeaderRes.status, 401);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
   }
