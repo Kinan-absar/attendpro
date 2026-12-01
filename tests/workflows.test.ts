@@ -309,10 +309,21 @@ test('calculateMaterialTotalCost and default workflow seeds work cleanly', () =>
 
   const seeds = buildDefaultWorkflowSeeds(COMPANY_ID, adminUser.id);
   assert.equal(seeds.length, 4);
-  assert.equal(seeds.filter((s) => s.requestCategory === 'employee' && s.isDefault).length, 1);
-  assert.equal(seeds.filter((s) => s.requestCategory === 'material' && s.isDefault).length, 1);
+  const defaultEr = seeds.find((s) => s.requestCategory === 'employee' && s.isDefault);
+  const defaultMr = seeds.find((s) => s.requestCategory === 'material' && s.isDefault);
+  assert.ok(defaultEr);
+  assert.ok(defaultMr);
 
-  const viewers = computeViewerUids(plainEmployee.id, seeds[2].steps, [
+  assert.deepEqual(
+    defaultEr.steps.map((s) => s.requiredRole),
+    ['employee_manager', 'hr_manager', 'finance_manager', 'ceo']
+  );
+  assert.deepEqual(
+    defaultMr.steps.map((s) => s.requiredRole),
+    ['purchase_representative', 'store_manager', 'project_manager', 'projects_director', 'ceo']
+  );
+
+  const viewers = computeViewerUids(plainEmployee.id, defaultMr.steps, [
     plainEmployee,
     pmUser,
     financeUser,
@@ -321,9 +332,169 @@ test('calculateMaterialTotalCost and default workflow seeds work cleanly', () =>
   ]);
   assert.ok(viewers.includes(plainEmployee.id));
   assert.ok(viewers.includes(pmUser.id));
-  assert.ok(viewers.includes(financeUser.id));
+  assert.equal(viewers.includes(financeUser.id), false);
   assert.ok(viewers.includes(adminUser.id));
   assert.equal(viewers.includes(supervisorUser.id), false);
+});
+
+test("employee_manager step binds requester's reporting manager dynamically and allows approval without workflowRoles", () => {
+  const managerUser: User = {
+    id: 'u-direct-mgr',
+    email: 'mgr@example.com',
+    name: 'Hassan Manager',
+    employeeId: 'E-050',
+    department: 'Operations',
+    role: 'employee',
+    workflowRoles: [], // no blanket approval role granted
+    companyId: COMPANY_ID,
+  };
+  const ceoUser: User = {
+    id: 'u-ceo',
+    email: 'ceo@example.com',
+    name: 'Rami CEO',
+    employeeId: 'E-000',
+    department: 'Management',
+    role: 'employee',
+    workflowRoles: ['ceo'],
+    companyId: COMPANY_ID,
+  };
+  const managedEmployee: User = {
+    ...plainEmployee,
+    managerId: managerUser.id,
+    managerName: managerUser.name,
+  };
+
+  const seeds = buildDefaultWorkflowSeeds(COMPANY_ID, adminUser.id);
+  const erWorkflow: ApprovalWorkflow = {
+    ...seeds[0],
+    id: 'wf-er-default',
+    createdAt: new Date(),
+  };
+
+  const init = initializeRequestStepsFromWorkflow(erWorkflow, {
+    requesterManagerId: managedEmployee.managerId,
+    requesterManagerName: managedEmployee.managerName,
+  });
+
+  assert.equal(init.currentStepRole, 'employee_manager');
+  assert.equal(init.currentStepSpecificUserId, managerUser.id);
+  assert.equal(init.steps[0].specificUserId, managerUser.id);
+  assert.equal(init.steps[0].specificUserName, managerUser.name);
+  assert.equal(init.steps[1].specificUserId, undefined);
+
+  const viewers = computeViewerUids(
+    managedEmployee.id,
+    init.steps,
+    [managedEmployee, managerUser, supervisorUser, hrUser, financeUser, ceoUser, adminUser],
+    'employee'
+  );
+  assert.ok(viewers.includes(managerUser.id));
+  assert.ok(viewers.includes(hrUser.id));
+  assert.ok(viewers.includes(financeUser.id));
+  assert.ok(viewers.includes(ceoUser.id));
+  assert.equal(viewers.includes(supervisorUser.id), false);
+
+  let req: EmployeeRequest = {
+    id: 'req-mgr-1',
+    requestCode: 'ER-0001',
+    companyId: COMPANY_ID,
+    category: 'employee',
+    requestType: 'leave',
+    requesterId: managedEmployee.id,
+    requesterName: managedEmployee.name,
+    requesterEmployeeId: managedEmployee.employeeId,
+    requesterDepartment: managedEmployee.department,
+    workflowId: erWorkflow.id,
+    workflowName: erWorkflow.name,
+    title: 'Annual Leave',
+    description: 'Trip',
+    priority: 'normal',
+    status: 'pending',
+    ...init,
+    viewerUids: viewers,
+    createdAt: new Date(),
+  };
+
+  // Direct manager can act on step 0, unrelated employees/managers cannot
+  assert.equal(canUserActOnRequest(req, managerUser), true);
+  assert.equal(canUserActOnRequest(req, supervisorUser), false);
+  assert.equal(canUserActOnRequest(req, hrUser), false);
+
+  const s1 = applyStepDecision(req, managerUser, 'approve', 'Approved by direct manager');
+  assert.equal(s1.steps[0].actorRole, 'employee_manager');
+  assert.equal(s1.steps[0].actorUid, managerUser.id);
+  req = { ...req, ...s1 };
+  assert.equal(req.currentStepRole, 'hr_manager');
+  assert.equal(canUserActOnRequest(req, hrUser), true);
+
+  const s2 = applyStepDecision(req, hrUser, 'approve', 'HR ok');
+  req = { ...req, ...s2 };
+  assert.equal(req.currentStepRole, 'finance_manager');
+  assert.equal(canUserActOnRequest(req, financeUser), true);
+
+  const s3 = applyStepDecision(req, financeUser, 'approve', 'Finance ok');
+  req = { ...req, ...s3 };
+  assert.equal(req.currentStepRole, 'ceo');
+  assert.equal(canUserActOnRequest(req, ceoUser), true);
+
+  const s4 = applyStepDecision(req, ceoUser, 'approve', 'Final CEO approval');
+  assert.equal(s4.status, 'approved');
+  assert.equal(s4.completedNow, true);
+});
+
+test('default material workflow progresses through Purchase Rep -> Store Manager -> Project Manager -> Projects Director -> CEO', () => {
+  const purchaseRep: User = { ...plainEmployee, id: 'u-pr', name: 'PR', workflowRoles: ['purchase_representative'] };
+  const storeMgr: User = { ...plainEmployee, id: 'u-sm', name: 'SM', workflowRoles: ['store_manager'] };
+  const projDir: User = { ...plainEmployee, id: 'u-pd', name: 'PD', workflowRoles: ['projects_director'] };
+  const ceoUser: User = { ...plainEmployee, id: 'u-ceo', name: 'CEO', workflowRoles: ['ceo'] };
+
+  const seeds = buildDefaultWorkflowSeeds(COMPANY_ID, adminUser.id);
+  const mrWorkflow: ApprovalWorkflow = {
+    ...seeds[2],
+    id: 'wf-mr-default',
+    createdAt: new Date(),
+  };
+  const init = initializeRequestStepsFromWorkflow(mrWorkflow);
+  let req: MaterialRequest = {
+    id: 'mat-pipe-1',
+    requestCode: 'MR-0001',
+    companyId: COMPANY_ID,
+    category: 'material',
+    requestType: 'tools_equipment',
+    requesterId: plainEmployee.id,
+    requesterName: plainEmployee.name,
+    requesterEmployeeId: plainEmployee.employeeId,
+    requesterDepartment: plainEmployee.department,
+    workflowId: mrWorkflow.id,
+    workflowName: mrWorkflow.name,
+    title: 'Concrete Supply',
+    description: 'Foundation',
+    priority: 'high',
+    items: [{ id: 'i1', name: 'Portland Cement', quantity: 100, unit: 'bag', estimatedUnitCost: 20 }],
+    totalEstimatedCost: 2000,
+    status: 'pending',
+    ...init,
+    viewerUids: computeViewerUids(plainEmployee.id, init.steps, [plainEmployee, purchaseRep, storeMgr, pmUser, projDir, ceoUser, adminUser], 'material'),
+    createdAt: new Date(),
+  };
+
+  for (const [actor, expectedNext] of [
+    [purchaseRep, 'store_manager'],
+    [storeMgr, 'project_manager'],
+    [pmUser, 'projects_director'],
+    [projDir, 'ceo'],
+  ] as const) {
+    assert.equal(canUserActOnRequest(req, actor), true);
+    const next = applyStepDecision(req, actor, 'approve', 'Proceed');
+    req = { ...req, ...next };
+    assert.equal(req.status, 'pending');
+    assert.equal(req.currentStepRole, expectedNext);
+  }
+
+  assert.equal(canUserActOnRequest(req, ceoUser), true);
+  const finalStep = applyStepDecision(req, ceoUser, 'approve', 'CEO signed off');
+  assert.equal(finalStep.status, 'approved');
+  assert.equal(finalStep.completedNow, true);
 });
 
 test('getUserAssignedProjects and resolveWorkflowForProject resolve project-specific workflows with safe fallback', () => {

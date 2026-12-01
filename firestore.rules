@@ -146,7 +146,7 @@ service cloud.firestore {
         data.status == 'pending' &&
         data.currentStepIndex == 0 &&
         data.currentStepTitle is string && data.currentStepTitle.size() >= 1 && data.currentStepTitle.size() <= 120 &&
-        data.currentStepRole in ['supervisor', 'project_manager', 'hr_manager', 'finance_manager', 'procurement_officer', 'purchase_representative', 'admin'] &&
+        data.currentStepRole in ['employee_manager', 'supervisor', 'project_manager', 'projects_director', 'hr_manager', 'finance_manager', 'procurement_officer', 'purchase_representative', 'store_manager', 'ceo', 'admin'] &&
         data.currentStepAllowAdminOverride is bool &&
         data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 10 &&
         data.steps[0].status == 'pending' &&
@@ -183,7 +183,11 @@ service cloud.firestore {
         (
           (
             isCompanyAdmin(oldData.companyId) &&
-            newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'updatedAt']) &&
+            newData.status == oldData.status &&
+            newData.currentStepIndex == oldData.currentStepIndex &&
+            newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'steps', 'currentStepSpecificUserId', 'updatedAt']) &&
+            newData.steps is list &&
+            newData.steps.size() == oldData.steps.size() &&
             newData.viewerUids is list &&
             newData.viewerUids.size() >= 1 &&
             newData.viewerUids.size() <= 50
@@ -399,16 +403,17 @@ service cloud.firestore {
         (
           callerExists() &&
           callerData().role == 'admin' &&
+          isActiveAccount() &&
           request.resource.data.companyId == callerData().companyId
         )
       );
 
-      // Prevent non-admin users from self-escalating role, workflowRoles, activationStatus, disabled, or companyId/allowedCompanies.
+      // Prevent non-admin users from self-escalating role, workflowRoles, activationStatus, disabled, managerId, managerName, or companyId/allowedCompanies.
       allow update: if isAuthenticated() && (
         isSuperAdmin() ||
         (
           request.auth.uid == id &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'workflowRoles', 'disabled', 'activationStatus']) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'workflowRoles', 'disabled', 'activationStatus', 'managerId', 'managerName']) &&
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['companyId', 'allowedCompanies']) ||
             (
@@ -799,6 +804,62 @@ service cloud.firestore {
       allow delete: if isValidId(id) && (
         isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
       );
+    }
+
+    match /employee_import_audits/{id} {
+      allow get: if isValidId(id) && isCompanyAdmin(resource.data.companyId) && isActiveAccount();
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          callerExists() &&
+          callerData().role == 'admin' &&
+          isActiveAccount() &&
+          callerData().companyId == resource.data.companyId
+        )
+      );
+      allow create: if isValidId(id) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        isActiveAccount() &&
+        request.resource.data.adminUid == request.auth.uid &&
+        request.resource.data.keys().hasAll([
+          'companyId',
+          'adminUid',
+          'adminName',
+          'adminEmail',
+          'mode',
+          'fileName',
+          'totalRows',
+          'createdCount',
+          'updatedCount',
+          'skippedCount',
+          'failedCount',
+          'invitationsSentCount',
+          'createdAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'companyId',
+          'adminUid',
+          'adminName',
+          'adminEmail',
+          'mode',
+          'fileName',
+          'totalRows',
+          'createdCount',
+          'updatedCount',
+          'skippedCount',
+          'failedCount',
+          'invitationsSentCount',
+          'createdAt'
+        ]) &&
+        request.resource.data.mode in ['add_only', 'update_existing'] &&
+        request.resource.data.totalRows is int &&
+        request.resource.data.createdCount is int &&
+        request.resource.data.updatedCount is int &&
+        request.resource.data.skippedCount is int &&
+        request.resource.data.failedCount is int &&
+        request.resource.data.invitationsSentCount is int &&
+        request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
     }
 
     match /config/{docId} {

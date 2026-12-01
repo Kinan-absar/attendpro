@@ -1,37 +1,79 @@
 import * as XLSX from 'xlsx';
-import { ApprovalRole, User, UserRole } from '../types';
+import { ActivationStatus, Project, ShiftSchedule, User } from '../types';
+
+export const MAX_IMPORT_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_IMPORT_ROWS = 500;
+export const PROJECT_SEPARATOR = ';';
+export const CLEAR_FIELD_TOKEN = '[CLEAR]';
+const CLEAR_TOKENS_NORMALIZED = new Set(['[clear]', '[مسح]']);
 
 export const EMPLOYEE_IMPORT_HEADERS = [
+  'employeeId',
   'name',
   'email',
-  'password',
-  'employeeId',
+  'mobileNumber',
   'department',
-  'role',
-  'workflowRoles',
-  'grossSalary',
-  'standardHours',
-  'disableOvertime',
-  'disableDeductions',
-  'isOnLeave',
-  'leaveStartDate',
-  'leaveEndDate',
-  'iqamaNumber',
-  'bankCode',
-  'ibanNumber',
-  'basicSalary',
-  'housingAllowance',
-  'otherAllowances',
-  'disabled'
+  'jobTitle',
+  'joiningDate',
+  'assignedProjects',
+  'shift',
+  'reportingManager',
+  'employmentStatus',
 ] as const;
 
+export const EMPLOYEE_IMPORT_HEADERS_AR: Record<EmployeeImportColumn, string> = {
+  employeeId: 'الرقم الوظيفي',
+  name: 'الاسم الكامل',
+  email: 'البريد الإلكتروني',
+  mobileNumber: 'رقم الجوال',
+  department: 'القسم',
+  jobTitle: 'المسمى الوظيفي',
+  joiningDate: 'تاريخ الالتحاق',
+  assignedProjects: 'المشاريع المعينة',
+  shift: 'الوردية',
+  reportingManager: 'المدير المباشر',
+  employmentStatus: 'حالة التوظيف',
+};
+
 export type EmployeeImportColumn = (typeof EMPLOYEE_IMPORT_HEADERS)[number];
+export type ImportMode = 'add_only' | 'update_existing';
+export type ClearableEmployeeField =
+  | 'mobileNumber'
+  | 'jobTitle'
+  | 'joiningDate'
+  | 'assignedProjects'
+  | 'shift'
+  | 'reportingManager';
+
+export interface ProposedFieldChange {
+  field: EmployeeImportColumn;
+  labelKey: string;
+  oldValue: string;
+  newValue: string;
+  isClear?: boolean;
+}
+
+export interface RowValidationIssue {
+  key: string;
+  detail?: string;
+}
 
 export interface ParsedEmployeeRow {
   rowNumber: number;
+  action: 'create' | 'update' | 'unchanged' | 'invalid';
+  existingUserId?: string;
   raw: Record<string, string>;
   userData: Partial<User>;
-  password: string;
+  updatePayload?: {
+    updates: Partial<User>;
+    clearFields: ClearableEmployeeField[];
+  };
+  assignedProjectIds?: string[];
+  assignedProjectNames?: string[];
+  assignedShiftId?: string | null;
+  assignedShiftName?: string;
+  proposedChanges: ProposedFieldChange[];
+  errors: RowValidationIssue[];
   errorKeys: string[];
   valid: boolean;
 }
@@ -39,169 +81,40 @@ export interface ParsedEmployeeRow {
 export interface EmployeeImportParseResult {
   rows: ParsedEmployeeRow[];
   totalRows: number;
+  newCount: number;
+  updateCount: number;
+  unchangedCount: number;
   validCount: number;
   invalidCount: number;
+  limitExceeded?: boolean;
+  detectedSheetName?: string;
 }
 
-const VALID_APPROVAL_ROLES: ApprovalRole[] = [
-  'supervisor',
-  'project_manager',
-  'hr_manager',
-  'finance_manager',
-  'procurement_officer',
-  'purchase_representative',
-  'admin'
+export interface EmployeeImportContext {
+  mode?: ImportMode;
+  existingUsers?: User[];
+  projects?: Project[];
+  shifts?: ShiftSchedule[];
+  departments?: string[];
+}
+
+export interface TemplateWorkbookContext {
+  projects?: Project[];
+  shifts?: ShiftSchedule[];
+  users?: User[];
+  departments?: string[];
+  language?: 'en' | 'ar';
+}
+
+const CANONICAL_DEPARTMENTS = [
+  'Operations',
+  'Engineering',
+  'Management',
+  'Security',
+  'HR',
+  'Finance',
+  'Procurement',
 ];
-
-const HEADER_ALIASES: Record<string, EmployeeImportColumn> = {
-  // name
-  name: 'name',
-  fullname: 'name',
-  fulllegalname: 'name',
-  employeename: 'name',
-  الاسم: 'name',
-  الاسمالقانونيالكامل: 'name',
-  اسمالموظف: 'name',
-  // email
-  email: 'email',
-  corporateemail: 'email',
-  workemail: 'email',
-  emailaddress: 'email',
-  البريدالإلكتروني: 'email',
-  البريدالالكتروني: 'email',
-  الإيميل: 'email',
-  الايميل: 'email',
-  // password
-  password: 'password',
-  securitykey: 'password',
-  initialpassword: 'password',
-  كلمةالمرور: 'password',
-  مفتاحالأمان: 'password',
-  // employeeId
-  employeeid: 'employeeId',
-  staffid: 'employeeId',
-  empid: 'employeeId',
-  الرقمالوظيفي: 'employeeId',
-  رقمالموظف: 'employeeId',
-  // department
-  department: 'department',
-  dept: 'department',
-  القسم: 'department',
-  // role
-  role: 'role',
-  systemrole: 'role',
-  الصلاحية: 'role',
-  صلاحيةالنظام: 'role',
-  // workflowRoles
-  workflowroles: 'workflowRoles',
-  approvalroles: 'workflowRoles',
-  أدوارالاعتماد: 'workflowRoles',
-  ادوارالاعتماد: 'workflowRoles',
-  // grossSalary
-  grosssalary: 'grossSalary',
-  salary: 'grossSalary',
-  إجماليالراتب: 'grossSalary',
-  اجماليالراتب: 'grossSalary',
-  الراتب: 'grossSalary',
-  // standardHours
-  standardhours: 'standardHours',
-  targetmonthlyhours: 'standardHours',
-  monthlyhours: 'standardHours',
-  الساعاتالشهرية: 'standardHours',
-  الساعاتالقياسية: 'standardHours',
-  // disableOvertime
-  disableovertime: 'disableOvertime',
-  تعطيلالإضافي: 'disableOvertime',
-  تعطيلالعملالإضافي: 'disableOvertime',
-  // disableDeductions
-  disabledeductions: 'disableDeductions',
-  تعطيلالخصومات: 'disableDeductions',
-  تعطيلالاستقطاعات: 'disableDeductions',
-  // isOnLeave
-  isonleave: 'isOnLeave',
-  onleave: 'isOnLeave',
-  فيإجازة: 'isOnLeave',
-  حالةالإجازة: 'isOnLeave',
-  // leaveStartDate
-  leavestartdate: 'leaveStartDate',
-  تاريخبدءالإجازة: 'leaveStartDate',
-  // leaveEndDate
-  leaveenddate: 'leaveEndDate',
-  تاريخانتهاءالإجازة: 'leaveEndDate',
-  // iqamaNumber
-  iqamanumber: 'iqamaNumber',
-  iqama: 'iqamaNumber',
-  nationalid: 'iqamaNumber',
-  رقمالإقامة: 'iqamaNumber',
-  رقمالإقامةالهويةالوطنية: 'iqamaNumber',
-  رقمالهوية: 'iqamaNumber',
-  // bankCode
-  bankcode: 'bankCode',
-  رمزالبنك: 'bankCode',
-  // ibanNumber
-  ibannumber: 'ibanNumber',
-  iban: 'ibanNumber',
-  رقمالآيبان: 'ibanNumber',
-  الآيبان: 'ibanNumber',
-  // basicSalary
-  basicsalary: 'basicSalary',
-  الراتبالأساسي: 'basicSalary',
-  // housingAllowance
-  housingallowance: 'housingAllowance',
-  بدلالسكن: 'housingAllowance',
-  // otherAllowances
-  otherallowances: 'otherAllowances',
-  البدلاتالأخرى: 'otherAllowances',
-  // disabled
-  disabled: 'disabled',
-  suspended: 'disabled',
-  معطل: 'disabled',
-  موقوف: 'disabled'
-};
-
-const ROLE_ALIASES: Record<string, UserRole> = {
-  admin: 'admin',
-  administrator: 'admin',
-  مسؤول: 'admin',
-  مدير: 'admin',
-  employee: 'employee',
-  staff: 'employee',
-  user: 'employee',
-  موظف: 'employee'
-};
-
-const WORKFLOW_ROLE_ALIASES: Record<string, ApprovalRole> = {
-  supervisor: 'supervisor',
-  sitesupervisor: 'supervisor',
-  directsupervisor: 'supervisor',
-  مشرف: 'supervisor',
-  المشرفالمباشر: 'supervisor',
-  project_manager: 'project_manager',
-  projectmanager: 'project_manager',
-  pm: 'project_manager',
-  مديرالمشروع: 'project_manager',
-  hr_manager: 'hr_manager',
-  hrmanager: 'hr_manager',
-  hr: 'hr_manager',
-  مديرالمواردالبشرية: 'hr_manager',
-  procurement_officer: 'procurement_officer',
-  procurementofficer: 'procurement_officer',
-  procurement: 'procurement_officer',
-  مسؤولالمشتريات: 'procurement_officer',
-  purchase_representative: 'purchase_representative',
-  purchaserepresentative: 'purchase_representative',
-  purchasingrep: 'purchase_representative',
-  purchasingrepresentative: 'purchase_representative',
-  مندوبالمشتريات: 'purchase_representative',
-  ممثلالمشتريات: 'purchase_representative',
-  finance_manager: 'finance_manager',
-  financemanager: 'finance_manager',
-  finance: 'finance_manager',
-  المديرالمالي: 'finance_manager',
-  admin: 'admin',
-  companyadmin: 'admin',
-  مسؤولالشركة: 'admin'
-};
 
 const DEPARTMENT_ALIASES: Record<string, string> = {
   operations: 'Operations',
@@ -212,17 +125,201 @@ const DEPARTMENT_ALIASES: Record<string, string> = {
   الهندسةوالمشاريع: 'Engineering',
   management: 'Management',
   الإدارة: 'Management',
+  الادارة: 'Management',
   الإدارةالعامة: 'Management',
   security: 'Security',
   الأمن: 'Security',
-  الحراساتالأمنية: 'Security'
+  الامن: 'Security',
+  الحراساتالأمنية: 'Security',
+  hr: 'HR',
+  humanresources: 'HR',
+  المواردالبشرية: 'HR',
+  finance: 'Finance',
+  المالية: 'Finance',
+  الإدارةالمالية: 'Finance',
+  procurement: 'Procurement',
+  المشتريات: 'Procurement',
 };
+
+const HEADER_ALIASES: Record<string, EmployeeImportColumn> = {
+  // employeeId
+  employeeid: 'employeeId',
+  staffid: 'employeeId',
+  empid: 'employeeId',
+  الرقمالوظيفي: 'employeeId',
+  رقمالموظف: 'employeeId',
+  // name
+  name: 'name',
+  fullname: 'name',
+  fulllegalname: 'name',
+  employeename: 'name',
+  الاسم: 'name',
+  الاسمالقانونيالكامل: 'name',
+  الاسمالكامل: 'name',
+  اسمالموظف: 'name',
+  // email
+  email: 'email',
+  corporateemail: 'email',
+  workemail: 'email',
+  emailaddress: 'email',
+  البريدالإلكتروني: 'email',
+  البريدالالكتروني: 'email',
+  الإيميل: 'email',
+  الايميل: 'email',
+  // mobileNumber
+  mobilenumber: 'mobileNumber',
+  mobile: 'mobileNumber',
+  phone: 'mobileNumber',
+  phonenumber: 'mobileNumber',
+  رقمالجوال: 'mobileNumber',
+  الجوال: 'mobileNumber',
+  رقمالهاتف: 'mobileNumber',
+  الهاتف: 'mobileNumber',
+  // department
+  department: 'department',
+  dept: 'department',
+  القسم: 'department',
+  الإدارة: 'department',
+  // jobTitle
+  jobtitle: 'jobTitle',
+  title: 'jobTitle',
+  position: 'jobTitle',
+  designation: 'jobTitle',
+  المسمىالوظيفي: 'jobTitle',
+  الوظيفة: 'jobTitle',
+  // joiningDate
+  joiningdate: 'joiningDate',
+  joindate: 'joiningDate',
+  hiredate: 'joiningDate',
+  startdate: 'joiningDate',
+  تاريخالالتحاق: 'joiningDate',
+  تاريخالتعيين: 'joiningDate',
+  تاريخالمباشرة: 'joiningDate',
+  // assignedProjects
+  assignedprojects: 'assignedProjects',
+  assignedprojectsworksites: 'assignedProjects',
+  projects: 'assignedProjects',
+  worksites: 'assignedProjects',
+  project: 'assignedProjects',
+  worksite: 'assignedProjects',
+  المشاريعالمعينة: 'assignedProjects',
+  المشاريع: 'assignedProjects',
+  مواقعالعمل: 'assignedProjects',
+  المشروع: 'assignedProjects',
+  // shift
+  shift: 'shift',
+  shiftschedule: 'shift',
+  schedule: 'shift',
+  الوردية: 'shift',
+  مناوبةالعمل: 'shift',
+  الجدول: 'shift',
+  // reportingManager
+  reportingmanager: 'reportingManager',
+  employeemanager: 'reportingManager',
+  manager: 'reportingManager',
+  directmanager: 'reportingManager',
+  المديرالمباشر: 'reportingManager',
+  مديرالموظف: 'reportingManager',
+  المدير: 'reportingManager',
+  // employmentStatus
+  employmentstatus: 'employmentStatus',
+  status: 'employmentStatus',
+  accountstatus: 'employmentStatus',
+  حالةالتوظيف: 'employmentStatus',
+  الحالةالوظيفية: 'employmentStatus',
+  الحالة: 'employmentStatus',
+};
+
+const HELP_SHEET_NAMES = new Set(['instructions', 'referencedata', 'التعليمات', 'البياناتالمرجعية']);
 
 const normalizeKey = (raw: string): string =>
   String(raw || '')
     .trim()
     .toLowerCase()
-    .replace(/[\s_\-()/:]+/g, '');
+    .replace(/[\s_\-()/:.]+/g, '');
+
+const normalizeTextValue = (raw: string): string =>
+  String(raw || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const isClearToken = (raw: string): boolean => CLEAR_TOKENS_NORMALIZED.has(raw.trim().toLowerCase());
+
+export const validateImportFile = (file: { name: string; size: number }): { valid: boolean; errorKey?: string } => {
+  const lowerName = (file?.name || '').trim().toLowerCase();
+  if (!lowerName.endsWith('.xlsx')) {
+    return { valid: false, errorKey: 'invalidFileTypeError' };
+  }
+  if (file.size <= 0) {
+    return { valid: false, errorKey: 'emptySpreadsheetError' };
+  }
+  if (file.size > MAX_IMPORT_FILE_SIZE_BYTES) {
+    return { valid: false, errorKey: 'fileTooLargeError' };
+  }
+  return { valid: true };
+};
+
+interface ExtractedCell {
+  rawValue: unknown;
+  text: string;
+  hasFormula: boolean;
+}
+
+const isDangerousFormulaText = (text: string, allowPhonePlus: boolean): boolean => {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('=')) return true;
+  if (trimmed.startsWith('@')) return true;
+  if (trimmed.startsWith('+')) {
+    if (allowPhonePlus && /^\+\d[\d\s\-()]{3,25}$/.test(trimmed)) {
+      return false;
+    }
+    return true;
+  }
+  if (trimmed.startsWith('-') && /^-[A-Za-z_=(]/.test(trimmed)) {
+    return true;
+  }
+  return false;
+};
+
+const readCell = (sheet: XLSX.WorkSheet, row: number, col: number, preserveLeadingZeros: boolean): ExtractedCell => {
+  const addr = XLSX.utils.encode_cell({ r: row, c: col });
+  const cell = sheet[addr] as XLSX.CellObject | undefined;
+  if (!cell) {
+    return { rawValue: '', text: '', hasFormula: false };
+  }
+
+  const hasSheetFormula = typeof cell.f === 'string' && cell.f.trim().length > 0;
+  let text = '';
+
+  if (cell.t === 'd' && cell.v instanceof Date && !Number.isNaN(cell.v.getTime())) {
+    text = cell.v.toISOString().slice(0, 10);
+  } else if (cell.t === 's') {
+    text = String(cell.v ?? '').trim();
+  } else if (cell.t === 'n') {
+    if (preserveLeadingZeros) {
+      if (typeof cell.w === 'string' && cell.w.trim().length > 0) {
+        text = cell.w.trim();
+      } else if (typeof cell.z === 'string' && /^0+$/.test(cell.z.trim()) && Number.isInteger(cell.v)) {
+        text = String(cell.v).padStart(cell.z.trim().length, '0');
+      } else {
+        text = String(cell.v ?? '').trim();
+      }
+    } else {
+      text = String(cell.v ?? '').trim();
+    }
+  } else if (cell.t === 'b') {
+    text = cell.v ? 'true' : 'false';
+  } else if (cell.w !== undefined) {
+    text = String(cell.w).trim();
+  } else if (cell.v !== undefined && cell.v !== null) {
+    text = String(cell.v).trim();
+  }
+
+  return {
+    rawValue: cell.v ?? '',
+    text,
+    hasFormula: hasSheetFormula,
+  };
+};
 
 const cellToString = (val: unknown): string => {
   if (val === null || val === undefined) return '';
@@ -232,23 +329,8 @@ const cellToString = (val: unknown): string => {
   return String(val).trim();
 };
 
-export const parseBooleanCell = (val: unknown, defaultValue: boolean): boolean => {
-  const s = cellToString(val).toLowerCase();
-  if (!s) return defaultValue;
-  if (['true', '1', 'yes', 'y', 'on', 'نعم', 'صحيح'].includes(s)) return true;
-  if (['false', '0', 'no', 'n', 'off', 'لا', 'خطأ'].includes(s)) return false;
-  return defaultValue;
-};
-
-export const parseNumericCell = (val: unknown, defaultValue = 0): number => {
-  const s = cellToString(val).replace(/,/g, '');
-  if (!s) return defaultValue;
-  const n = Number(s);
-  return Number.isFinite(n) && n >= 0 ? n : defaultValue;
-};
-
 const parseExcelSerialToIso = (serial: number): string | null => {
-  if (!Number.isFinite(serial) || serial <= 0) return null;
+  if (!Number.isFinite(serial) || serial <= 0 || serial > 2958465) return null;
   const ssf = (XLSX as any)?.SSF || (XLSX as any)?.default?.SSF;
   if (ssf?.parse_date_code) {
     const parsed = ssf.parse_date_code(serial);
@@ -273,8 +355,7 @@ export const normalizeSpreadsheetDate = (val: unknown): { value?: string; valid:
   }
 
   if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    const iso = val.toISOString().slice(0, 10);
-    return { value: iso, valid: true };
+    return { value: val.toISOString().slice(0, 10), valid: true };
   }
 
   if (typeof val === 'number' && Number.isFinite(val)) {
@@ -283,15 +364,13 @@ export const normalizeSpreadsheetDate = (val: unknown): { value?: string; valid:
   }
 
   const s = cellToString(val);
-  // Check numeric serial passed as string (5 digits e.g. 45678)
-  if (/^\d{5}$/.test(s)) {
+  if (/^\d{4,6}$/.test(s)) {
     const iso = parseExcelSerialToIso(Number(s));
     if (iso) {
       return { value: iso, valid: true };
     }
   }
 
-  // ISO YYYY-MM-DD or YYYY/MM/DD
   const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
   if (isoMatch) {
     const [, y, mRaw, dRaw] = isoMatch;
@@ -311,304 +390,1009 @@ export const normalizeSpreadsheetDate = (val: unknown): { value?: string; valid:
   return { valid: false };
 };
 
-export const parseWorkflowRolesCell = (val: unknown): ApprovalRole[] => {
-  const raw = cellToString(val);
-  if (!raw) return [];
-  const tokens = raw.split(/[,;|،]+/).map((part) => part.trim()).filter(Boolean);
-  const resolved = new Set<ApprovalRole>();
+const parseEmploymentStatusCell = (
+  raw: string
+): { disabled: boolean; activationStatus: ActivationStatus; valid: boolean } => {
+  const s = raw.trim().toLowerCase();
+  if (!s) {
+    return { disabled: false, activationStatus: 'active', valid: true };
+  }
+  if (['active', 'enabled', 'true', 'yes', 'نشط', 'مفعل', 'على رأس العمل'].includes(s)) {
+    return { disabled: false, activationStatus: 'active', valid: true };
+  }
+  if (['suspended', 'inactive', 'disabled', 'false', 'terminated', 'موقوف', 'معطل', 'غير نشط'].includes(s)) {
+    return { disabled: true, activationStatus: 'suspended', valid: true };
+  }
+  return { disabled: false, activationStatus: 'active', valid: false };
+};
+
+const formatUserStatusDisplay = (u: Pick<User, 'disabled' | 'activationStatus'>): string => {
+  if (u.disabled || u.activationStatus === 'suspended') return 'suspended';
+  return 'active';
+};
+
+const normalizeMobileNumber = (raw: string): { value: string; valid: boolean } => {
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return { value: '', valid: true };
+  const stripped = cleaned.replace(/[\s\-()]/g, '');
+  if (!/^\+?\d{7,15}$/.test(stripped)) {
+    return { value: cleaned, valid: false };
+  }
+  return { value: stripped, valid: true };
+};
+
+const resolveDepartment = (
+  raw: string,
+  allowedDepartments: Map<string, string>
+): { value?: string; valid: boolean } => {
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: undefined, valid: true };
+  const aliased = DEPARTMENT_ALIASES[normalizeKey(trimmed)];
+  if (aliased) {
+    return { value: aliased, valid: true };
+  }
+  const existingMatch = allowedDepartments.get(normalizeKey(trimmed));
+  if (existingMatch) {
+    return { value: existingMatch, valid: true };
+  }
+  return { valid: false };
+};
+
+const resolveProjectsCell = (
+  raw: string,
+  projects: Project[]
+): { ids: string[]; names: string[]; unknownTokens: string[]; ambiguousTokens: string[] } => {
+  const tokens = raw
+    .split(/[;|؛]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const ids = new Set<string>();
+  const names: string[] = [];
+  const unknownTokens: string[] = [];
+  const ambiguousTokens: string[] = [];
+
   for (const token of tokens) {
-    const exactLower = token.toLowerCase();
-    if ((VALID_APPROVAL_ROLES as string[]).includes(exactLower)) {
-      resolved.add(exactLower as ApprovalRole);
+    const exactIdMatch = projects.find((p) => p.id.trim().toLowerCase() === token.toLowerCase());
+    if (exactIdMatch) {
+      if (!ids.has(exactIdMatch.id)) {
+        ids.add(exactIdMatch.id);
+        names.push(exactIdMatch.name);
+      }
       continue;
     }
-    const aliased = WORKFLOW_ROLE_ALIASES[normalizeKey(token)];
-    if (aliased) {
-      resolved.add(aliased);
+
+    const nameMatches = projects.filter(
+      (p) => normalizeTextValue(p.name) === normalizeTextValue(token)
+    );
+    if (nameMatches.length === 1) {
+      const m = nameMatches[0];
+      if (!ids.has(m.id)) {
+        ids.add(m.id);
+        names.push(m.name);
+      }
+    } else if (nameMatches.length > 1) {
+      ambiguousTokens.push(token);
+    } else {
+      unknownTokens.push(token);
     }
   }
-  return Array.from(resolved);
+
+  return {
+    ids: Array.from(ids),
+    names,
+    unknownTokens,
+    ambiguousTokens,
+  };
+};
+
+const resolveShiftCell = (
+  raw: string,
+  shifts: ShiftSchedule[]
+): { shift?: ShiftSchedule; status: 'empty' | 'matched' | 'unknown' | 'ambiguous' } => {
+  const token = raw.trim();
+  if (!token) return { status: 'empty' };
+
+  const idMatch = shifts.find((s) => s.id.trim().toLowerCase() === token.toLowerCase());
+  if (idMatch) {
+    return { shift: idMatch, status: 'matched' };
+  }
+
+  const nameMatches = shifts.filter(
+    (s) => normalizeTextValue(s.name) === normalizeTextValue(token)
+  );
+  if (nameMatches.length === 1) {
+    return { shift: nameMatches[0], status: 'matched' };
+  }
+  if (nameMatches.length > 1) {
+    return { status: 'ambiguous' };
+  }
+  return { status: 'unknown' };
+};
+
+const resolveManagerCell = (
+  raw: string,
+  existingUsers: User[]
+): { manager?: User; status: 'empty' | 'matched' | 'unknown' | 'ambiguous' } => {
+  const token = raw.trim();
+  if (!token) return { status: 'empty' };
+
+  const activeEligible = existingUsers;
+  const uidMatch = activeEligible.find((u) => u.id === token);
+  if (uidMatch) return { manager: uidMatch, status: 'matched' };
+
+  const empIdMatches = activeEligible.filter(
+    (u) => (u.employeeId || '').trim().toLowerCase() === token.toLowerCase()
+  );
+  if (empIdMatches.length === 1) return { manager: empIdMatches[0], status: 'matched' };
+  if (empIdMatches.length > 1) return { status: 'ambiguous' };
+
+  const emailMatches = activeEligible.filter(
+    (u) => (u.email || '').trim().toLowerCase() === token.toLowerCase()
+  );
+  if (emailMatches.length === 1) return { manager: emailMatches[0], status: 'matched' };
+  if (emailMatches.length > 1) return { status: 'ambiguous' };
+
+  const nameMatches = activeEligible.filter(
+    (u) => normalizeTextValue(u.name || '') === normalizeTextValue(token)
+  );
+  if (nameMatches.length === 1) return { manager: nameMatches[0], status: 'matched' };
+  if (nameMatches.length > 1) return { status: 'ambiguous' };
+
+  return { status: 'unknown' };
+};
+
+const pickTargetSheetName = (sheetNames: string[]): string | null => {
+  if (!sheetNames || sheetNames.length === 0) return null;
+  const explicit = sheetNames.find((name) => {
+    const norm = normalizeKey(name);
+    return norm === 'employees' || norm === 'الموظفون' || norm === 'الموظفين';
+  });
+  if (explicit) return explicit;
+  const nonHelp = sheetNames.find((name) => !HELP_SHEET_NAMES.has(normalizeKey(name)));
+  return nonHelp || sheetNames[0];
 };
 
 export const parseEmployeeSpreadsheet = (
   data: ArrayBuffer | Uint8Array,
-  existingEmails: Set<string> = new Set()
+  contextOrEmails: EmployeeImportContext | Set<string> = {}
 ): EmployeeImportParseResult => {
-  const workbook = XLSX.read(data, { type: 'array', cellDates: false });
-  const firstSheetName = workbook.SheetNames[0];
-  if (!firstSheetName) {
-    return { rows: [], totalRows: 0, validCount: 0, invalidCount: 0 };
+  const ctx: EmployeeImportContext =
+    contextOrEmails instanceof Set
+      ? {
+          mode: 'add_only',
+          existingUsers: Array.from(contextOrEmails).map((email, i) => ({
+            id: `legacy-email-${i}`,
+            email: email.trim().toLowerCase(),
+            name: '',
+            employeeId: '',
+            department: 'Operations',
+            role: 'employee',
+          })),
+        }
+      : contextOrEmails;
+
+  const mode: ImportMode = ctx.mode || 'add_only';
+  const existingUsers = ctx.existingUsers || [];
+  const projects = ctx.projects || [];
+  const shifts = ctx.shifts || [];
+
+  const allowedDepartments = new Map<string, string>();
+  for (const d of CANONICAL_DEPARTMENTS) {
+    allowedDepartments.set(normalizeKey(d), d);
+  }
+  for (const d of ctx.departments || []) {
+    if (d && d.trim()) allowedDepartments.set(normalizeKey(d), d.trim());
+  }
+  for (const u of existingUsers) {
+    if (u.department && u.department.trim()) {
+      const k = normalizeKey(u.department);
+      if (!allowedDepartments.has(k)) {
+        allowedDepartments.set(k, u.department.trim());
+      }
+    }
   }
 
-  const sheet = workbook.Sheets[firstSheetName];
-  const rawMatrix = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
-  if (rawMatrix.length < 2) {
-    return { rows: [], totalRows: 0, validCount: 0, invalidCount: 0 };
+  const workbook = XLSX.read(data, {
+    type: 'array',
+    cellDates: false,
+    cellFormula: true,
+    cellNF: true,
+  });
+
+  const targetSheetName = pickTargetSheetName(workbook.SheetNames);
+  if (!targetSheetName) {
+    return {
+      rows: [],
+      totalRows: 0,
+      newCount: 0,
+      updateCount: 0,
+      unchangedCount: 0,
+      validCount: 0,
+      invalidCount: 0,
+    };
   }
 
-  const headerRow = rawMatrix[0].map((cell) => cellToString(cell));
+  const sheet = workbook.Sheets[targetSheetName];
+  const ref = sheet?.['!ref'];
+  if (!sheet || !ref) {
+    return {
+      rows: [],
+      totalRows: 0,
+      newCount: 0,
+      updateCount: 0,
+      unchangedCount: 0,
+      validCount: 0,
+      invalidCount: 0,
+      detectedSheetName: targetSheetName,
+    };
+  }
+
+  const range = XLSX.utils.decode_range(ref);
+  if (range.e.r <= range.s.r) {
+    return {
+      rows: [],
+      totalRows: 0,
+      newCount: 0,
+      updateCount: 0,
+      unchangedCount: 0,
+      validCount: 0,
+      invalidCount: 0,
+      detectedSheetName: targetSheetName,
+    };
+  }
+
   const colIndexMap = new Map<number, EmployeeImportColumn>();
-  headerRow.forEach((h, idx) => {
-    if (!h) return;
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const headerCell = readCell(sheet, range.s.r, c, false);
+    const h = headerCell.text;
+    if (!h) continue;
     const direct = (EMPLOYEE_IMPORT_HEADERS as readonly string[]).find(
       (k) => k.toLowerCase() === h.toLowerCase()
     ) as EmployeeImportColumn | undefined;
     if (direct) {
-      colIndexMap.set(idx, direct);
-      return;
+      colIndexMap.set(c, direct);
+      continue;
     }
     const alias = HEADER_ALIASES[normalizeKey(h)];
     if (alias) {
-      colIndexMap.set(idx, alias);
+      colIndexMap.set(c, alias);
     }
-  });
+  }
 
-  const normalizedExisting = new Set(Array.from(existingEmails).map((e) => e.trim().toLowerCase()));
+  const existingByEmail = new Map<string, User>();
+  const existingByEmployeeId = new Map<string, User>();
+  for (const u of existingUsers) {
+    const em = (u.email || '').trim().toLowerCase();
+    if (em) existingByEmail.set(em, u);
+    const eid = (u.employeeId || '').trim().toLowerCase();
+    if (eid) existingByEmployeeId.set(eid, u);
+  }
+
   const seenEmailsInSheet = new Set<string>();
-  const rows: ParsedEmployeeRow[] = [];
+  const seenEmployeeIdsInSheet = new Set<string>();
 
-  for (let r = 1; r < rawMatrix.length; r++) {
-    const rowArr = rawMatrix[r];
-    if (!Array.isArray(rowArr) || rowArr.every((cell) => cellToString(cell) === '')) {
+  const rows: ParsedEmployeeRow[] = [];
+  let dataRowCount = 0;
+
+  for (let r = range.s.r + 1; r <= range.e.r; r++) {
+    const rowCells = new Map<EmployeeImportColumn, ExtractedCell>();
+    let anyNonEmpty = false;
+
+    colIndexMap.forEach((fieldKey, colIdx) => {
+      const preserveZeros = fieldKey === 'employeeId' || fieldKey === 'mobileNumber';
+      const extracted = readCell(sheet, r, colIdx, preserveZeros);
+      if (extracted.text !== '' || extracted.hasFormula) {
+        anyNonEmpty = true;
+      }
+      rowCells.set(fieldKey, extracted);
+    });
+
+    if (!anyNonEmpty) {
       continue;
     }
 
-    const mappedRaw: Record<string, any> = {};
+    dataRowCount++;
+    if (dataRowCount > MAX_IMPORT_ROWS) {
+      return {
+        rows,
+        totalRows: dataRowCount,
+        newCount: rows.filter((x) => x.action === 'create').length,
+        updateCount: rows.filter((x) => x.action === 'update').length,
+        unchangedCount: rows.filter((x) => x.action === 'unchanged').length,
+        validCount: rows.filter((x) => x.action === 'create' || x.action === 'update').length,
+        invalidCount: rows.filter((x) => !x.valid).length,
+        limitExceeded: true,
+        detectedSheetName: targetSheetName,
+      };
+    }
+
     const displayRaw: Record<string, string> = {};
-    colIndexMap.forEach((fieldKey, colIdx) => {
-      mappedRaw[fieldKey] = rowArr[colIdx];
-      displayRaw[fieldKey] = cellToString(rowArr[colIdx]);
-    });
-
-    const errorKeys = new Set<string>();
-
-    const name = cellToString(mappedRaw.name);
-    const email = cellToString(mappedRaw.email).toLowerCase();
-    const password = cellToString(mappedRaw.password);
-    const employeeId = cellToString(mappedRaw.employeeId);
-    const deptRaw = cellToString(mappedRaw.department);
-    const department = deptRaw ? (DEPARTMENT_ALIASES[normalizeKey(deptRaw)] || deptRaw) : 'Operations';
-
-    if (!name || !email || !employeeId) {
-      errorKeys.add('missingRequiredFieldError');
-    }
-
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errorKeys.add('invalidEmailSheetError');
-    }
-
-    if (email) {
-      if (normalizedExisting.has(email)) {
-        errorKeys.add('emailAlreadyExistsError');
+    const issues: RowValidationIssue[] = [];
+    const addIssue = (key: string, detail?: string) => {
+      if (!issues.some((i) => i.key === key && i.detail === detail)) {
+        issues.push({ key, detail });
       }
-      if (seenEmailsInSheet.has(email)) {
-        errorKeys.add('duplicateEmailInSheet');
-      }
-      seenEmailsInSheet.add(email);
-    }
-
-    if (!password || password.length < 6) {
-      errorKeys.add('invalidPasswordSheetError');
-    }
-
-    const roleRaw = cellToString(mappedRaw.role);
-    let role: UserRole = 'employee';
-    if (roleRaw) {
-      const resolvedRole = ROLE_ALIASES[normalizeKey(roleRaw)];
-      if (!resolvedRole) {
-        errorKeys.add('invalidRoleSheetError');
-      } else {
-        role = resolvedRole;
-      }
-    }
-
-    const workflowRoles = parseWorkflowRolesCell(mappedRaw.workflowRoles);
-    const grossSalary = parseNumericCell(mappedRaw.grossSalary, 0);
-    const standardHours = parseNumericCell(mappedRaw.standardHours, 0);
-    const disableOvertime = parseBooleanCell(mappedRaw.disableOvertime, true);
-    const disableDeductions = parseBooleanCell(mappedRaw.disableDeductions, false);
-    const isOnLeave = parseBooleanCell(mappedRaw.isOnLeave, false);
-
-    const startRes = normalizeSpreadsheetDate(mappedRaw.leaveStartDate);
-    if (!startRes.valid) errorKeys.add('invalidDateSheetError');
-    const endRes = normalizeSpreadsheetDate(mappedRaw.leaveEndDate);
-    if (!endRes.valid) errorKeys.add('invalidDateSheetError');
-
-    const iqamaNumber = cellToString(mappedRaw.iqamaNumber);
-    if (iqamaNumber && !/^\d{10}$/.test(iqamaNumber)) {
-      errorKeys.add('invalidIqamaSheetError');
-    }
-
-    const bankCode = cellToString(mappedRaw.bankCode).toUpperCase();
-    if (bankCode && !/^[A-Z0-9]{3,4}$/.test(bankCode)) {
-      errorKeys.add('invalidBankCodeSheetError');
-    }
-
-    const ibanNumber = cellToString(mappedRaw.ibanNumber).replace(/\s+/g, '').toUpperCase();
-    if (ibanNumber && !/^SA[A-Z0-9]{22}$/.test(ibanNumber)) {
-      errorKeys.add('invalidIbanSheetError');
-    }
-
-    const basicSalary = parseNumericCell(mappedRaw.basicSalary, 0);
-    const housingAllowance = parseNumericCell(mappedRaw.housingAllowance, 0);
-    const otherAllowances = parseNumericCell(mappedRaw.otherAllowances, 0);
-    const disabled = parseBooleanCell(mappedRaw.disabled, false);
-
-    const userData: Partial<User> = {
-      name,
-      email,
-      employeeId,
-      department,
-      role,
-      workflowRoles,
-      grossSalary,
-      standardHours,
-      disableOvertime,
-      disableDeductions,
-      isOnLeave,
-      leaveStartDate: startRes.value,
-      leaveEndDate: endRes.value,
-      iqamaNumber: iqamaNumber || undefined,
-      bankCode: bankCode || undefined,
-      ibanNumber: ibanNumber || undefined,
-      basicSalary,
-      housingAllowance,
-      otherAllowances,
-      disabled
     };
 
-    const errorList = Array.from(errorKeys);
-    rows.push({
-      rowNumber: r + 1,
-      raw: displayRaw,
-      userData,
-      password,
-      errorKeys: errorList,
-      valid: errorList.length === 0
+    colIndexMap.forEach((fieldKey) => {
+      const cell = rowCells.get(fieldKey);
+      displayRaw[fieldKey] = cell?.text || '';
+      if (cell) {
+        const allowPhonePlus = fieldKey === 'mobileNumber';
+        if (cell.hasFormula || isDangerousFormulaText(cell.text, allowPhonePlus)) {
+          addIssue('formulaNotAllowedError', fieldKey);
+        }
+      }
     });
+
+    const empIdRaw = rowCells.get('employeeId')?.text || '';
+    const nameRaw = rowCells.get('name')?.text || '';
+    const emailRaw = (rowCells.get('email')?.text || '').toLowerCase();
+    const mobileRaw = rowCells.get('mobileNumber')?.text || '';
+    const deptRaw = rowCells.get('department')?.text || '';
+    const jobTitleRaw = rowCells.get('jobTitle')?.text || '';
+    const joiningCell = rowCells.get('joiningDate');
+    const joiningRaw = joiningCell?.text || '';
+    const projectsRaw = rowCells.get('assignedProjects')?.text || '';
+    const shiftRaw = rowCells.get('shift')?.text || '';
+    const managerRaw = rowCells.get('reportingManager')?.text || '';
+    const statusRaw = rowCells.get('employmentStatus')?.text || '';
+
+    const normalizedEmpIdKey = empIdRaw.trim().toLowerCase();
+    const normalizedEmailKey = emailRaw.trim().toLowerCase();
+
+    // Check duplicates within uploaded file
+    if (normalizedEmpIdKey) {
+      if (seenEmployeeIdsInSheet.has(normalizedEmpIdKey)) {
+        addIssue('duplicateEmployeeIdInSheet', empIdRaw);
+      }
+      seenEmployeeIdsInSheet.add(normalizedEmpIdKey);
+    }
+    if (normalizedEmailKey) {
+      if (seenEmailsInSheet.has(normalizedEmailKey)) {
+        addIssue('duplicateEmailInSheet', emailRaw);
+      }
+      seenEmailsInSheet.add(normalizedEmailKey);
+    }
+
+    if (emailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
+      addIssue('invalidEmailSheetError', emailRaw);
+    }
+
+    // Resolve existing user match
+    const matchByEmpId = normalizedEmpIdKey ? existingByEmployeeId.get(normalizedEmpIdKey) : undefined;
+    const matchByEmail = normalizedEmailKey ? existingByEmail.get(normalizedEmailKey) : undefined;
+
+    let matchedExisting: User | undefined;
+    if (mode === 'add_only') {
+      if (matchByEmpId) {
+        addIssue('employeeIdAlreadyExistsError', empIdRaw);
+      }
+      if (matchByEmail) {
+        addIssue('emailAlreadyExistsError', emailRaw);
+      }
+    } else {
+      if (matchByEmpId && matchByEmail && matchByEmpId.id !== matchByEmail.id) {
+        addIssue('identityConflictError', `${empIdRaw} / ${emailRaw}`);
+      } else {
+        matchedExisting = matchByEmpId || matchByEmail;
+        if (matchedExisting) {
+          if (
+            normalizedEmpIdKey &&
+            (matchedExisting.employeeId || '').trim().toLowerCase() !== normalizedEmpIdKey
+          ) {
+            addIssue('immutableIdentityMismatchError', empIdRaw);
+          }
+          if (
+            normalizedEmailKey &&
+            (matchedExisting.email || '').trim().toLowerCase() !== normalizedEmailKey
+          ) {
+            addIssue('immutableIdentityMismatchError', emailRaw);
+          }
+        }
+      }
+    }
+
+    const isUpdate = Boolean(mode === 'update_existing' && matchedExisting);
+
+    // Check required fields
+    if (!isUpdate) {
+      if (!empIdRaw.trim() || !nameRaw.trim() || !emailRaw.trim()) {
+        addIssue('missingRequiredFieldError');
+      }
+      if (
+        isClearToken(empIdRaw) ||
+        isClearToken(nameRaw) ||
+        isClearToken(emailRaw) ||
+        isClearToken(deptRaw) ||
+        isClearToken(statusRaw)
+      ) {
+        addIssue('cannotClearRequiredFieldError');
+      }
+    } else {
+      if (
+        isClearToken(empIdRaw) ||
+        isClearToken(nameRaw) ||
+        isClearToken(emailRaw) ||
+        isClearToken(deptRaw) ||
+        isClearToken(statusRaw)
+      ) {
+        addIssue('cannotClearRequiredFieldError');
+      }
+    }
+
+    // Mobile number
+    const mobileCleared = isClearToken(mobileRaw);
+    const mobileParsed = mobileCleared
+      ? { value: '', valid: true }
+      : normalizeMobileNumber(mobileRaw);
+    if (!mobileParsed.valid) {
+      addIssue('invalidMobileSheetError', mobileRaw);
+    }
+
+    // Department
+    const deptParsed =
+      !deptRaw.trim() || isClearToken(deptRaw)
+        ? { value: undefined, valid: true }
+        : resolveDepartment(deptRaw, allowedDepartments);
+    if (!deptParsed.valid) {
+      addIssue('unknownDepartmentError', deptRaw);
+    }
+
+    // Joining Date
+    const joiningCleared = isClearToken(joiningRaw);
+    const joiningInput =
+      joiningCell && typeof joiningCell.rawValue === 'number'
+        ? joiningCell.rawValue
+        : joiningRaw;
+    const joiningRes = joiningCleared
+      ? { value: undefined, valid: true }
+      : normalizeSpreadsheetDate(joiningInput);
+    if (!joiningRes.valid) {
+      addIssue('invalidDateSheetError', joiningRaw);
+    }
+
+    // Projects
+    const projectsCleared = isClearToken(projectsRaw);
+    const projectsResolved =
+      !projectsRaw.trim() || projectsCleared
+        ? { ids: [] as string[], names: [] as string[], unknownTokens: [] as string[], ambiguousTokens: [] as string[] }
+        : resolveProjectsCell(projectsRaw, projects);
+    for (const unk of projectsResolved.unknownTokens) {
+      addIssue('unknownProjectError', unk);
+    }
+    for (const amb of projectsResolved.ambiguousTokens) {
+      addIssue('ambiguousProjectError', amb);
+    }
+
+    // Shift
+    const shiftCleared = isClearToken(shiftRaw);
+    const shiftResolved =
+      !shiftRaw.trim() || shiftCleared
+        ? { status: 'empty' as const }
+        : resolveShiftCell(shiftRaw, shifts);
+    if (shiftResolved.status === 'unknown') {
+      addIssue('unknownShiftError', shiftRaw);
+    } else if (shiftResolved.status === 'ambiguous') {
+      addIssue('ambiguousShiftError', shiftRaw);
+    }
+
+    // Reporting Manager
+    const managerCleared = isClearToken(managerRaw);
+    const normalizedManagerToken = managerRaw.trim().toLowerCase();
+    const isSelfManagerInput =
+      Boolean(normalizedManagerToken) &&
+      !managerCleared &&
+      ((normalizedEmpIdKey && normalizedManagerToken === normalizedEmpIdKey) ||
+        (normalizedEmailKey && normalizedManagerToken === normalizedEmailKey) ||
+        (matchedExisting &&
+          (normalizedManagerToken === matchedExisting.id.toLowerCase() ||
+            (matchedExisting.employeeId &&
+              normalizedManagerToken === matchedExisting.employeeId.trim().toLowerCase()) ||
+            (matchedExisting.email &&
+              normalizedManagerToken === matchedExisting.email.trim().toLowerCase()))));
+
+    const managerResolved =
+      !managerRaw.trim() || managerCleared || isSelfManagerInput
+        ? { status: 'empty' as const }
+        : resolveManagerCell(managerRaw, existingUsers);
+    if (isSelfManagerInput) {
+      addIssue('selfManagerError', managerRaw);
+    } else if (managerResolved.status === 'unknown') {
+      addIssue('unknownManagerError', managerRaw);
+    } else if (managerResolved.status === 'ambiguous') {
+      addIssue('ambiguousManagerError', managerRaw);
+    } else if (managerResolved.status === 'matched' && managerResolved.manager) {
+      const m = managerResolved.manager;
+      if (
+        (matchedExisting && m.id === matchedExisting.id) ||
+        (normalizedEmpIdKey && (m.employeeId || '').trim().toLowerCase() === normalizedEmpIdKey) ||
+        (normalizedEmailKey && (m.email || '').trim().toLowerCase() === normalizedEmailKey)
+      ) {
+        addIssue('selfManagerError', managerRaw);
+      }
+    }
+
+    // Employment Status
+    const statusRes = parseEmploymentStatusCell(statusRaw);
+    if (!statusRes.valid) {
+      addIssue('invalidEmploymentStatusError', statusRaw);
+    }
+
+    const errorKeys = issues.map((i) => i.key);
+
+    if (!isUpdate) {
+      const userData: Partial<User> = {
+        employeeId: empIdRaw.trim(),
+        name: nameRaw.trim(),
+        email: emailRaw.trim(),
+        department: deptParsed.value || 'Operations',
+        role: 'employee',
+        workflowRoles: [],
+        disabled: statusRes.disabled,
+        activationStatus: statusRes.activationStatus,
+        ...(mobileParsed.value ? { mobileNumber: mobileParsed.value } : {}),
+        ...(jobTitleRaw.trim() && !isClearToken(jobTitleRaw) ? { jobTitle: jobTitleRaw.trim() } : {}),
+        ...(joiningRes.value ? { joiningDate: joiningRes.value } : {}),
+        ...(managerResolved.manager
+          ? { managerId: managerResolved.manager.id, managerName: managerResolved.manager.name }
+          : {}),
+      };
+
+      const valid = issues.length === 0;
+      rows.push({
+        rowNumber: r + 1,
+        action: valid ? 'create' : 'invalid',
+        raw: displayRaw,
+        userData,
+        assignedProjectIds: projectsResolved.ids,
+        assignedProjectNames: projectsResolved.names,
+        assignedShiftId: shiftResolved.shift ? shiftResolved.shift.id : undefined,
+        assignedShiftName: shiftResolved.shift?.name,
+        proposedChanges: [],
+        errors: issues,
+        errorKeys,
+        valid,
+      });
+    } else if (matchedExisting) {
+      const proposedChanges: ProposedFieldChange[] = [];
+      const updates: Partial<User> = {};
+      const clearFields: ClearableEmployeeField[] = [];
+
+      // Name
+      if (nameRaw.trim() && nameRaw.trim() !== (matchedExisting.name || '').trim()) {
+        updates.name = nameRaw.trim();
+        proposedChanges.push({
+          field: 'name',
+          labelKey: 'fullLegalName',
+          oldValue: matchedExisting.name || '—',
+          newValue: nameRaw.trim(),
+        });
+      }
+
+      // Mobile
+      if (mobileCleared) {
+        if (matchedExisting.mobileNumber) {
+          clearFields.push('mobileNumber');
+          proposedChanges.push({
+            field: 'mobileNumber',
+            labelKey: 'mobileNumberLabel',
+            oldValue: matchedExisting.mobileNumber,
+            newValue: CLEAR_FIELD_TOKEN,
+            isClear: true,
+          });
+        }
+      } else if (mobileRaw.trim() && mobileParsed.value !== (matchedExisting.mobileNumber || '')) {
+        updates.mobileNumber = mobileParsed.value;
+        proposedChanges.push({
+          field: 'mobileNumber',
+          labelKey: 'mobileNumberLabel',
+          oldValue: matchedExisting.mobileNumber || '—',
+          newValue: mobileParsed.value,
+        });
+      }
+
+      // Department
+      if (deptRaw.trim() && deptParsed.value && deptParsed.value !== (matchedExisting.department || '')) {
+        updates.department = deptParsed.value;
+        proposedChanges.push({
+          field: 'department',
+          labelKey: 'department',
+          oldValue: matchedExisting.department || '—',
+          newValue: deptParsed.value,
+        });
+      }
+
+      // Job Title
+      if (isClearToken(jobTitleRaw)) {
+        if (matchedExisting.jobTitle) {
+          clearFields.push('jobTitle');
+          proposedChanges.push({
+            field: 'jobTitle',
+            labelKey: 'jobTitleLabel',
+            oldValue: matchedExisting.jobTitle,
+            newValue: CLEAR_FIELD_TOKEN,
+            isClear: true,
+          });
+        }
+      } else if (jobTitleRaw.trim() && jobTitleRaw.trim() !== (matchedExisting.jobTitle || '').trim()) {
+        updates.jobTitle = jobTitleRaw.trim();
+        proposedChanges.push({
+          field: 'jobTitle',
+          labelKey: 'jobTitleLabel',
+          oldValue: matchedExisting.jobTitle || '—',
+          newValue: jobTitleRaw.trim(),
+        });
+      }
+
+      // Joining Date
+      if (joiningCleared) {
+        if (matchedExisting.joiningDate) {
+          clearFields.push('joiningDate');
+          proposedChanges.push({
+            field: 'joiningDate',
+            labelKey: 'joiningDateLabel',
+            oldValue: matchedExisting.joiningDate,
+            newValue: CLEAR_FIELD_TOKEN,
+            isClear: true,
+          });
+        }
+      } else if (joiningRaw.trim() && joiningRes.value && joiningRes.value !== (matchedExisting.joiningDate || '')) {
+        updates.joiningDate = joiningRes.value;
+        proposedChanges.push({
+          field: 'joiningDate',
+          labelKey: 'joiningDateLabel',
+          oldValue: matchedExisting.joiningDate || '—',
+          newValue: joiningRes.value,
+        });
+      }
+
+      // Assigned Projects
+      const existingProjectsForUser = projects.filter((p) =>
+        (p.assignedUserIds || []).includes(matchedExisting.id)
+      );
+      const existingProjectIds = existingProjectsForUser.map((p) => p.id).sort();
+      let assignedProjectIds: string[] | undefined;
+      let assignedProjectNames: string[] | undefined = existingProjectsForUser.map((p) => p.name);
+
+      if (projectsCleared) {
+        if (existingProjectIds.length > 0) {
+          clearFields.push('assignedProjects');
+          assignedProjectIds = [];
+          assignedProjectNames = [];
+          proposedChanges.push({
+            field: 'assignedProjects',
+            labelKey: 'assignedProjectsLabel',
+            oldValue: existingProjectsForUser.map((p) => p.name).join('; ') || '—',
+            newValue: CLEAR_FIELD_TOKEN,
+            isClear: true,
+          });
+        }
+      } else if (projectsRaw.trim()) {
+        const nextSorted = [...projectsResolved.ids].sort();
+        const same =
+          nextSorted.length === existingProjectIds.length &&
+          nextSorted.every((id, i) => id === existingProjectIds[i]);
+        if (!same) {
+          assignedProjectIds = projectsResolved.ids;
+          assignedProjectNames = projectsResolved.names;
+          proposedChanges.push({
+            field: 'assignedProjects',
+            labelKey: 'assignedProjectsLabel',
+            oldValue: existingProjectsForUser.map((p) => p.name).join('; ') || '—',
+            newValue: projectsResolved.names.join('; ') || '—',
+          });
+        }
+      }
+
+      // Shift
+      const existingShift = shifts.find((s) =>
+        (s.assignedUserIds || []).includes(matchedExisting.id)
+      );
+      let assignedShiftId: string | null | undefined;
+      let assignedShiftName: string | undefined = existingShift?.name;
+
+      if (shiftCleared) {
+        if (existingShift) {
+          clearFields.push('shift');
+          assignedShiftId = null;
+          assignedShiftName = undefined;
+          proposedChanges.push({
+            field: 'shift',
+            labelKey: 'shiftScheduleLabel',
+            oldValue: existingShift.name,
+            newValue: CLEAR_FIELD_TOKEN,
+            isClear: true,
+          });
+        }
+      } else if (shiftRaw.trim() && shiftResolved.shift && shiftResolved.shift.id !== existingShift?.id) {
+        assignedShiftId = shiftResolved.shift.id;
+        assignedShiftName = shiftResolved.shift.name;
+        proposedChanges.push({
+          field: 'shift',
+          labelKey: 'shiftScheduleLabel',
+          oldValue: existingShift?.name || '—',
+          newValue: shiftResolved.shift.name,
+        });
+      }
+
+      // Reporting Manager
+      if (managerCleared) {
+        if (matchedExisting.managerId) {
+          clearFields.push('reportingManager');
+          proposedChanges.push({
+            field: 'reportingManager',
+            labelKey: 'reportingManagerLabel',
+            oldValue: matchedExisting.managerName || matchedExisting.managerId,
+            newValue: CLEAR_FIELD_TOKEN,
+            isClear: true,
+          });
+        }
+      } else if (
+        managerRaw.trim() &&
+        managerResolved.manager &&
+        managerResolved.manager.id !== (matchedExisting.managerId || '')
+      ) {
+        updates.managerId = managerResolved.manager.id;
+        updates.managerName = managerResolved.manager.name;
+        proposedChanges.push({
+          field: 'reportingManager',
+          labelKey: 'reportingManagerLabel',
+          oldValue: matchedExisting.managerName || '—',
+          newValue: managerResolved.manager.name,
+        });
+      }
+
+      // Employment Status
+      if (statusRaw.trim() && statusRes.valid) {
+        const nextStatus = statusRes.disabled ? 'suspended' : 'active';
+        const prevStatus = formatUserStatusDisplay(matchedExisting);
+        if (nextStatus !== prevStatus) {
+          updates.disabled = statusRes.disabled;
+          updates.activationStatus = statusRes.activationStatus;
+          proposedChanges.push({
+            field: 'employmentStatus',
+            labelKey: 'employmentStatusLabel',
+            oldValue: prevStatus,
+            newValue: nextStatus,
+          });
+        }
+      }
+
+      const valid = issues.length === 0;
+      const action = !valid ? 'invalid' : proposedChanges.length > 0 ? 'update' : 'unchanged';
+
+      rows.push({
+        rowNumber: r + 1,
+        action,
+        existingUserId: matchedExisting.id,
+        raw: displayRaw,
+        userData: {
+          ...matchedExisting,
+          ...updates,
+        },
+        updatePayload: {
+          updates,
+          clearFields,
+        },
+        assignedProjectIds,
+        assignedProjectNames,
+        assignedShiftId,
+        assignedShiftName,
+        proposedChanges,
+        errors: issues,
+        errorKeys,
+        valid,
+      });
+    }
   }
 
-  const validCount = rows.filter((r) => r.valid).length;
+  const newCount = rows.filter((r) => r.action === 'create').length;
+  const updateCount = rows.filter((r) => r.action === 'update').length;
+  const unchangedCount = rows.filter((r) => r.action === 'unchanged').length;
+  const invalidCount = rows.filter((r) => !r.valid).length;
+
   return {
     rows,
     totalRows: rows.length,
-    validCount,
-    invalidCount: rows.length - validCount
+    newCount,
+    updateCount,
+    unchangedCount,
+    validCount: newCount + updateCount,
+    invalidCount,
+    detectedSheetName: targetSheetName,
   };
 };
 
-export const buildEmployeeTemplateWorkbook = (): XLSX.WorkBook => {
+export const buildEmployeeTemplateWorkbook = (context: TemplateWorkbookContext = {}): XLSX.WorkBook => {
   const wb = XLSX.utils.book_new();
+  const isArabic = context.language === 'ar';
 
-  const headers = [...EMPLOYEE_IMPORT_HEADERS];
-  const sampleRows = [
-    [
-      'Ahmed Al-Mansoor',
-      'ahmed.mansoor@company.com',
-      'Pass1234',
-      'EMP-101',
-      'Operations',
-      'employee',
-      'supervisor',
-      8500,
-      208,
-      'false',
-      'false',
-      'false',
-      '',
-      '',
-      '1023456789',
-      'RJHI',
-      'SA0380000000608010167519',
-      6000,
-      1500,
-      1000,
-      'false'
-    ],
-    [
-      'Sara Al-Otaibi',
-      'sara.otaibi@company.com',
-      'Pass5678',
-      'EMP-102',
-      'Engineering',
-      'admin',
-      'project_manager,hr_manager',
-      14000,
-      0,
-      'true',
-      'false',
-      'false',
-      '',
-      '',
-      '1098765432',
-      'SNB',
-      'SA4420000001234567891234',
-      10000,
-      2500,
-      1500,
-      'false'
-    ]
-  ];
+  const headers = EMPLOYEE_IMPORT_HEADERS.map((key) =>
+    isArabic ? EMPLOYEE_IMPORT_HEADERS_AR[key] : key
+  );
 
-  const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
+  // Keep Employees sheet clean (headers only) so example rows are never accidentally imported
+  const ws = XLSX.utils.aoa_to_sheet([headers]);
   ws['!cols'] = [
-    { wch: 22 }, // name
+    { wch: 15 }, // employeeId
+    { wch: 24 }, // name
     { wch: 28 }, // email
-    { wch: 14 }, // password
-    { wch: 13 }, // employeeId
-    { wch: 15 }, // department
-    { wch: 12 }, // role
-    { wch: 26 }, // workflowRoles
-    { wch: 13 }, // grossSalary
-    { wch: 14 }, // standardHours
-    { wch: 15 }, // disableOvertime
-    { wch: 17 }, // disableDeductions
-    { wch: 12 }, // isOnLeave
-    { wch: 15 }, // leaveStartDate
-    { wch: 15 }, // leaveEndDate
-    { wch: 16 }, // iqamaNumber
-    { wch: 11 }, // bankCode
-    { wch: 28 }, // ibanNumber
-    { wch: 13 }, // basicSalary
-    { wch: 17 }, // housingAllowance
-    { wch: 16 }, // otherAllowances
-    { wch: 11 }  // disabled
+    { wch: 18 }, // mobileNumber
+    { wch: 16 }, // department
+    { wch: 20 }, // jobTitle
+    { wch: 15 }, // joiningDate
+    { wch: 30 }, // assignedProjects
+    { wch: 20 }, // shift
+    { wch: 22 }, // reportingManager
+    { wch: 18 }, // employmentStatus
   ];
+
+  // Format sensitive text columns (@) across first 500 rows to protect leading zeros & '+'
+  const textColIndices = [0, 3, 6]; // employeeId, mobileNumber, joiningDate
+  for (let r = 1; r <= 50; r++) {
+    for (const c of textColIndices) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      if (!ws[addr]) {
+        ws[addr] = { t: 's', v: '', z: '@' };
+      } else {
+        ws[addr].z = '@';
+      }
+    }
+  }
 
   XLSX.utils.book_append_sheet(wb, ws, 'Employees');
 
-  const instructionsRows = [
-    ['Field / الحقل', 'Required? / إلزامي؟', 'Accepted Values & Format / القيم والصيغة المقبولة'],
-    ['name', 'Yes / نعم', 'Full legal name / الاسم القانوني الكامل'],
-    ['email', 'Yes / نعم', 'Unique work email address / البريد الإلكتروني الفريد'],
-    ['password', 'Yes / نعم', 'Minimum 6 characters / 6 أحرف على الأقل'],
-    ['employeeId', 'Yes / نعم', 'Staff ID e.g. EMP-101 / الرقم الوظيفي'],
-    ['department', 'No / لا', 'Operations, Engineering, Management, Security or custom (default: Operations)'],
-    ['role', 'No / لا', 'employee (default) or admin'],
-    ['workflowRoles', 'No / لا', 'Comma-separated: supervisor, project_manager, hr_manager, procurement_officer, purchase_representative, finance_manager, admin'],
-    ['grossSalary', 'No / لا', 'Monthly gross salary in SAR (number) / إجمالي الراتب بالريال'],
-    ['standardHours', 'No / لا', 'Monthly target hours, 0 = Global default / الساعات الشهرية القياسية'],
-    ['disableOvertime', 'No / لا', 'true or false (default: true)'],
-    ['disableDeductions', 'No / لا', 'true or false (default: false)'],
-    ['isOnLeave', 'No / لا', 'true or false (default: false)'],
-    ['leaveStartDate', 'No / لا', 'YYYY-MM-DD (optional)'],
-    ['leaveEndDate', 'No / لا', 'YYYY-MM-DD (optional)'],
-    ['iqamaNumber', 'No / لا', '10-digit National ID / Iqama (optional)'],
-    ['bankCode', 'No / لا', 'Bank short code: RJHI, SNB, INMA, RIBL, ALBI, ANB, BSF, SAB'],
-    ['ibanNumber', 'No / لا', '24 chars starting with SA (optional)'],
-    ['basicSalary', 'No / لا', 'WPS Basic salary component (number)'],
-    ['housingAllowance', 'No / لا', 'WPS Housing allowance component (number)'],
-    ['otherAllowances', 'No / لا', 'WPS Other allowances component (number)'],
-    ['disabled', 'No / لا', 'true or false — suspend account on creation (default: false)']
+  // Sheet 2: Company-scoped Reference Data
+  const refRows: any[][] = [
+    ['PROJECTS (Use Project ID or exact Project Name; separate multiple with ;)'],
+    ['Project ID', 'Project Name'],
+    ...(context.projects && context.projects.length > 0
+      ? context.projects.map((p) => [p.id, p.name])
+      : [['(No projects configured yet)', 'Create projects in Worksite settings first']]),
+    [],
+    ['SHIFTS (Use Shift ID or exact Shift Name)'],
+    ['Shift ID', 'Shift Name', 'Timing'],
+    ...(context.shifts && context.shifts.length > 0
+      ? context.shifts.map((s) => [s.id, s.name, `${s.startTime} - ${s.endTime}`])
+      : [['(No shifts configured yet)', 'Using company default schedule', '']]),
+    [],
+    ['DEPARTMENTS'],
+    ['Accepted Department Names'],
+    ...Array.from(
+      new Set([
+        ...CANONICAL_DEPARTMENTS,
+        ...(context.departments || []),
+        ...(context.users || []).map((u) => u.department).filter(Boolean),
+      ])
+    ).map((d) => [d]),
+    [],
+    ['REPORTING MANAGERS (Use Employee ID or Email to avoid name ambiguity)'],
+    ['Employee ID', 'Full Name', 'Email', 'Department'],
+    ...(context.users && context.users.length > 0
+      ? context.users.map((u) => [u.employeeId, u.name, u.email, u.department])
+      : [['(No existing staff yet)', '', '', '']]),
+    [],
+    ['EMPLOYMENT STATUS'],
+    ['Accepted Values', 'Description'],
+    ['active', 'Active employee account (can access workspace)'],
+    ['suspended', 'Suspended / inactive employee account'],
+  ];
+  const wsRef = XLSX.utils.aoa_to_sheet(refRows);
+  wsRef['!cols'] = [{ wch: 24 }, { wch: 28 }, { wch: 28 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(wb, wsRef, 'Reference Data');
+
+  // Sheet 3: Bilingual Instructions & Fictional Examples (Never Imported)
+  const instructionsRows: any[][] = [
+    ['TeamFlow Employee Import Guide / دليل استيراد الموظفين'],
+    ['Limits / الحدود', `Max ${MAX_IMPORT_ROWS} rows per file, max 5 MB, .xlsx files only / بحد أقصى ${MAX_IMPORT_ROWS} صفاً و 5 ميجابايت بصيغة .xlsx فقط`],
+    ['Leading Zeros / الأصفار البادئة', 'Keep employeeId and mobileNumber formatted as Text (prefix with \' e.g. \'00421, \'+966501234567) so Excel keeps leading zeros.'],
+    ['Multiple Projects / تعدد المشاريع', 'Separate multiple project IDs or names with semicolon (;) e.g. Tower A; Site B'],
+    ['Update Mode / وضع التحديث', 'Blank cells preserve existing values. Enter [CLEAR] in optional fields (mobileNumber, jobTitle, joiningDate, assignedProjects, shift, reportingManager) to clear them. employeeId and email cannot be changed.'],
+    ['Security / الأمان', 'Passwords, admin privileges, and workflow approval permissions cannot be set via Excel import.'],
+    [],
+    ['Column / العمود', 'Required? / إلزامي؟', 'Accepted Format / الصيغة المقبولة'],
+    ['employeeId / الرقم الوظيفي', 'Yes / نعم', 'Unique company staff ID (preserves leading zeros e.g. 00421)'],
+    ['name / الاسم الكامل', 'Yes / نعم', 'Full employee name (English or Arabic)'],
+    ['email / البريد الإلكتروني', 'Yes (new) / نعم للجديد', 'Unique work email address used for login'],
+    ['mobileNumber / رقم الجوال', 'No / لا', 'Preserve country code and leading zeros e.g. +966501234567 or 0501234567'],
+    ['department / القسم', 'No (default: Operations)', 'Must match an existing company or standard department'],
+    ['jobTitle / المسمى الوظيفي', 'No / لا', 'Employee job title e.g. Site Engineer'],
+    ['joiningDate / تاريخ الالتحاق', 'No / لا', 'YYYY-MM-DD or Excel date cell'],
+    ['assignedProjects / المشاريع المعينة', 'No / لا', 'Project IDs or exact names separated by ; (see Reference Data sheet)'],
+    ['shift / الوردية', 'No / لا', 'Shift ID or exact shift name (see Reference Data sheet)'],
+    ['reportingManager / المدير المباشر', 'No / لا', 'Manager Employee ID, Email, or unique Full Name'],
+    ['employmentStatus / حالة التوظيف', 'No (default: active)', 'active or suspended (نشط / موقوف)'],
+    [],
+    ['FICTIONAL EXAMPLES (For reference only — NOT imported / أمثلة توضيحية لا يتم استيرادها)'],
+    [...EMPLOYEE_IMPORT_HEADERS],
+    [
+      '00421',
+      'Faisal Al-Harbi',
+      'faisal.example@company.invalid',
+      '+966501234567',
+      'Operations',
+      'Site Supervisor',
+      '2025-01-15',
+      'Tower A; Site B',
+      'Morning Shift',
+      '00100',
+      'active',
+    ],
+    [
+      '00422',
+      'سارة العتيبي',
+      'sara.example@company.invalid',
+      '0559876543',
+      'Engineering',
+      'مهندسة مشاريع',
+      '2024-11-01',
+      'Tower A',
+      '',
+      'manager@company.invalid',
+      'active',
+    ],
   ];
   const wsHelp = XLSX.utils.aoa_to_sheet(instructionsRows);
-  wsHelp['!cols'] = [{ wch: 22 }, { wch: 18 }, { wch: 76 }];
+  wsHelp['!cols'] = [{ wch: 30 }, { wch: 24 }, { wch: 68 }, { wch: 18 }];
   XLSX.utils.book_append_sheet(wb, wsHelp, 'Instructions');
 
   return wb;
 };
 
-export const downloadEmployeeImportTemplate = () => {
-  const wb = buildEmployeeTemplateWorkbook();
-  XLSX.writeFile(wb, 'employee-import-template.xlsx');
+export const downloadEmployeeImportTemplate = (context: TemplateWorkbookContext = {}) => {
+  const wb = buildEmployeeTemplateWorkbook(context);
+  XLSX.writeFile(wb, 'teamflow-employee-import-template.xlsx');
+};
+
+const sanitizeCsvCell = (value: unknown): string => {
+  let s = String(value ?? '').replace(/\r?\n/g, ' ');
+  // Neutralize spreadsheet formula execution when opened in Excel
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
+  return `"${s.replace(/"/g, '""')}"`;
+};
+
+export interface ImportErrorReportRow {
+  rowNumber: number;
+  action: string;
+  employeeId: string;
+  name: string;
+  email: string;
+  errors: string;
+}
+
+export const buildErrorReportCsv = (rows: ImportErrorReportRow[]): string => {
+  const headers = ['Row', 'Action', 'Employee ID', 'Name', 'Email', 'Errors'];
+  const lines = [headers.map(sanitizeCsvCell).join(',')];
+  for (const row of rows) {
+    lines.push(
+      [
+        row.rowNumber,
+        row.action,
+        row.employeeId,
+        row.name,
+        row.email,
+        row.errors,
+      ]
+        .map(sanitizeCsvCell)
+        .join(',')
+    );
+  }
+  return '\uFEFF' + lines.join('\r\n');
+};
+
+export const downloadImportErrorReport = (rows: ImportErrorReportRow[], baseFileName = 'import-errors') => {
+  const csv = buildErrorReportCsv(rows);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${baseFileName.replace(/\.xlsx$/i, '')}-errors.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };

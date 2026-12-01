@@ -11,12 +11,16 @@ import {
 } from '../types';
 
 export const APPROVAL_ROLES: { value: ApprovalRole; labelKey: string; defaultLabel: string }[] = [
-  { value: 'supervisor', labelKey: 'roleSupervisor', defaultLabel: 'Site / Direct Supervisor' },
-  { value: 'project_manager', labelKey: 'roleProjectManager', defaultLabel: 'Project Manager' },
+  { value: 'employee_manager', labelKey: 'roleEmployeeManager', defaultLabel: "Employee's Manager" },
   { value: 'hr_manager', labelKey: 'roleHrManager', defaultLabel: 'HR Manager' },
-  { value: 'procurement_officer', labelKey: 'roleProcurementOfficer', defaultLabel: 'Procurement Officer' },
-  { value: 'purchase_representative', labelKey: 'rolePurchaseRepresentative', defaultLabel: 'Purchase Representative' },
   { value: 'finance_manager', labelKey: 'roleFinanceManager', defaultLabel: 'Finance Manager' },
+  { value: 'purchase_representative', labelKey: 'rolePurchaseRepresentative', defaultLabel: 'Purchase Rep' },
+  { value: 'store_manager', labelKey: 'roleStoreManager', defaultLabel: 'Store Manager' },
+  { value: 'project_manager', labelKey: 'roleProjectManager', defaultLabel: 'Project Manager' },
+  { value: 'projects_director', labelKey: 'roleProjectsDirector', defaultLabel: 'Projects Director' },
+  { value: 'ceo', labelKey: 'roleCeo', defaultLabel: 'CEO' },
+  { value: 'supervisor', labelKey: 'roleSupervisor', defaultLabel: 'Site / Direct Supervisor' },
+  { value: 'procurement_officer', labelKey: 'roleProcurementOfficer', defaultLabel: 'Procurement Officer' },
   { value: 'admin', labelKey: 'roleCompanyAdmin', defaultLabel: 'Company Admin' },
 ];
 
@@ -242,7 +246,15 @@ export function canUserActOnRequest(
   return userMatchesStepRequirement(activeStep, user);
 }
 
-export function initializeRequestStepsFromWorkflow(workflow: ApprovalWorkflow): {
+export interface WorkflowInitializationOptions {
+  requesterManagerId?: string;
+  requesterManagerName?: string;
+}
+
+export function initializeRequestStepsFromWorkflow(
+  workflow: ApprovalWorkflow,
+  options?: WorkflowInitializationOptions
+): {
   steps: RequestApprovalStep[];
   currentStepIndex: number;
   currentStepTitle: string;
@@ -257,18 +269,33 @@ export function initializeRequestStepsFromWorkflow(workflow: ApprovalWorkflow): 
     throw new Error(`Workflows cannot exceed ${MAX_WORKFLOW_STEPS} approval steps.`);
   }
 
+  const managerId = options?.requesterManagerId?.trim() || '';
+  const managerName = options?.requesterManagerName?.trim() || '';
+
   const ordered = [...workflow.steps].sort((a, b) => a.stepOrder - b.stepOrder);
-  const steps: RequestApprovalStep[] = ordered.map((s, idx) => ({
-    id: s.id || `step-${idx + 1}`,
-    stepOrder: idx + 1,
-    title: s.title.trim(),
-    requiredRole: s.requiredRole,
-    ...(s.specificUserId ? { specificUserId: s.specificUserId } : {}),
-    ...(s.specificUserName ? { specificUserName: s.specificUserName } : {}),
-    allowAdminOverride: Boolean(s.allowAdminOverride),
-    ...(typeof s.slaHours === 'number' && s.slaHours > 0 ? { slaHours: s.slaHours } : {}),
-    status: idx === 0 ? 'pending' : 'waiting',
-  }));
+  const steps: RequestApprovalStep[] = ordered.map((s, idx) => {
+    const resolvedSpecificUserId =
+      s.specificUserId?.trim() ||
+      (s.requiredRole === 'employee_manager' && managerId ? managerId : undefined);
+    const resolvedSpecificUserName =
+      s.specificUserId?.trim()
+        ? s.specificUserName
+        : s.requiredRole === 'employee_manager' && managerId
+          ? managerName || s.specificUserName
+          : s.specificUserName;
+
+    return {
+      id: s.id || `step-${idx + 1}`,
+      stepOrder: idx + 1,
+      title: s.title.trim(),
+      requiredRole: s.requiredRole,
+      ...(resolvedSpecificUserId ? { specificUserId: resolvedSpecificUserId } : {}),
+      ...(resolvedSpecificUserName ? { specificUserName: resolvedSpecificUserName } : {}),
+      allowAdminOverride: Boolean(s.allowAdminOverride),
+      ...(typeof s.slaHours === 'number' && s.slaHours > 0 ? { slaHours: s.slaHours } : {}),
+      status: idx === 0 ? 'pending' : 'waiting',
+    };
+  });
 
   const first = steps[0];
   return {
@@ -348,11 +375,15 @@ export function applyStepDecision<T extends BaseRequestRecord>(
   const idx = request.currentStepIndex;
   const currentStep = request.steps[idx];
   const actorRoles = getUserEffectiveApprovalRoles(actor);
+  const isSpecificAssignee =
+    Boolean(currentStep.specificUserId) && actor.id === currentStep.specificUserId!.trim();
   const resolvedActorRole = actorRoles.includes(currentStep.requiredRole)
     ? currentStep.requiredRole
-    : actor.role === 'admin'
-      ? 'admin'
-      : actorRoles[0] || actor.role;
+    : isSpecificAssignee
+      ? currentStep.requiredRole
+      : actor.role === 'admin'
+        ? 'admin'
+        : actorRoles[0] || actor.role;
 
   const updatedSteps: RequestApprovalStep[] = request.steps.map((step, i) => {
     if (i !== idx) return step;
@@ -507,7 +538,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
     {
       companyId,
       name: 'Standard Employee Approval',
-      description: 'Direct supervisor review followed by HR verification and final admin sign-off.',
+      description: "Employee's Manager review, followed by HR, Finance, and CEO approval.",
       requestCategory: 'employee',
       isDefault: true,
       active: true,
@@ -516,15 +547,15 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
         {
           id: 'emp-step-1',
           stepOrder: 1,
-          title: 'Supervisor Review',
-          requiredRole: 'supervisor',
+          title: "Employee's Manager Approval",
+          requiredRole: 'employee_manager',
           allowAdminOverride: true,
           slaHours: 24,
         },
         {
           id: 'emp-step-2',
           stepOrder: 2,
-          title: 'HR Verification',
+          title: 'HR Approval',
           requiredRole: 'hr_manager',
           allowAdminOverride: true,
           slaHours: 24,
@@ -532,8 +563,16 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
         {
           id: 'emp-step-3',
           stepOrder: 3,
-          title: 'Final Admin Approval',
-          requiredRole: 'admin',
+          title: 'Finance Approval',
+          requiredRole: 'finance_manager',
+          allowAdminOverride: true,
+          slaHours: 24,
+        },
+        {
+          id: 'emp-step-4',
+          stepOrder: 4,
+          title: 'CEO Approval',
+          requiredRole: 'ceo',
           allowAdminOverride: true,
           slaHours: 48,
         },
@@ -560,8 +599,8 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
     },
     {
       companyId,
-      name: 'Site Material Requisition',
-      description: 'Project Manager validation, Procurement pricing check, and Finance release.',
+      name: 'Standard Material Requisition',
+      description: 'Purchase Rep review, Store Manager check, Project Manager sign-off, Projects Director approval, and CEO final authorization.',
       requestCategory: 'material',
       isDefault: true,
       active: true,
@@ -570,24 +609,40 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
         {
           id: 'mat-step-1',
           stepOrder: 1,
-          title: 'Project Manager Sign-off',
-          requiredRole: 'project_manager',
+          title: 'Purchase Rep Review',
+          requiredRole: 'purchase_representative',
           allowAdminOverride: true,
           slaHours: 24,
         },
         {
           id: 'mat-step-2',
           stepOrder: 2,
-          title: 'Procurement Verification',
-          requiredRole: 'procurement_officer',
+          title: 'Store Manager Verification',
+          requiredRole: 'store_manager',
           allowAdminOverride: true,
           slaHours: 24,
         },
         {
           id: 'mat-step-3',
           stepOrder: 3,
-          title: 'Finance Approval',
-          requiredRole: 'finance_manager',
+          title: 'Project Manager Sign-off',
+          requiredRole: 'project_manager',
+          allowAdminOverride: true,
+          slaHours: 24,
+        },
+        {
+          id: 'mat-step-4',
+          stepOrder: 4,
+          title: 'Projects Director Approval',
+          requiredRole: 'projects_director',
+          allowAdminOverride: true,
+          slaHours: 24,
+        },
+        {
+          id: 'mat-step-5',
+          stepOrder: 5,
+          title: 'CEO Approval',
+          requiredRole: 'ceo',
           allowAdminOverride: true,
           slaHours: 48,
         },
@@ -605,16 +660,16 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
         {
           id: 'mat-urg-1',
           stepOrder: 1,
-          title: 'Site Supervisor / PM Check',
-          requiredRole: 'supervisor',
+          title: 'Project Manager Check',
+          requiredRole: 'project_manager',
           allowAdminOverride: true,
           slaHours: 12,
         },
         {
           id: 'mat-urg-2',
           stepOrder: 2,
-          title: 'Executive / Admin Authorization',
-          requiredRole: 'admin',
+          title: 'CEO Authorization',
+          requiredRole: 'ceo',
           allowAdminOverride: true,
           slaHours: 12,
         },

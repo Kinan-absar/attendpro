@@ -1,12 +1,16 @@
 export type UserRole = 'admin' | 'employee';
 
 export type ApprovalRole =
+  | 'employee_manager'
   | 'supervisor'
   | 'project_manager'
+  | 'projects_director'
   | 'hr_manager'
   | 'finance_manager'
   | 'procurement_officer'
   | 'purchase_representative'
+  | 'store_manager'
+  | 'ceo'
   | 'admin';
 
 export type RequestCategory = 'employee' | 'material';
@@ -240,6 +244,13 @@ export interface User {
   leaveStartDate?: string; // ISO format YYYY-MM-DD
   leaveEndDate?: string;   // ISO format YYYY-MM-DD
 
+  // ── Organizational / HR Profile Fields ──────────────────────────────────────
+  managerId?: string;          // Direct reporting manager UID within company
+  managerName?: string;        // Cached display name of direct reporting manager
+  mobileNumber?: string;       // Mobile number preserving country code & leading zeros
+  jobTitle?: string;           // Job title / designation
+  joiningDate?: string;        // ISO YYYY-MM-DD
+
   // ── WPS / Mudad Fields ──────────────────────────────────────────────────────
   iqamaNumber?: string;        // 10-digit national/iqama ID
   bankCode?: string;           // 4-char bank short code e.g. RJHI
@@ -250,6 +261,23 @@ export interface User {
   // Note: deductions are calculated dynamically from attendance; stored here as
   // a manual override for fixed monthly deductions (e.g. GOSI employee share).
   fixedDeductions?: number;
+}
+
+export interface EmployeeImportAudit {
+  id: string;
+  companyId: string;
+  adminUid: string;
+  adminName: string;
+  adminEmail: string;
+  mode: 'add_only' | 'update_existing';
+  fileName: string;
+  totalRows: number;
+  createdCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  invitationsSentCount: number;
+  createdAt: Date;
 }
 
 export interface Company {

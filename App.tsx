@@ -96,7 +96,7 @@ const Navigation = ({
 
   const links = [
     { path: '/', label: t('navHome'), icon: 'fa-house' },
-    { path: '/requests', label: hasApprovalRole ? t('navRequests') : t('navRequestsOnly'), icon: 'fa-inbox' },
+    { path: '/requests', label: hasApprovalRole || pendingApprovalsCount > 0 ? t('navRequests') : t('navRequestsOnly'), icon: 'fa-inbox' },
     { path: '/history', label: t('navMyLogs'), icon: 'fa-list' },
   ];
 
@@ -232,8 +232,7 @@ const Navigation = ({
           style={{ WebkitOverflowScrolling: 'touch', justifyContent: 'flex-start' }}
         >
           {links.map((link) => {
-            const showPendingBadge =
-              link.path === '/requests' && hasApprovalRole && pendingApprovalsCount > 0;
+            const showPendingBadge = link.path === '/requests' && pendingApprovalsCount > 0;
             return (
               <Link
                 key={link.path}
@@ -378,14 +377,9 @@ const App: React.FC = () => {
       }
     });
 
-    let unsubPending = () => {};
-    if (userHasApprovalRole(user)) {
-      unsubPending = dataService.subscribeToPendingApprovalsCount(user, (count) => {
-        setPendingApprovalsCount(count);
-      });
-    } else {
-      setPendingApprovalsCount(0);
-    }
+    const unsubPending = dataService.subscribeToPendingApprovalsCount(user, (count) => {
+      setPendingApprovalsCount(count);
+    });
 
     return () => {
       unsubNotifs();
@@ -564,7 +558,7 @@ const App: React.FC = () => {
         <Navigation
           user={user}
           notifications={notifications}
-          pendingApprovalsCount={userHasApprovalRole(user) ? pendingApprovalsCount : 0}
+          pendingApprovalsCount={pendingApprovalsCount}
           onLogout={handleLogout}
           onRefreshUser={refreshUser}
           collapsed={sidebarCollapsed}
@@ -576,7 +570,7 @@ const App: React.FC = () => {
             : (sidebarCollapsed ? 'md:pl-20 md:pr-0' : 'md:pl-64 md:pr-0')
         }`}>
           <div className="w-full max-w-6xl mx-auto px-4 md:px-6 pt-6 md:pt-10 min-w-0">
-            <PendingApprovalsBanner count={userHasApprovalRole(user) ? pendingApprovalsCount : 0} />
+            <PendingApprovalsBanner count={pendingApprovalsCount} />
             <Routes>
               <Route path="/" element={<Dashboard user={user} history={history} onAction={refreshData} />} />
               <Route path="/requests" element={<RequestsHub user={user} />} />

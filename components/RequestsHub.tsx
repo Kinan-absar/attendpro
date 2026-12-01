@@ -163,6 +163,14 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   }, [user.id, user.companyId]);
 
   useEffect(() => {
+    const handleAfterPrint = () => {
+      setPrintingRequest(null);
+    };
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (previewFile?.blobUrl && previewFile.blobUrl.startsWith('blob:')) {
         URL.revokeObjectURL(previewFile.blobUrl);
@@ -239,14 +247,16 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   const canViewAllInActiveTab =
     user.role === 'admin' || (categoryTab === 'material' && isPurchaseRep);
 
+  const showApprovalsSection = hasApprovalRole || pendingAllApprovalsCount > 0;
+
   useEffect(() => {
     if (activeTab === 'all' && !canViewAllInActiveTab) {
       setActiveTab('mine');
     }
-    if (activeTab === 'approvals' && !hasApprovalRole) {
+    if (activeTab === 'approvals' && !loading && !showApprovalsSection) {
       setActiveTab('mine');
     }
-  }, [activeTab, canViewAllInActiveTab, hasApprovalRole]);
+  }, [activeTab, canViewAllInActiveTab, loading, showApprovalsSection]);
 
   useEffect(() => {
     const requestedCategory = searchParams.get('category');
@@ -259,7 +269,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       initialTabSelectedRef.current = true;
       return;
     }
-    if (requestedTab === 'approvals' && hasApprovalRole) {
+    if (requestedTab === 'approvals' && (hasApprovalRole || pendingAllApprovalsCount > 0 || loading)) {
       setActiveTab('approvals');
       initialTabSelectedRef.current = true;
       return;
@@ -274,7 +284,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     }
 
     if (!initialTabSelectedRef.current && !loading) {
-      if (hasApprovalRole && pendingAllApprovalsCount > 0 && !searchParams.get('id')) {
+      if (showApprovalsSection && pendingAllApprovalsCount > 0 && !searchParams.get('id')) {
         if (pendingEmpApprovals.length === 0 && pendingMatApprovals.length > 0) {
           setCategoryTab('material');
         } else if (pendingEmpApprovals.length > 0) {
@@ -317,7 +327,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       setCategoryTab(match.category);
       setDecisionNote('');
       setSelectedRequest(match);
-      if (hasApprovalRole && canUserActOnRequest(match, user)) {
+      if (canUserActOnRequest(match, user)) {
         setActiveTab('approvals');
       } else if (match.requesterId === user.id) {
         setActiveTab('mine');
@@ -329,6 +339,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
 
   const closeDetailModal = () => {
     setSelectedRequest(null);
+    setPrintingRequest(null);
     setQuotationVendorName('');
     setQuotationNotes('');
     setSingleSourceReason('');
@@ -341,6 +352,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   };
 
   const openDetailModal = (req: UnifiedRequest) => {
+    setPrintingRequest(null);
     setDecisionNote('');
     setQuotationVendorName('');
     setQuotationNotes('');
@@ -380,16 +392,16 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   );
 
   const stats = useMemo(() => {
-    const scopeList = hasApprovalRole ? currentCategoryRequests : tabMyRequests;
+    const scopeList = showApprovalsSection ? currentCategoryRequests : tabMyRequests;
     return {
-      awaitingMe: hasApprovalRole ? pendingAllApprovalsCount : 0,
+      awaitingMe: showApprovalsSection ? pendingAllApprovalsCount : 0,
       openTotal: scopeList.filter((r) => r.status === 'pending').length,
       approvedTotal: scopeList.filter((r) => r.status === 'approved').length,
       rejectedOrCancelled: scopeList.filter(
         (r) => r.status === 'rejected' || r.status === 'cancelled'
       ).length,
     };
-  }, [hasApprovalRole, pendingAllApprovalsCount, currentCategoryRequests, tabMyRequests]);
+  }, [showApprovalsSection, pendingAllApprovalsCount, currentCategoryRequests, tabMyRequests]);
 
   const userApprovalRoles = useMemo(() => getUserEffectiveApprovalRoles(user), [user]);
 
@@ -703,10 +715,15 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
 
   const handlePrintApprovedRequest = (req: UnifiedRequest, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (req.status !== 'approved') return;
     setPrintingRequest(req);
-    setTimeout(() => {
-      window.print();
-    }, 80);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          window.print();
+        }, 60);
+      });
+    });
   };
 
   const handleDecision = async (decision: 'approve' | 'reject') => {
@@ -954,10 +971,10 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 min-w-0">
           <div className="text-start min-w-0 flex-1">
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              {hasApprovalRole ? t('requestsHubTitle') : t('requestsOnlyTitle')}
+              {showApprovalsSection ? t('requestsHubTitle') : t('requestsOnlyTitle')}
             </h1>
             <p className="text-slate-500 text-sm mt-1 leading-relaxed">
-              {hasApprovalRole ? t('requestsHubSub') : t('requestsOnlySub')}
+              {showApprovalsSection ? t('requestsHubSub') : t('requestsOnlySub')}
               {userAssignedProjects.length > 0 && (
                 <span className="ms-2 text-slate-700 font-semibold inline-block">
                   · {t('yourProjectLabel')}: {userAssignedProjects.map((p) => p.name).join(', ')}
@@ -1002,10 +1019,10 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         {/* SUMMARY KPI ROW */}
         <div
           className={`grid gap-3 w-full ${
-            hasApprovalRole ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'
+            showApprovalsSection ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'
           }`}
         >
-          {hasApprovalRole && (
+          {showApprovalsSection && (
             <div className="bg-white border border-slate-200 rounded-2xl p-4 text-start min-w-0">
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">{t('awaitingMyApproval')}</p>
               <p className="text-2xl font-black text-indigo-600 mt-1 tabular-nums">{stats.awaitingMe}</p>
@@ -1051,7 +1068,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     categoryTab === 'employee' ? 'text-indigo-100' : 'text-slate-400'
                   }`}
                 >
-                  {hasApprovalRole
+                  {showApprovalsSection
                     ? `${pendingEmpApprovals.length} ${t('awaitingMyApproval')}`
                     : `${empOpenCount} ${t('openInProgress')}`}
                 </p>
@@ -1090,7 +1107,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     categoryTab === 'material' ? 'text-slate-300' : 'text-slate-400'
                   }`}
                 >
-                  {hasApprovalRole
+                  {showApprovalsSection
                     ? `${pendingMatApprovals.length} ${t('awaitingMyApproval')}`
                     : `${matOpenCount} ${t('openInProgress')}`}
                 </p>
@@ -1109,9 +1126,9 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         {/* ACTIVE CATEGORY SCOPE TABS, FILTERS & LIST */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 w-full min-w-0">
           <div className="space-y-3 w-full min-w-0">
-            {hasApprovalRole || canViewAllInActiveTab ? (
+            {showApprovalsSection || canViewAllInActiveTab ? (
               <div className="flex flex-wrap items-center gap-2 w-full">
-                {hasApprovalRole && (
+                {showApprovalsSection && (
                   <button
                     type="button"
                     onClick={() => setActiveTab('approvals')}
@@ -1221,7 +1238,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               <div className="divide-y divide-slate-100">
                 {visibleRequests.map((req) => {
                   const badge = getStatusBadge(req.status);
-                  const actionable = hasApprovalRole && canUserActOnRequest(req, user);
+                  const actionable = canUserActOnRequest(req, user);
                   const reqDate = getRequestDisplayDate(req);
                   const isMaterial = req.category === 'material';
                   const canViewProcurement = isMaterial && canViewMaterialProcurementDetails(req, user);
@@ -1315,7 +1332,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                           <button
                             type="button"
                             onClick={(e) => handlePrintApprovedRequest(req, e)}
-                            className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                            className="h-8 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
                             title={t('printFormBtn')}
                           >
                             <i className="fa-solid fa-print"></i>
@@ -1409,6 +1426,13 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                   {t('noActiveWorkflowWarning')}
                 </div>
               )}
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center justify-between gap-2 text-start">
+                <span className="font-bold text-slate-600">{t('employeeManagerLabel')}:</span>
+                <span className={`font-black ${user.managerName ? 'text-indigo-700' : 'text-amber-700'}`}>
+                  {user.managerName || t('noManagerAssignedOption')}
+                </span>
+              </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 text-start">{t('requestTypeLabel')}</label>
@@ -2541,7 +2565,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               </div>
 
               {/* APPROVER ACTION PANEL */}
-              {hasApprovalRole && canUserActOnRequest(selectedRequest, user) && (
+              {canUserActOnRequest(selectedRequest, user) && (
                 <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 space-y-3">
                   <label className="block text-xs font-black text-indigo-950">
                     {t('approverDecisionLabel')} — {selectedRequest.currentStepTitle}
@@ -2577,7 +2601,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               )}
             </div>
 
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap shrink-0">
               {selectedRequest.status === 'pending' &&
               (selectedRequest.requesterId === user.id || user.role === 'admin') ? (
                 <button
@@ -2591,13 +2615,25 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               ) : (
                 <div></div>
               )}
-              <button
-                type="button"
-                onClick={closeDetailModal}
-                className="px-5 py-2.5 bg-slate-900 text-white rounded-xl font-bold text-xs hover:bg-slate-800"
-              >
-                {t('closeBtn')}
-              </button>
+              <div className="flex items-center gap-2.5">
+                {selectedRequest.status === 'approved' && (
+                  <button
+                    type="button"
+                    onClick={() => handlePrintApprovedRequest(selectedRequest)}
+                    className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 inline-flex items-center gap-1.5"
+                  >
+                    <i className="fa-solid fa-print"></i>
+                    <span>{t('printFormBtn')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeDetailModal}
+                  className="px-5 py-2.5 bg-slate-900 text-white rounded-xl font-bold text-xs hover:bg-slate-800"
+                >
+                  {t('closeBtn')}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -2653,7 +2689,15 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       )}
 
       {/* OFFICIAL APPROVED REQUEST PRINT FORM (ONLY VISIBLE IN @media print) */}
-      {printTarget && (
+      {printTarget && (() => {
+        const lastApprovedStep = [...printTarget.steps]
+          .reverse()
+          .find((s) => s.status === 'approved' && s.actedAt);
+        const approvedOnDate =
+          printTarget.completedAt ||
+          (lastApprovedStep?.actedAt ? new Date(lastApprovedStep.actedAt) : undefined);
+
+        return (
         <div className="print-only p-6 text-slate-900 bg-white" dir={isRtl ? 'rtl' : 'ltr'}>
           <div className="border-b-2 border-slate-900 pb-4 mb-5 flex items-start justify-between gap-4">
             <div>
@@ -2666,15 +2710,20 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                   : t('officialEmployeeFormTitle')}
               </h1>
               <p className="text-sm font-bold text-slate-800 mt-1">{printTarget.title}</p>
+              {printTarget.workflowName && (
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {t('workflowNameLabel')}: <span className="font-bold">{printTarget.workflowName}</span>
+                </p>
+              )}
             </div>
             <div className="text-end">
               <p className="text-lg font-mono font-black text-slate-900" dir="ltr">
                 #{printTarget.requestCode}
               </p>
               <p className="text-xs font-bold uppercase text-emerald-700 mt-1">{t('statusApproved')}</p>
-              {printTarget.completedAt && (
+              {approvedOnDate && (
                 <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                  {t('approvedOnLabel')}: {formatLocalDateYmd(printTarget.completedAt)}
+                  {t('approvedOnLabel')}: {formatLocalDateYmd(approvedOnDate)}
                 </p>
               )}
             </div>
@@ -2713,14 +2762,25 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
             ) : (
               <div>
                 <p className="font-bold text-slate-500 uppercase">{t('requestTypeLabel')}</p>
-                <p className="font-bold text-slate-900 mt-0.5">{getRequestTypeLabel(printTarget)}</p>
+                <p className="font-bold text-slate-900 mt-0.5">
+                  {getRequestTypeLabel(printTarget)}
+                  {printTarget.leaveCategory ? ` (${printTarget.leaveCategory})` : ''}
+                </p>
               </div>
             )}
             {printTarget.category === 'employee' && (printTarget.startDate || printTarget.endDate) && (
-              <div className="col-span-3">
+              <div>
                 <p className="font-bold text-slate-500 uppercase">{t('period')}</p>
                 <p className="font-bold text-slate-900 mt-0.5 tabular-nums" dir="ltr">
                   {printTarget.startDate || '—'} → {printTarget.endDate || '—'}
+                </p>
+              </div>
+            )}
+            {printTarget.category === 'employee' && typeof printTarget.amount === 'number' && printTarget.amount > 0 && (
+              <div>
+                <p className="font-bold text-slate-500 uppercase">{t('amountOptionalLabel')}</p>
+                <p className="font-bold text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
+                  {printTarget.amount.toFixed(2)} {printTarget.currency || 'SAR'}
                 </p>
               </div>
             )}
@@ -2812,7 +2872,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
             </table>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

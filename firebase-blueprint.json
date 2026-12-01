@@ -14,10 +14,27 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["supervisor", "project_manager", "hr_manager", "finance_manager", "procurement_officer", "purchase_representative", "admin"]
+            "enum": [
+              "employee_manager",
+              "supervisor",
+              "project_manager",
+              "projects_director",
+              "hr_manager",
+              "finance_manager",
+              "procurement_officer",
+              "purchase_representative",
+              "store_manager",
+              "ceo",
+              "admin"
+            ]
           },
-          "maxItems": 7
+          "maxItems": 11
         },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "managerName": { "type": "string", "maxLength": 150 },
+        "mobileNumber": { "type": "string", "maxLength": 40 },
+        "jobTitle": { "type": "string", "maxLength": 120 },
+        "joiningDate": { "type": "string", "maxLength": 20 },
         "companyId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9_-]+$" },
         "company": { "type": "string", "maxLength": 150 },
         "disabled": { "type": "boolean" },
@@ -286,6 +303,41 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["companyId", "category", "lastNumber", "updatedAt"]
+    },
+    "EmployeeImportAudit": {
+      "title": "EmployeeImportAudit",
+      "description": "Immutable audit summary record for Excel employee imports.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "adminName": { "type": "string", "maxLength": 150 },
+        "adminEmail": { "type": "string", "maxLength": 200 },
+        "mode": { "type": "string", "enum": ["add_only", "update_existing"] },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "totalRows": { "type": "number" },
+        "createdCount": { "type": "number" },
+        "updatedCount": { "type": "number" },
+        "skippedCount": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "invitationsSentCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "companyId",
+        "adminUid",
+        "adminName",
+        "adminEmail",
+        "mode",
+        "fileName",
+        "totalRows",
+        "createdCount",
+        "updatedCount",
+        "skippedCount",
+        "failedCount",
+        "invitationsSentCount",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -297,6 +349,7 @@
     "material_requests/{requestId}": { "schema": "MaterialRequest", "description": "Material requisition submissions and approvals." },
     "request_sequences/{sequenceId}": { "schema": "RequestSequence", "description": "Atomic sequence counters for ER and MR request codes." },
     "notifications/{notificationId}": { "schema": "AppNotification", "description": "In-app user notifications." },
-    "push_subscriptions/{subscriptionId}": { "schema": "PushSubscription", "description": "Optional browser push subscriptions." }
+    "push_subscriptions/{subscriptionId}": { "schema": "PushSubscription", "description": "Optional browser push subscriptions." },
+    "employee_import_audits/{auditId}": { "schema": "EmployeeImportAudit", "description": "Immutable Excel employee import audit records." }
   }
 }

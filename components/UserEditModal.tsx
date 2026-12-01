@@ -8,13 +8,16 @@ import { APPROVAL_ROLES } from '../utils/workflowEngine';
 interface Props {
   user: Partial<User>;
   projects?: Project[];
+  allUsers?: User[];
   onClose: () => void;
   onSave: () => void;
 }
 
-const ASSIGNABLE_WORKFLOW_ROLES = APPROVAL_ROLES.filter((r) => r.value !== 'admin');
+const ASSIGNABLE_WORKFLOW_ROLES = APPROVAL_ROLES.filter(
+  (r) => r.value !== 'admin' && r.value !== 'employee_manager'
+);
 
-const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], onClose, onSave }) => {
+const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allUsers = [], onClose, onSave }) => {
   const { t, isRtl } = useLanguage();
   const { showAlert } = useDialog();
   const [editingUser, setEditingUser] = useState<Partial<User>>({
@@ -160,6 +163,43 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], onCl
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('department')}</label>
                 <input type="text" value={editingUser.department || ''} onChange={(e) => setEditingUser({ ...editingUser, department: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('jobTitleLabel')}</label>
+                <input type="text" value={editingUser.jobTitle || ''} onChange={(e) => setEditingUser({ ...editingUser, jobTitle: e.target.value })} placeholder={t('jobTitlePlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('mobileNumberLabel')}</label>
+                <input type="text" dir="ltr" value={editingUser.mobileNumber || ''} onChange={(e) => setEditingUser({ ...editingUser, mobileNumber: e.target.value })} placeholder="+966501234567" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('joiningDateLabel')}</label>
+                <input type="date" value={editingUser.joiningDate || ''} onChange={(e) => setEditingUser({ ...editingUser, joiningDate: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('employeeManagerLabel')}</label>
+                <select
+                  value={editingUser.managerId || ''}
+                  onChange={(e) => {
+                    const mgrId = e.target.value;
+                    const mgr = allUsers.find((u) => u.id === mgrId);
+                    setEditingUser({
+                      ...editingUser,
+                      managerId: mgrId,
+                      managerName: mgr ? mgr.name : '',
+                    });
+                  }}
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-indigo-500 text-start"
+                >
+                  <option value="">{t('noManagerAssignedOption')}</option>
+                  {allUsers
+                    .filter((u) => u.id !== editingUser.id && !u.disabled && u.activationStatus !== 'pending')
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.employeeId})
+                      </option>
+                    ))}
+                </select>
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('companyEntity')}</label>

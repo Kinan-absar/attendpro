@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import * as ReactRouterDOM from 'react-router-dom';
 import { dataService } from '../services/dataService';
-import { Project, User } from '../types';
+import { Project, ShiftSchedule, User } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
 import { APPROVAL_ROLES } from '../utils/workflowEngine';
@@ -30,6 +30,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
 
   const [users, setUsers] = useState<User[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [shifts, setShifts] = useState<ShiftSchedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingUser, setEditingUser] = useState<Partial<User> | null>(null);
   const [showBulkImport, setShowBulkImport] = useState(false);
@@ -48,12 +49,14 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const [data, projList] = await Promise.all([
+      const [data, projList, shiftList] = await Promise.all([
         dataService.getUsers(),
         dataService.getProjects(),
+        dataService.getShiftSchedules(),
       ]);
       setUsers(data);
       setProjects(projList);
+      setShifts(shiftList);
     } catch (err) {
       console.error(err);
     } finally {
@@ -106,11 +109,6 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
     const found = APPROVAL_ROLES.find((r) => r.value === roleValue);
     return found ? (t(found.labelKey) || found.defaultLabel) : roleValue;
   };
-
-  const existingEmails = useMemo(
-    () => users.map((u) => (u.email || '').trim().toLowerCase()).filter(Boolean),
-    [users]
-  );
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -170,7 +168,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
             className="h-11 px-5 bg-white border border-slate-200 text-slate-800 rounded-2xl font-bold text-sm shadow-sm hover:bg-slate-50 hover:border-indigo-200 transition-all inline-flex items-center gap-2 whitespace-nowrap"
           >
             <i className="fa-solid fa-file-excel text-emerald-600"></i>
-            <span>{t('importExcelBtn')}</span>
+            <span>{t('importEmployeesBtn')}</span>
           </button>
           <button 
             type="button"
@@ -310,6 +308,11 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                             <div className="text-start min-w-0">
                               <p className="font-bold text-slate-900 leading-tight truncate">{u.name}</p>
                               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{u.department} · {u.employeeId}</p>
+                              {u.managerName && (
+                                <p className="text-[11px] text-indigo-600 font-medium mt-0.5 truncate">
+                                  {t('reportingManagerLabel')}: {u.managerName}
+                                </p>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -400,6 +403,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
         <UserEditModal 
           user={editingUser} 
           projects={projects}
+          allUsers={users}
           onClose={() => setEditingUser(null)} 
           onSave={() => {
             fetchUsers();
@@ -412,7 +416,9 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
 
       {showBulkImport && (
         <BulkEmployeeImportModal
-          existingEmails={existingEmails}
+          existingUsers={users}
+          projects={projects}
+          shifts={shifts}
           onClose={() => setShowBulkImport(false)}
           onSuccess={() => {
             fetchUsers();

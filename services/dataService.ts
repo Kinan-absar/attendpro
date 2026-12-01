@@ -16,11 +16,13 @@ import {
   Timestamp,
   writeBatch,
   onSnapshot,
-  Unsubscribe
+  Unsubscribe,
+  deleteField
 } from 'firebase/firestore';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   onAuthStateChanged,
   getAuth,
@@ -38,6 +40,7 @@ import {
   AttendanceRecord,
   Broadcast,
   Company,
+  EmployeeImportAudit,
   EmployeeRequest,
   EmployeeRequestType,
   Holiday,
@@ -86,6 +89,7 @@ import {
   buildNewUserActivationNotifications,
   NotificationDispatchPlan
 } from '../utils/notificationEngine';
+import { ImportMode, ParsedEmployeeRow } from '../utils/employeeExcel';
 
 export enum OperationType {
   CREATE = 'create',
@@ -130,6 +134,22 @@ const MATERIAL_REQUESTS = 'material_requests';
 const REQUEST_SEQUENCES = 'request_sequences';
 const NOTIFICATIONS = 'notifications';
 const PUSH_SUBSCRIPTIONS = 'push_subscriptions';
+const EMPLOYEE_IMPORT_AUDITS = 'employee_import_audits';
+
+const generateEphemeralPassword = (): string => {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
+  const length = 24;
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(length);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  }
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
+};
 
 class DataService {
   private currentUser: User | null = null;
@@ -425,12 +445,22 @@ class DataService {
   async adminCreateUser(
     userData: Partial<User>,
     password: string,
-    options?: { skipViewerSync?: boolean }
+    options?: {
+      skipViewerSync?: boolean;
+      sendPasswordSetupEmail?: boolean;
+      onInvitationResult?: (sent: boolean, errMsg?: string) => void;
+    }
   ) {
     this.ensureAdmin();
-    
+    if (this.currentUser?.disabled || this.currentUser?.activationStatus === 'pending') {
+      throw new Error('PERMISSION_DENIED: Active administrator account required.');
+    }
+
     const companyId = (this.currentUser?.companyId || 'ABSAR').trim().toUpperCase();
     const normalizedEmail = (userData.email || '').trim().toLowerCase();
+    if (!normalizedEmail) {
+      throw new Error('Employee email is required.');
+    }
 
     // Pre-check if user already exists in Firestore under any company
     const q = query(collection(db, USERS), where('email', '==', normalizedEmail));
@@ -464,6 +494,12 @@ class DataService {
         ? String(userData.iqamaNumber).trim()
         : undefined;
 
+      const cleanManagerId = (userData.managerId || '').trim();
+      const cleanManagerName = (userData.managerName || '').trim();
+      const cleanMobile = (userData.mobileNumber || '').trim();
+      const cleanJobTitle = (userData.jobTitle || '').trim();
+      const cleanJoiningDate = (userData.joiningDate || '').trim();
+
       const userProfile: Record<string, any> = {
         name: userData.name || 'New Staff',
         email: normalizedEmail,
@@ -488,6 +524,13 @@ class DataService {
         avatar: userData.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name || 'User')}&background=random`
       };
 
+      if (cleanManagerId) {
+        userProfile.managerId = cleanManagerId;
+        if (cleanManagerName) userProfile.managerName = cleanManagerName;
+      }
+      if (cleanMobile) userProfile.mobileNumber = cleanMobile;
+      if (cleanJobTitle) userProfile.jobTitle = cleanJobTitle;
+      if (cleanJoiningDate) userProfile.joiningDate = cleanJoiningDate;
       if (normalizedIqama) userProfile.iqamaNumber = normalizedIqama;
       if (normalizedBankCode) userProfile.bankCode = normalizedBankCode;
       if (normalizedIban) userProfile.ibanNumber = normalizedIban;
@@ -497,6 +540,16 @@ class DataService {
       if (!options?.skipViewerSync) {
         await this.syncOpenRequestsViewerUids(companyId);
       }
+
+      if (options?.sendPasswordSetupEmail) {
+        try {
+          await sendPasswordResetEmail(secondaryAuth, normalizedEmail);
+          options.onInvitationResult?.(true);
+        } catch (inviteErr: any) {
+          options.onInvitationResult?.(false, inviteErr?.message || 'Failed to send setup email');
+        }
+      }
+
       return uid;
     } catch (error: any) {
       if (error.code === 'auth/email-already-in-use') {
@@ -545,6 +598,252 @@ class DataService {
       createdCount: createdIds.length,
       createdIds,
       failed
+    };
+  }
+
+  async recordEmployeeImportAudit(entry: Omit<EmployeeImportAudit, 'id' | 'createdAt'>): Promise<string> {
+    this.ensureAdmin();
+    const ref = await addDoc(
+      collection(db, EMPLOYEE_IMPORT_AUDITS),
+      this.sanitize({
+        ...entry,
+        createdAt: serverTimestamp(),
+      })
+    );
+    return ref.id;
+  }
+
+  async getEmployeeImportAudits(): Promise<EmployeeImportAudit[]> {
+    this.ensureAdmin();
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
+    const snap = await getDocs(
+      query(collection(db, EMPLOYEE_IMPORT_AUDITS), where('companyId', '==', companyId))
+    );
+    return snap.docs
+      .map((d) => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          companyId: data.companyId || companyId,
+          adminUid: data.adminUid || '',
+          adminName: data.adminName || '',
+          adminEmail: data.adminEmail || '',
+          mode: data.mode === 'update_existing' ? 'update_existing' : 'add_only',
+          fileName: data.fileName || '',
+          totalRows: Number(data.totalRows || 0),
+          createdCount: Number(data.createdCount || 0),
+          updatedCount: Number(data.updatedCount || 0),
+          skippedCount: Number(data.skippedCount || 0),
+          failedCount: Number(data.failedCount || 0),
+          invitationsSentCount: Number(data.invitationsSentCount || 0),
+          createdAt: this.convertToDate(data.createdAt) || new Date(),
+        } as EmployeeImportAudit;
+      })
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  async bulkImportEmployees(options: {
+    rows: ParsedEmployeeRow[];
+    mode: ImportMode;
+    fileName: string;
+    totalRowsInFile?: number;
+    skippedCount: number;
+    sendInvitations?: boolean;
+    onProgress?: (completed: number, total: number) => void;
+  }): Promise<{
+    createdCount: number;
+    updatedCount: number;
+    skippedCount: number;
+    invitationsSentCount: number;
+    invitationsFailedCount: number;
+    succeededRowNumbers: number[];
+    failed: Array<{ rowNumber: number; employeeId: string; email: string; name: string; action: string; error: string }>;
+    auditRecorded: boolean;
+  }> {
+    this.ensureAdmin();
+    const adminUser = this.currentUser!;
+    if (adminUser.disabled || adminUser.activationStatus === 'pending') {
+      throw new Error('PERMISSION_DENIED: Only active company administrators can import employees.');
+    }
+
+    const companyId = (adminUser.companyId || '').trim().toUpperCase();
+    if (!companyId) {
+      throw new Error('PERMISSION_DENIED: No active company context selected.');
+    }
+
+    const actionableRows = (options.rows || []).filter(
+      (r) => r.valid && (r.action === 'create' || r.action === 'update')
+    );
+
+    const liveCompanyUsers = await this.getCompanyStaffDirectory();
+    const liveByEmail = new Map<string, User>();
+    const liveByEmpId = new Map<string, User>();
+    for (const u of liveCompanyUsers) {
+      if (u.email) liveByEmail.set(u.email.trim().toLowerCase(), u);
+      if (u.employeeId) liveByEmpId.set(u.employeeId.trim().toLowerCase(), u);
+    }
+
+    let createdCount = 0;
+    let updatedCount = 0;
+    let invitationsSentCount = 0;
+    let invitationsFailedCount = 0;
+    const succeededRowNumbers: number[] = [];
+    const failed: Array<{
+      rowNumber: number;
+      employeeId: string;
+      email: string;
+      name: string;
+      action: string;
+      error: string;
+    }> = [];
+
+    for (let i = 0; i < actionableRows.length; i++) {
+      const row = actionableRows[i];
+      const empId = (row.userData.employeeId || row.raw.employeeId || '').trim();
+      const email = (row.userData.email || row.raw.email || '').trim().toLowerCase();
+      const name = (row.userData.name || row.raw.name || '').trim();
+
+      try {
+        if (row.action === 'create') {
+          if (email && liveByEmail.has(email)) {
+            throw new Error(`Duplicate employee email "${email}" already exists in company ${companyId}.`);
+          }
+          if (empId && liveByEmpId.has(empId.toLowerCase())) {
+            throw new Error(`Duplicate Employee ID "${empId}" already exists in company ${companyId}.`);
+          }
+
+          // Enforce safe defaults: no admin privileges or workflow roles granted via import
+          const safeNewUser: Partial<User> = {
+            ...row.userData,
+            email,
+            name,
+            employeeId: empId,
+            companyId,
+            company: adminUser.company,
+            role: 'employee',
+            workflowRoles: [],
+          };
+
+          const uid = await this.adminCreateUser(safeNewUser, generateEphemeralPassword(), {
+            skipViewerSync: true,
+            sendPasswordSetupEmail: Boolean(options.sendInvitations),
+            onInvitationResult: (sent) => {
+              if (sent) invitationsSentCount++;
+              else invitationsFailedCount++;
+            },
+          });
+
+          if (Array.isArray(row.assignedProjectIds) && row.assignedProjectIds.length > 0) {
+            await this.syncUserProjects(uid, row.assignedProjectIds);
+          }
+          if (row.assignedShiftId) {
+            await this.syncUserShift(uid, row.assignedShiftId);
+          }
+
+          const createdRecord = { ...(safeNewUser as User), id: uid };
+          if (email) liveByEmail.set(email, createdRecord);
+          if (empId) liveByEmpId.set(empId.toLowerCase(), createdRecord);
+
+          createdCount++;
+          succeededRowNumbers.push(row.rowNumber);
+        } else if (row.action === 'update' && row.existingUserId) {
+          const existingSnap = await getDoc(doc(db, USERS, row.existingUserId));
+          if (!existingSnap.exists()) {
+            throw new Error(`Target employee profile (${row.existingUserId}) no longer exists.`);
+          }
+          const targetData = existingSnap.data() as Partial<User>;
+          if ((targetData.companyId || '').trim().toUpperCase() !== companyId) {
+            throw new Error('PERMISSION_DENIED: Cannot update an employee outside your company.');
+          }
+
+          const payload: Record<string, any> = {};
+          const u = row.updatePayload?.updates || {};
+          // Never modify role, workflowRoles, employeeId, email, or companyId on update
+          if (u.name !== undefined) payload.name = u.name;
+          if (u.mobileNumber !== undefined) payload.mobileNumber = u.mobileNumber;
+          if (u.department !== undefined) payload.department = u.department;
+          if (u.jobTitle !== undefined) payload.jobTitle = u.jobTitle;
+          if (u.joiningDate !== undefined) payload.joiningDate = u.joiningDate;
+          if (u.managerId !== undefined) {
+            payload.managerId = u.managerId;
+            payload.managerName = u.managerName || '';
+          }
+          if (u.disabled !== undefined) payload.disabled = u.disabled;
+          if (u.activationStatus !== undefined) payload.activationStatus = u.activationStatus;
+
+          for (const fieldToClear of row.updatePayload?.clearFields || []) {
+            if (fieldToClear === 'mobileNumber') payload.mobileNumber = deleteField();
+            if (fieldToClear === 'jobTitle') payload.jobTitle = deleteField();
+            if (fieldToClear === 'joiningDate') payload.joiningDate = deleteField();
+            if (fieldToClear === 'reportingManager') {
+              payload.managerId = deleteField();
+              payload.managerName = deleteField();
+            }
+          }
+
+          if (Object.keys(payload).length > 0) {
+            await updateDoc(doc(db, USERS, row.existingUserId), this.sanitize(payload));
+          }
+
+          if (row.assignedProjectIds !== undefined) {
+            await this.syncUserProjects(row.existingUserId, row.assignedProjectIds);
+          }
+          if (row.assignedShiftId !== undefined) {
+            await this.syncUserShift(row.existingUserId, row.assignedShiftId);
+          }
+
+          updatedCount++;
+          succeededRowNumbers.push(row.rowNumber);
+        }
+      } catch (err: any) {
+        failed.push({
+          rowNumber: row.rowNumber,
+          employeeId: empId,
+          email,
+          name,
+          action: row.action,
+          error: err?.message || 'Import operation failed',
+        });
+      }
+
+      options.onProgress?.(i + 1, actionableRows.length);
+    }
+
+    if (createdCount > 0 || updatedCount > 0) {
+      await this.syncOpenRequestsViewerUids(companyId);
+    }
+
+    let auditRecorded = false;
+    try {
+      await this.recordEmployeeImportAudit({
+        companyId,
+        adminUid: adminUser.id,
+        adminName: adminUser.name || adminUser.email,
+        adminEmail: adminUser.email,
+        mode: options.mode,
+        fileName: (options.fileName || 'upload.xlsx').slice(0, 255),
+        totalRows: options.totalRowsInFile ?? actionableRows.length + options.skippedCount,
+        createdCount,
+        updatedCount,
+        skippedCount: options.skippedCount,
+        failedCount: failed.length,
+        invitationsSentCount,
+      });
+      auditRecorded = true;
+    } catch (auditErr) {
+      console.warn('[Non-fatal] Failed recording employee import audit:', auditErr);
+    }
+
+    return {
+      createdCount,
+      updatedCount,
+      skippedCount: options.skippedCount,
+      invitationsSentCount,
+      invitationsFailedCount,
+      succeededRowNumbers,
+      failed,
+      auditRecorded,
     };
   }
 
@@ -1188,6 +1487,43 @@ class DataService {
     }
   }
 
+  async syncUserShift(userId: string, selectedShiftId: string | null): Promise<void> {
+    this.ensureAdmin();
+    const uid = (userId || '').trim();
+    if (!uid) return;
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return;
+
+    const targetId = selectedShiftId ? selectedShiftId.trim() : null;
+    try {
+      const snap = await getDocs(query(collection(db, SHIFTS), where('companyId', '==', companyId)));
+      const batch = writeBatch(db);
+      let changes = 0;
+
+      snap.docs.forEach((d) => {
+        const current = Array.isArray(d.data()?.assignedUserIds)
+          ? (d.data().assignedUserIds as string[])
+          : [];
+        const hasUser = current.includes(uid);
+        const shouldHave = Boolean(targetId && d.id === targetId);
+
+        if (shouldHave && !hasUser) {
+          batch.update(d.ref, { assignedUserIds: [...current, uid] });
+          changes++;
+        } else if (!shouldHave && hasUser) {
+          batch.update(d.ref, { assignedUserIds: current.filter((x) => x !== uid) });
+          changes++;
+        }
+      });
+
+      if (changes > 0) {
+        await batch.commit();
+      }
+    } catch (error) {
+      this.handleFirestoreError(error, OperationType.UPDATE, SHIFTS);
+    }
+  }
+
   async assignWorkflowToProjects(
     workflowId: string,
     category: WorkflowCategory,
@@ -1426,14 +1762,19 @@ class DataService {
     this.ensureAdmin();
     const resolvedActivationStatus =
       user.activationStatus || (user.disabled ? 'suspended' : 'active');
-    const sanitizedUser = { 
+    const cleanManagerId = typeof user.managerId === 'string' ? user.managerId.trim() : '';
+    const cleanManagerName = typeof user.managerName === 'string' ? user.managerName.trim() : '';
+
+    const sanitizedUser: Record<string, any> = { 
       ...user, 
       activationStatus: resolvedActivationStatus,
       workflowRoles: Array.isArray(user.workflowRoles) ? Array.from(new Set(user.workflowRoles)) : [],
       grossSalary: Number(user.grossSalary || 0), 
       standardHours: Number(user.standardHours || 0),
       companyId: user.companyId || this.currentUser?.companyId || 'ABSAR',
-      company: user.company || this.currentUser?.company || 'Absar Alomran Co.'
+      company: user.company || this.currentUser?.company || 'Absar Alomran Co.',
+      managerId: cleanManagerId ? cleanManagerId : deleteField(),
+      managerName: cleanManagerId && cleanManagerName ? cleanManagerName : deleteField(),
     };
     await setDoc(doc(db, USERS, user.id!), this.sanitize(sanitizedUser), { merge: true });
     
@@ -1441,7 +1782,11 @@ class DataService {
     if (this.currentUser && user.id === this.currentUser.id) {
       this.currentUser = {
         ...this.currentUser,
-        ...sanitizedUser
+        ...user,
+        activationStatus: resolvedActivationStatus,
+        workflowRoles: sanitizedUser.workflowRoles,
+        managerId: cleanManagerId || undefined,
+        managerName: cleanManagerId ? cleanManagerName || undefined : undefined,
       };
     }
 
@@ -2188,21 +2533,63 @@ class DataService {
         getDocs(query(collection(db, MATERIAL_REQUESTS), where('companyId', '==', companyId))),
       ]);
 
+      const staffById = new Map(staff.map((u) => [u.id, u]));
       const batch = writeBatch(db);
       let count = 0;
 
       for (const d of empSnap.docs) {
         const data = d.data();
         if (data.status !== 'pending') continue;
-        const steps = Array.isArray(data.steps) ? data.steps : [];
-        const updatedViewers = computeViewerUids(data.requesterId, steps, staff, 'employee');
+        const rawSteps = Array.isArray(data.steps) ? data.steps : [];
+        const requester = staffById.get(data.requesterId);
+        const manager = requester?.managerId ? staffById.get(requester.managerId) : undefined;
+        let stepsChanged = false;
+
+        const syncedSteps = rawSteps.map((step: any) => {
+          const isUnactedManagerStep =
+            step &&
+            step.requiredRole === 'employee_manager' &&
+            (step.status === 'pending' || step.status === 'waiting') &&
+            !step.actorUid;
+
+          if (!isUnactedManagerStep || !manager) {
+            return step;
+          }
+
+          if (step.specificUserId !== manager.id || step.specificUserName !== manager.name) {
+            stepsChanged = true;
+            return {
+              ...step,
+              specificUserId: manager.id,
+              specificUserName: manager.name || '',
+            };
+          }
+          return step;
+        });
+
+        const currentIdx = typeof data.currentStepIndex === 'number' ? data.currentStepIndex : 0;
+        const activeStep = syncedSteps[currentIdx];
+        const nextCurrentSpecificUserId =
+          activeStep && typeof activeStep.specificUserId === 'string' && activeStep.specificUserId.trim()
+            ? activeStep.specificUserId.trim()
+            : null;
+        const prevCurrentSpecificUserId =
+          typeof data.currentStepSpecificUserId === 'string' && data.currentStepSpecificUserId.trim()
+            ? data.currentStepSpecificUserId.trim()
+            : null;
+        const currentSpecificChanged = nextCurrentSpecificUserId !== prevCurrentSpecificUserId;
+
+        const updatedViewers = computeViewerUids(data.requesterId, syncedSteps, staff, 'employee');
         const currentViewers = Array.isArray(data.viewerUids) ? data.viewerUids : [];
-        const changed =
+        const viewersChanged =
           updatedViewers.length !== currentViewers.length ||
           updatedViewers.some((uid, idx) => currentViewers[idx] !== uid);
-        if (changed) {
+
+        if (stepsChanged || currentSpecificChanged || viewersChanged) {
           batch.update(d.ref, {
-            viewerUids: updatedViewers,
+            ...(stepsChanged ? { steps: syncedSteps } : {}),
+            ...(currentSpecificChanged ? { currentStepSpecificUserId: nextCurrentSpecificUserId } : {}),
+            ...(viewersChanged ? { viewerUids: updatedViewers } : {}),
             updatedAt: serverTimestamp(),
           });
           count++;
@@ -2441,8 +2828,31 @@ class DataService {
     );
 
     const staff = await this.getCompanyStaffDirectory();
-    const initialized = initializeRequestStepsFromWorkflow(workflow);
-    const viewerUids = computeViewerUids(user.id, workflow.steps, staff);
+    const requesterRecord = staff.find((s) => s.id === user.id) || user;
+    const assignedManager = requesterRecord.managerId
+      ? staff.find((s) => s.id === requesterRecord.managerId)
+      : undefined;
+    const requesterManagerId = assignedManager?.id || requesterRecord.managerId || undefined;
+    const requesterManagerName = assignedManager?.name || requesterRecord.managerName || undefined;
+
+    const requiresUnassignedManager = workflow.steps.some(
+      (s) =>
+        s.requiredRole === 'employee_manager' &&
+        !s.specificUserId &&
+        !requesterManagerId &&
+        !s.allowAdminOverride
+    );
+    if (requiresUnassignedManager) {
+      throw new Error(
+        'No Employee Manager is assigned in your profile. Please ask your company administrator to assign your manager before submitting.'
+      );
+    }
+
+    const initialized = initializeRequestStepsFromWorkflow(workflow, {
+      requesterManagerId,
+      requesterManagerName,
+    });
+    const viewerUids = computeViewerUids(user.id, initialized.steps, staff, 'employee');
     const ruleCompanyId = (user.companyId || '').trim() || companyId;
 
     const basePayload: Record<string, any> = {
@@ -3449,7 +3859,7 @@ service cloud.firestore {
         data.status == 'pending' &&
         data.currentStepIndex == 0 &&
         data.currentStepTitle is string && data.currentStepTitle.size() >= 1 && data.currentStepTitle.size() <= 120 &&
-        data.currentStepRole in ['supervisor', 'project_manager', 'hr_manager', 'finance_manager', 'procurement_officer', 'purchase_representative', 'admin'] &&
+        data.currentStepRole in ['employee_manager', 'supervisor', 'project_manager', 'projects_director', 'hr_manager', 'finance_manager', 'procurement_officer', 'purchase_representative', 'store_manager', 'ceo', 'admin'] &&
         data.currentStepAllowAdminOverride is bool &&
         data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 10 &&
         data.steps[0].status == 'pending' &&
@@ -3486,7 +3896,11 @@ service cloud.firestore {
         (
           (
             isCompanyAdmin(oldData.companyId) &&
-            newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'updatedAt']) &&
+            newData.status == oldData.status &&
+            newData.currentStepIndex == oldData.currentStepIndex &&
+            newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'steps', 'currentStepSpecificUserId', 'updatedAt']) &&
+            newData.steps is list &&
+            newData.steps.size() == oldData.steps.size() &&
             newData.viewerUids is list &&
             newData.viewerUids.size() >= 1 &&
             newData.viewerUids.size() <= 50
@@ -3699,6 +4113,7 @@ service cloud.firestore {
         (
           callerExists() &&
           callerData().role == 'admin' &&
+          isActiveAccount() &&
           request.resource.data.companyId == callerData().companyId
         )
       );
@@ -3706,7 +4121,7 @@ service cloud.firestore {
         isSuperAdmin() ||
         (
           request.auth.uid == id &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'workflowRoles', 'disabled', 'activationStatus']) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'workflowRoles', 'disabled', 'activationStatus', 'managerId', 'managerName']) &&
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['companyId', 'allowedCompanies']) ||
             (
@@ -4018,6 +4433,62 @@ service cloud.firestore {
       allow delete: if isValidId(id) && (
         isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
       );
+    }
+
+    match /employee_import_audits/{id} {
+      allow get: if isValidId(id) && isCompanyAdmin(resource.data.companyId) && isActiveAccount();
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          callerExists() &&
+          callerData().role == 'admin' &&
+          isActiveAccount() &&
+          callerData().companyId == resource.data.companyId
+        )
+      );
+      allow create: if isValidId(id) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        isActiveAccount() &&
+        request.resource.data.adminUid == request.auth.uid &&
+        request.resource.data.keys().hasAll([
+          'companyId',
+          'adminUid',
+          'adminName',
+          'adminEmail',
+          'mode',
+          'fileName',
+          'totalRows',
+          'createdCount',
+          'updatedCount',
+          'skippedCount',
+          'failedCount',
+          'invitationsSentCount',
+          'createdAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'companyId',
+          'adminUid',
+          'adminName',
+          'adminEmail',
+          'mode',
+          'fileName',
+          'totalRows',
+          'createdCount',
+          'updatedCount',
+          'skippedCount',
+          'failedCount',
+          'invitationsSentCount',
+          'createdAt'
+        ]) &&
+        request.resource.data.mode in ['add_only', 'update_existing'] &&
+        request.resource.data.totalRows is int &&
+        request.resource.data.createdCount is int &&
+        request.resource.data.updatedCount is int &&
+        request.resource.data.skippedCount is int &&
+        request.resource.data.failedCount is int &&
+        request.resource.data.invitationsSentCount is int &&
+        request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
     }
 
     match /config/{docId} {

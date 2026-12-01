@@ -51,7 +51,16 @@
                 width: 100% !important; 
                 position: static !important;
             }
-            #root { position: static !important; }
+            #root, #root > div, main > div {
+                position: static !important;
+                overflow: visible !important;
+                max-width: none !important;
+                background: white !important;
+            }
+            .animate-fadeIn {
+                animation: none !important;
+                transform: none !important;
+            }
             .card { 
                 border: 1px solid #000 !important; 
                 box-shadow: none !important; 
