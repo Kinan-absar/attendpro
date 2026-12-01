@@ -370,12 +370,6 @@ const NotificationBell: React.FC<Props> = ({
               </div>
             )}
 
-            {pushStatus?.inIframe && pushStatus.permission !== 'granted' && (
-              <p className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-                {t('pushIframeBlockedHint')}
-              </p>
-            )}
-
             {pushStatus?.iosNeedsInstall && (
               <p className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
                 {t('pushIosInstallHint')}

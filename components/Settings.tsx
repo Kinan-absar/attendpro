@@ -820,19 +820,6 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">{t('optionalPushDesc')}</p>
-                  {pushStatus?.inIframe && pushStatus.permission !== 'granted' && (
-                    <div className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                      <span>{t('pushIframeBlockedHint')}</span>
-                      <a
-                        href={typeof window !== 'undefined' ? window.location.href : '/'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline font-bold text-amber-900 whitespace-nowrap"
-                      >
-                        {t('pushOpenStandaloneLabel')}
-                      </a>
-                    </div>
-                  )}
                   {pushStatus?.iosNeedsInstall && (
                     <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                       {t('pushIosInstallHint')}
