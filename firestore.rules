@@ -759,6 +759,7 @@ service cloud.firestore {
 
     match /push_subscriptions/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
+        resource == null ||
         isSuperAdmin() ||
         resource.data.userId == request.auth.uid ||
         isCompanyMember(resource.data.companyId)

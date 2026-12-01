@@ -5,7 +5,7 @@ import { getApps, initializeApp, cert } from 'firebase-admin/app';
 import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 import { GoogleGenAI, Type } from '@google/genai';
 import nodemailer from 'nodemailer';
-import { setVapidDetails, sendNotification } from 'web-push';
+import { setVapidDetails, sendNotification, generateVAPIDKeys } from 'web-push';
 import { buildRequestAbsoluteUrl, renderAlertEmailContent } from './utils/notificationEngine.js';
 import { NotificationType, RequestCategory } from './types.js';
 
@@ -70,13 +70,28 @@ function getEmailProvider(): 'smtp' | 'resend' | 'none' {
   return 'none';
 }
 
-function getPushConfig(): { configured: boolean; publicKey: string | null } {
+let ephemeralVapidKeys: { publicKey: string; privateKey: string } | null = null;
+
+function getPushConfig(): {
+  configured: boolean;
+  persistent: boolean;
+  publicKey: string;
+  privateKey: string;
+} {
   const publicKey = process.env.VAPID_PUBLIC_KEY?.trim() || '';
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() || '';
   if (publicKey && privateKey) {
-    return { configured: true, publicKey };
+    return { configured: true, persistent: true, publicKey, privateKey };
   }
-  return { configured: false, publicKey: null };
+  if (!ephemeralVapidKeys) {
+    ephemeralVapidKeys = generateVAPIDKeys();
+  }
+  return {
+    configured: true,
+    persistent: false,
+    publicKey: ephemeralVapidKeys.publicKey,
+    privateKey: ephemeralVapidKeys.privateKey,
+  };
 }
 
 function resolveTrustedOrigin(req: express.Request): string {
@@ -267,6 +282,7 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
       emailConfigured: emailProvider !== 'none',
       emailProvider,
       pushConfigured: pushCfg.configured,
+      pushPersistent: pushCfg.persistent,
       vapidPublicKey: pushCfg.publicKey,
     });
   });
@@ -346,11 +362,12 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
 
     // Optional Web Push delivery (never fails the request)
     let pushSent = 0;
+    let pushFailed = 0;
+    const staleEndpoints: string[] = [];
     const pushCfg = getPushConfig();
     if (pushCfg.configured && Array.isArray(pushSubscriptions) && pushSubscriptions.length > 0) {
-      const vapidSubject = process.env.VAPID_SUBJECT?.trim() || 'mailto:admin@example.com';
-      const vapidPrivate = process.env.VAPID_PRIVATE_KEY!.trim();
-      setVapidDetails(vapidSubject, pushCfg.publicKey!, vapidPrivate);
+      const vapidSubject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@teamflow.app';
+      setVapidDetails(vapidSubject, pushCfg.publicKey, pushCfg.privateKey);
 
       const pushPayload = JSON.stringify({
         title: title.trim().slice(0, 160),
@@ -365,10 +382,13 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
           (s: any) =>
             typeof s?.endpoint === 'string' &&
             s.endpoint.startsWith('https://') &&
+            s.endpoint.length <= 1000 &&
             typeof s?.p256dh === 'string' &&
             s.p256dh.length > 0 &&
+            s.p256dh.length <= 300 &&
             typeof s?.auth === 'string' &&
-            s.auth.length > 0
+            s.auth.length > 0 &&
+            s.auth.length <= 200
         );
 
       const pushResults = await Promise.allSettled(
@@ -378,11 +398,24 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
               endpoint: s.endpoint,
               keys: { p256dh: s.p256dh, auth: s.auth },
             },
-            pushPayload
+            pushPayload,
+            { TTL: 86400, urgency: 'high' }
           )
         )
       );
-      pushSent = pushResults.filter((r) => r.status === 'fulfilled').length;
+      pushResults.forEach((r, idx) => {
+        if (r.status === 'fulfilled') {
+          pushSent++;
+        } else {
+          pushFailed++;
+          const err: any = r.reason;
+          const statusCode = Number(err?.statusCode || 0);
+          if (statusCode === 404 || statusCode === 410) {
+            staleEndpoints.push(validSubs[idx].endpoint);
+          }
+          console.warn('[Web Push] Delivery error:', statusCode || err?.message || err);
+        }
+      });
     }
 
     return res.json({
@@ -393,7 +426,10 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
       emailSent: emailResult.sent,
       emailFailed: emailResult.failed,
       pushConfigured: pushCfg.configured,
+      pushPersistent: pushCfg.persistent,
       pushSent,
+      pushFailed,
+      staleEndpoints,
       ...(emailResult.error ? { emailError: emailResult.error } : {}),
     });
   });
@@ -445,6 +481,66 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
       emailProvider: result.provider,
       sentTo: targetEmail,
     });
+  });
+
+  // Self-test Web Push endpoint (verifies background/closed delivery to caller's subscription)
+  app.post('/api/notifications/test-push', async (req, res) => {
+    const decoded = await verifyBearerUser(req, res);
+    if (!decoded) return;
+
+    const sub = req.body?.subscription;
+    const rawDelay = Number(req.body?.delaySeconds ?? 0);
+    const delaySeconds = Number.isFinite(rawDelay) ? Math.max(0, Math.min(8, Math.round(rawDelay))) : 0;
+
+    if (
+      !sub ||
+      typeof sub.endpoint !== 'string' ||
+      !sub.endpoint.startsWith('https://') ||
+      sub.endpoint.length > 1000 ||
+      typeof sub.p256dh !== 'string' ||
+      !sub.p256dh ||
+      sub.p256dh.length > 300 ||
+      typeof sub.auth !== 'string' ||
+      !sub.auth ||
+      sub.auth.length > 200
+    ) {
+      return res.status(400).json({ error: 'Valid HTTPS push subscription keys are required.' });
+    }
+
+    if (delaySeconds > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
+    }
+
+    const pushCfg = getPushConfig();
+    const vapidSubject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@teamflow.app';
+    setVapidDetails(vapidSubject, pushCfg.publicKey, pushCfg.privateKey);
+
+    const origin = resolveTrustedOrigin(req);
+    const payload = JSON.stringify({
+      title: 'TeamFlow Background Push Active',
+      body: 'Background & closed-app push notifications are working on this device.',
+      tag: `test-push-${Date.now()}`,
+      url: `${origin}/#/requests`,
+    });
+
+    try {
+      await sendNotification(
+        {
+          endpoint: sub.endpoint,
+          keys: { p256dh: sub.p256dh, auth: sub.auth },
+        },
+        payload,
+        { TTL: 86400, urgency: 'high' }
+      );
+      return res.json({ ok: true, pushPersistent: pushCfg.persistent });
+    } catch (err: any) {
+      const statusCode = Number(err?.statusCode || 0);
+      return res.status(502).json({
+        error: err?.message || 'Push service rejected the notification.',
+        statusCode: statusCode || undefined,
+        stale: statusCode === 404 || statusCode === 410,
+      });
+    }
   });
 
   // Frontend / Vite Middleware (Port 3000 Dev & Express 5 Prod Fallback)

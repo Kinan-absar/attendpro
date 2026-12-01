@@ -61,7 +61,7 @@ const ReloadPrompt: React.FC = () => {
   if (!offlineReady && !needRefresh) return null;
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed bottom-24 start-4 end-4 md:start-auto md:end-8 md:bottom-8 z-[2000] animate-fadeIn no-print">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed safe-toast-bottom start-4 end-4 md:start-auto md:end-8 md:bottom-8 z-[2000] animate-fadeIn no-print">
       <div className="bg-slate-900 text-white p-5 rounded-[2rem] shadow-2xl border border-white/10 flex items-center justify-between gap-4 max-w-md">
         <div className="flex items-center gap-4 min-w-0">
           <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${needRefresh ? 'bg-indigo-500 animate-pulse' : 'bg-emerald-500'}`}>

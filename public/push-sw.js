@@ -1,20 +1,26 @@
 self.addEventListener('push', function (event) {
-  if (!event.data) return;
-  let payload = {};
-  try {
-    payload = event.data.json();
-  } catch (e) {
-    payload = { title: 'TeamFlow Alert', body: event.data.text() };
+  var payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch (e) {
+      try {
+        payload = { title: 'TeamFlow Alert', body: event.data.text() };
+      } catch (e2) {
+        payload = {};
+      }
+    }
   }
 
-  const title = payload.title || 'TeamFlow Alert';
-  const options = {
-    body: payload.body || '',
+  var title = (payload && payload.title) || 'TeamFlow Alert';
+  var options = {
+    body: (payload && payload.body) || 'You have a new update in TeamFlow.',
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
-    tag: payload.tag || 'teamflow-request',
+    tag: (payload && payload.tag) || 'teamflow-request',
+    renotify: true,
     data: {
-      url: payload.url || '/#/requests',
+      url: (payload && payload.url) || '/#/requests',
     },
   };
 
@@ -23,14 +29,28 @@ self.addEventListener('push', function (event) {
 
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/#/requests';
+  var rawUrl = (event.notification.data && event.notification.data.url) || '/#/requests';
+  var targetUrl;
+  try {
+    targetUrl = new URL(rawUrl, self.location.origin).href;
+  } catch (e) {
+    targetUrl = self.location.origin + '/#/requests';
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
       for (var i = 0; i < clientList.length; i++) {
         var client = clientList[i];
-        if ('focus' in client) {
-          client.navigate(targetUrl).catch(function () {});
+        if (client && 'focus' in client) {
+          if (typeof client.navigate === 'function') {
+            return client.navigate(targetUrl)
+              .then(function (navigatedClient) {
+                return (navigatedClient || client).focus();
+              })
+              .catch(function () {
+                return client.focus();
+              });
+          }
           return client.focus();
         }
       }

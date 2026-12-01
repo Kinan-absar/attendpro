@@ -217,6 +217,7 @@ export interface NotificationCapabilities {
   emailConfigured: boolean;
   emailProvider: 'smtp' | 'resend' | 'none';
   pushConfigured: boolean;
+  pushPersistent?: boolean;
   vapidPublicKey: string | null;
 }
 

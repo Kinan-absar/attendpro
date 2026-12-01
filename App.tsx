@@ -23,6 +23,7 @@ import ReloadPrompt from './components/ReloadPrompt';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import { BrandLogo } from './components/BrandLogo';
 import { userHasApprovalRole } from './utils/workflowEngine';
+import { hasActivePushSubscription, syncExistingPushSubscription } from './utils/pushClient';
 
 const { HashRouter, Routes, Route, Link, useLocation, Navigate } = ReactRouterDOM as any;
 
@@ -117,24 +118,26 @@ const Navigation = ({
   return (
     <>
       {/* Mobile Top Bar */}
-      <div className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200 z-[90] flex items-center justify-between gap-2 px-3 sm:px-4 print:hidden shadow-sm">
-        <div className="flex items-center min-w-0">
-          <BrandLogo variant="full" theme="light" size="sm" />
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <NotificationBell
-            user={user}
-            notifications={notifications}
-            pendingApprovalsCount={pendingApprovalsCount}
-            align="end"
-            compact
-          />
-          <PWAInstallButton compact />
-          <LanguageSelector align="end" />
+      <div className="md:hidden fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-md border-b border-slate-200 z-[90] print:hidden shadow-sm safe-top-header">
+        <div className="h-14 flex items-center justify-between gap-2 px-3 sm:px-4">
+          <div className="flex items-center min-w-0">
+            <BrandLogo variant="full" theme="light" size="sm" />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell
+              user={user}
+              notifications={notifications}
+              pendingApprovalsCount={pendingApprovalsCount}
+              align="end"
+              compact
+            />
+            <PWAInstallButton compact />
+            <LanguageSelector align="end" />
+          </div>
         </div>
       </div>
 
-      <nav className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-[100] md:top-0 md:bottom-auto md:flex-col ${collapsed ? 'md:w-20' : 'md:w-64'} md:h-screen md:border-t-0 md:justify-start md:py-6 md:z-50 print:hidden shadow-[0_-4px_20px_rgba(0,0,0,0.05)] md:shadow-none transition-[width] duration-200 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] flex ${
+      <nav className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-[100] md:top-0 md:bottom-auto md:flex-col ${collapsed ? 'md:w-20' : 'md:w-64'} md:h-screen md:border-t-0 md:justify-start md:py-6 md:z-50 print:hidden shadow-[0_-4px_20px_rgba(0,0,0,0.05)] md:shadow-none transition-[width] duration-200 safe-bottom-nav flex ${
         isRtl 
           ? 'md:right-0 md:left-auto md:border-l' 
           : 'md:left-0 md:right-auto md:border-r'
@@ -339,6 +342,18 @@ const App: React.FC = () => {
     }
 
     seenNotifIdsRef.current = null;
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted' &&
+      localStorage.getItem('attendancepro_optional_push') === 'enabled'
+    ) {
+      dataService
+        .getNotificationCapabilities()
+        .then((caps) => syncExistingPushSubscription(caps.vapidPublicKey))
+        .catch(() => {});
+    }
+
     const unsubNotifs = dataService.subscribeToNotifications(user.id, (items) => {
       setNotifications(items);
 
@@ -352,7 +367,7 @@ const App: React.FC = () => {
         seenNotifIdsRef.current.add(n.id);
       }
 
-      // Optional browser notification only if user opted in explicitly
+      // Optional browser notification fallback only when real Web Push isn't subscribed
       if (
         newlyArrived.length > 0 &&
         typeof window !== 'undefined' &&
@@ -361,19 +376,35 @@ const App: React.FC = () => {
         localStorage.getItem('attendancepro_optional_push') === 'enabled'
       ) {
         const latest = newlyArrived[0];
-        try {
-          const browserNotif = new Notification(latest.title, {
-            body: latest.message,
-            tag: `req-${latest.requestId}`,
-          });
-          browserNotif.onclick = () => {
-            window.focus();
-            window.location.hash = `#${latest.link}`;
-            browserNotif.close();
-          };
-        } catch {
-          // Optional push fallback: ignore browsers requiring ServiceWorker registration for Notification()
-        }
+        hasActivePushSubscription().then(async (isPushSubActive) => {
+          if (isPushSubActive) return;
+          try {
+            if ('serviceWorker' in navigator) {
+              const reg = await navigator.serviceWorker.getRegistration();
+              if (reg) {
+                await reg.showNotification(latest.title, {
+                  body: latest.message,
+                  icon: '/pwa-192x192.png',
+                  badge: '/pwa-192x192.png',
+                  tag: `req-${latest.requestId}`,
+                  data: { url: `/#${latest.link}` },
+                });
+                return;
+              }
+            }
+            const browserNotif = new Notification(latest.title, {
+              body: latest.message,
+              tag: `req-${latest.requestId}`,
+            });
+            browserNotif.onclick = () => {
+              window.focus();
+              window.location.hash = `#${latest.link}`;
+              browserNotif.close();
+            };
+          } catch {
+            // Optional push fallback: ignore browsers requiring ServiceWorker registration for Notification()
+          }
+        });
       }
     });
 
@@ -459,8 +490,8 @@ const App: React.FC = () => {
   if (isAccountBlocked) {
     const isPending = user.activationStatus === 'pending';
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 p-4 md:p-8 relative" dir={isRtl ? 'rtl' : 'ltr'}>
-        <div className="absolute top-4 end-4 z-50">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 px-4 md:px-8 safe-screen-pad relative" dir={isRtl ? 'rtl' : 'ltr'}>
+        <div className="absolute safe-floating-top end-4 z-50">
           <LanguageSelector align="end" />
         </div>
 
@@ -564,7 +595,7 @@ const App: React.FC = () => {
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         />
-        <main className={`flex-1 pb-24 pt-16 md:pt-0 md:pb-8 min-w-0 md:min-h-screen transition-[padding] duration-200 ${
+        <main className={`flex-1 safe-main-offset min-w-0 md:min-h-screen transition-[padding] duration-200 ${
           isRtl
             ? (sidebarCollapsed ? 'md:pr-20 md:pl-0' : 'md:pr-64 md:pl-0')
             : (sidebarCollapsed ? 'md:pl-20 md:pr-0' : 'md:pl-64 md:pr-0')

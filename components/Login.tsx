@@ -85,9 +85,9 @@ const Login: React.FC<Props> = ({ onLogin }) => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 p-4 md:p-8 relative" dir={isRtl ? 'rtl' : 'ltr'}>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 px-4 md:px-8 safe-screen-pad relative" dir={isRtl ? 'rtl' : 'ltr'}>
       {/* Floating Language Selection Widget in Top Corner */}
-      <div className="absolute top-4 end-4 z-50">
+      <div className="absolute safe-floating-top end-4 z-50">
         <LanguageSelector align="end" />
       </div>
 

@@ -10,7 +10,7 @@
     
     <!-- PWA Primary Meta Tags -->
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="TeamFlow">
     <meta name="mobile-web-app-capable" content="yes">
     
@@ -29,6 +29,52 @@
         /* SCROLLBARS */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* SAFE AREA INSETS (iOS PWA / NOTCH / DYNAMIC ISLAND) */
+        .safe-top-header {
+            padding-top: env(safe-area-inset-top, 0px);
+            padding-left: env(safe-area-inset-left, 0px);
+            padding-right: env(safe-area-inset-right, 0px);
+        }
+        .safe-main-offset {
+            padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+            padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+        }
+        .safe-bottom-nav {
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+            padding-left: env(safe-area-inset-left, 0px);
+            padding-right: env(safe-area-inset-right, 0px);
+        }
+        .safe-floating-top {
+            top: calc(1rem + env(safe-area-inset-top, 0px));
+        }
+        .safe-screen-pad {
+            padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
+            padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+        }
+        @media (max-width: 767px) {
+            .safe-dropdown-top {
+                top: calc(4rem + env(safe-area-inset-top, 0px));
+            }
+            .safe-toast-bottom {
+                bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+            }
+        }
+        @media (min-width: 768px) {
+            .safe-main-offset {
+                padding-top: 0;
+                padding-bottom: 2rem;
+            }
+            .safe-bottom-nav {
+                padding-bottom: 1.5rem;
+                padding-left: 0;
+                padding-right: 0;
+            }
+            .safe-screen-pad {
+                padding-top: 2rem;
+                padding-bottom: 2rem;
+            }
+        }
 
         /* PRINT STYLES */
         @media print {

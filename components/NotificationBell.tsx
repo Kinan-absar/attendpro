@@ -148,17 +148,22 @@ const NotificationBell: React.FC<Props> = ({
     setPushNote(null);
     setTogglingPush(true);
     try {
-      const isCurrentlyOn =
-        pushStatus?.permission === 'granted' &&
-        (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled');
+      const isCurrentlyOn = Boolean(
+        pushStatus?.permission === 'granted' && pushStatus.subscribed
+      );
 
       if (isCurrentlyOn) {
         await disableOptionalPush();
         localStorage.removeItem('attendancepro_optional_push');
         setPushNote(t('pushDisabledNote'));
       } else {
-        const res = await enableOptionalPush(capabilities?.vapidPublicKey || null);
-        if (res.permission === 'granted') {
+        let caps = capabilities;
+        if (!caps?.vapidPublicKey) {
+          caps = await dataService.getNotificationCapabilities();
+          setCapabilities(caps);
+        }
+        const res = await enableOptionalPush(caps?.vapidPublicKey || null);
+        if (res.permission === 'granted' && res.subscribedToWebPush) {
           localStorage.setItem('attendancepro_optional_push', 'enabled');
           setPushNote(t('pushEnabledNote'));
         } else {
@@ -175,8 +180,7 @@ const NotificationBell: React.FC<Props> = ({
   };
 
   const isPushEnabled = Boolean(
-    pushStatus?.permission === 'granted' &&
-      (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+    pushStatus?.permission === 'granted' && pushStatus.subscribed
   );
 
   return (
@@ -206,7 +210,7 @@ const NotificationBell: React.FC<Props> = ({
 
       {open && (
         <div
-          className={`fixed inset-x-3 top-16 md:absolute md:inset-x-auto md:top-full md:mt-2 md:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl z-[180] overflow-hidden flex flex-col max-h-[78vh] ${
+          className={`fixed inset-x-3 safe-dropdown-top md:absolute md:inset-x-auto md:top-full md:mt-2 md:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl z-[180] overflow-hidden flex flex-col max-h-[78vh] ${
             align === 'start' ? 'md:start-0' : 'md:end-0'
           }`}
         >
@@ -360,8 +364,14 @@ const NotificationBell: React.FC<Props> = ({
               </div>
             )}
 
+            {pushStatus?.iosNeedsInstall && (
+              <p className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                {t('pushIosInstallHint')}
+              </p>
+            )}
+
             {pushNote && (
-              <p className="text-[10px] font-medium text-slate-500">{pushNote}</p>
+              <p className="text-[10px] font-medium text-slate-600">{pushNote}</p>
             )}
           </div>
         </div>

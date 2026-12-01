@@ -3599,7 +3599,7 @@ class DataService {
   async getNotificationCapabilities(): Promise<NotificationCapabilities> {
     const idToken = await auth.currentUser?.getIdToken();
     if (!idToken) {
-      return { emailConfigured: false, emailProvider: 'none', pushConfigured: false, vapidPublicKey: null };
+      return { emailConfigured: false, emailProvider: 'none', pushConfigured: false, pushPersistent: false, vapidPublicKey: null };
     }
     const resp = await fetch('/api/notifications/capabilities', {
       headers: { Authorization: `Bearer ${idToken}` },
@@ -3622,6 +3622,31 @@ class DataService {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       throw new Error(data.error || 'Failed to send test email alert.');
+    }
+    return data;
+  }
+
+  async sendTestPushAlert(
+    subscription: { endpoint: string; p256dh: string; auth: string },
+    delaySeconds = 0
+  ): Promise<{ ok: boolean; pushPersistent?: boolean }> {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) {
+      throw new Error('Authentication required.');
+    }
+    const resp = await fetch('/api/notifications/test-push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ subscription, delaySeconds }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const err: any = new Error(data.error || 'Failed to send test push notification.');
+      err.stale = Boolean(data.stale);
+      throw err;
     }
     return data;
   }
@@ -3655,10 +3680,14 @@ class DataService {
     }
     const docId = `${user.id}_${hash.toString(36)}`.slice(0, 120);
     const ref = doc(db, PUSH_SUBSCRIPTIONS, docId);
-    const existing = await getDoc(ref);
 
     try {
-      if (existing.exists()) {
+      const ownSnap = await getDocs(
+        query(collection(db, PUSH_SUBSCRIPTIONS), where('userId', '==', user.id))
+      );
+      const existingDoc = ownSnap.docs.find((d) => d.id === docId);
+
+      if (existingDoc) {
         await updateDoc(
           ref,
           this.sanitize({
@@ -3669,7 +3698,7 @@ class DataService {
             auth: input.auth.slice(0, 200),
             userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : '').slice(0, 300),
             enabled: true,
-            createdAt: existing.data()?.createdAt || serverTimestamp(),
+            createdAt: existingDoc.data()?.createdAt || serverTimestamp(),
             updatedAt: serverTimestamp(),
           })
         );
@@ -4388,6 +4417,7 @@ service cloud.firestore {
 
     match /push_subscriptions/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
+        resource == null ||
         isSuperAdmin() ||
         resource.data.userId == request.auth.uid ||
         isCompanyMember(resource.data.companyId)

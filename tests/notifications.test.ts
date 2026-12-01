@@ -266,6 +266,13 @@ test('Notification API endpoints reject unauthenticated requests with HTTP 401',
       method: 'POST',
     });
     assert.equal(testEmailRes.status, 401);
+
+    const testPushRes = await fetch(`${baseUrl}/api/notifications/test-push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(testPushRes.status, 401);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
   }

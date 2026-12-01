@@ -6,8 +6,10 @@ import { useDialog } from '../utils/DialogContext';
 import {
   disableOptionalPush,
   enableOptionalPush,
+  getCurrentPushSubscriptionKeys,
   getOptionalPushStatus,
   PushStatusResult,
+  syncExistingPushSubscription,
 } from '../utils/pushClient';
 
 interface Props {
@@ -94,6 +96,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
   const [pushStatus, setPushStatus] = useState<PushStatusResult | null>(null);
   const [loadingNotifs, setLoadingNotifs] = useState(true);
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [sendingTestPush, setSendingTestPush] = useState(false);
   const [togglingPush, setTogglingPush] = useState(false);
   const [notifFeedback, setNotifFeedback] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -104,6 +107,14 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         const caps = await dataService.getNotificationCapabilities();
         if (!active) return;
         setNotifCapabilities(caps);
+        if (
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'granted' &&
+          localStorage.getItem('attendancepro_optional_push') === 'enabled'
+        ) {
+          await syncExistingPushSubscription(caps.vapidPublicKey);
+        }
         const status = await getOptionalPushStatus(caps.vapidPublicKey);
         if (active) setPushStatus(status);
       } catch {
@@ -142,8 +153,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
     setTogglingPush(true);
     try {
       const currentlyEnabled = Boolean(
-        pushStatus?.permission === 'granted' &&
-          (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+        pushStatus?.permission === 'granted' && pushStatus.subscribed
       );
 
       if (currentlyEnabled) {
@@ -151,8 +161,13 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         localStorage.removeItem('attendancepro_optional_push');
         setNotifFeedback({ text: t('pushDisabledNote'), isError: false });
       } else {
-        const res = await enableOptionalPush(notifCapabilities?.vapidPublicKey || null);
-        if (res.permission === 'granted') {
+        let caps = notifCapabilities;
+        if (!caps?.vapidPublicKey) {
+          caps = await dataService.getNotificationCapabilities();
+          setNotifCapabilities(caps);
+        }
+        const res = await enableOptionalPush(caps?.vapidPublicKey || null);
+        if (res.permission === 'granted' && res.subscribedToWebPush) {
           localStorage.setItem('attendancepro_optional_push', 'enabled');
           setNotifFeedback({ text: t('pushEnabledNote'), isError: false });
         } else {
@@ -165,6 +180,35 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
       setNotifFeedback({ text: err?.message || t('pushUnsupportedNote'), isError: true });
     } finally {
       setTogglingPush(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setNotifFeedback(null);
+    setSendingTestPush(true);
+    try {
+      let caps = notifCapabilities;
+      if (!caps?.vapidPublicKey) {
+        caps = await dataService.getNotificationCapabilities();
+        setNotifCapabilities(caps);
+      }
+      await syncExistingPushSubscription(caps?.vapidPublicKey || null);
+      const keys = await getCurrentPushSubscriptionKeys();
+      if (!keys) {
+        throw new Error(t('pushResyncNeededNote'));
+      }
+      await dataService.sendTestPushAlert(keys, 5);
+      setNotifFeedback({ text: t('testPushSentSuccess'), isError: false });
+    } catch (err: any) {
+      if (err?.stale && notifCapabilities?.vapidPublicKey) {
+        await enableOptionalPush(notifCapabilities.vapidPublicKey).catch(() => {});
+      }
+      setNotifFeedback({
+        text: err?.message || t('testPushFailedError'),
+        isError: true,
+      });
+    } finally {
+      setSendingTestPush(false);
     }
   };
 
@@ -751,44 +795,75 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                        pushStatus?.permission === 'granted' &&
-                        (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+                        pushStatus?.permission === 'granted' && pushStatus.subscribed
                           ? 'bg-emerald-100 text-emerald-700'
                           : 'bg-slate-200 text-slate-600'
                       }`}
                     >
                       {loadingNotifs
                         ? '...'
-                        : pushStatus?.permission === 'granted' &&
-                            (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
+                        : pushStatus?.permission === 'granted' && pushStatus.subscribed
                           ? t('active')
                           : t('optionalLabel')}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">{t('optionalPushDesc')}</p>
+                  {pushStatus?.iosNeedsInstall && (
+                    <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                      {t('pushIosInstallHint')}
+                    </p>
+                  )}
+                  {!pushStatus?.iosNeedsInstall &&
+                    pushStatus?.permission === 'granted' &&
+                    !pushStatus.subscribed &&
+                    pushStatus?.pushApiSupported && (
+                      <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                        {t('pushResyncNeededNote')}
+                      </p>
+                    )}
+                  {user.role === 'admin' &&
+                    notifCapabilities &&
+                    notifCapabilities.pushPersistent === false &&
+                    pushStatus?.subscribed && (
+                      <p className="text-[11px] font-medium text-slate-500">
+                        {t('pushTempKeysNote')}
+                      </p>
+                    )}
                 </div>
                 {pushStatus?.supported === false ? (
                   <p className="text-[11px] font-semibold text-slate-500">{t('pushUnsupportedNote')}</p>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleToggleOptionalPush}
-                    disabled={togglingPush || loadingNotifs}
-                    className={`h-9 px-4 rounded-xl font-bold text-xs border transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 self-start ${
-                      pushStatus?.permission === 'granted' &&
-                      (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
-                        ? 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'
-                        : 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800'
-                    }`}
-                  >
-                    <i className="fa-solid fa-bell"></i>
-                    <span>
-                      {pushStatus?.permission === 'granted' &&
-                      (pushStatus.subscribed || localStorage.getItem('attendancepro_optional_push') === 'enabled')
-                        ? t('disablePushBtn')
-                        : t('enablePushBtn')}
-                    </span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleToggleOptionalPush}
+                      disabled={togglingPush || loadingNotifs || sendingTestPush}
+                      className={`h-9 px-4 rounded-xl font-bold text-xs border transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 ${
+                        pushStatus?.permission === 'granted' && pushStatus.subscribed
+                          ? 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'
+                          : 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <i className="fa-solid fa-bell"></i>
+                      <span>
+                        {pushStatus?.permission === 'granted' && pushStatus.subscribed
+                          ? t('disablePushBtn')
+                          : t('enablePushBtn')}
+                      </span>
+                    </button>
+
+                    {pushStatus?.permission === 'granted' && pushStatus.subscribed && (
+                      <button
+                        type="button"
+                        onClick={handleSendTestPush}
+                        disabled={sendingTestPush || togglingPush || loadingNotifs}
+                        className="h-9 px-4 rounded-xl font-bold text-xs bg-indigo-600 text-white hover:bg-indigo-700 transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                      >
+                        <i className={`fa-solid ${sendingTestPush ? 'fa-circle-notch fa-spin' : 'fa-paper-plane'}`}></i>
+                        <span>{sendingTestPush ? t('testingPushBtn') : t('sendTestPushBtn')}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
