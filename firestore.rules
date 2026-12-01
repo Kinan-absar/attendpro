@@ -592,6 +592,18 @@ service cloud.firestore {
         isValidBaseRequestCreate(request.resource.data, 'employee') &&
         request.resource.data.requestType in [
           'leave',
+          'housing_allowance',
+          'salary_advance',
+          'business_trip',
+          'training_request',
+          'medical_reimbursement',
+          'vacation_settlement',
+          'asset_equipment',
+          'letter_request',
+          'change_bank_account',
+          'position_transfer',
+          'end_of_service',
+          'other',
           'loan_advance',
           'salary_certificate',
           'overtime_adjustment',
@@ -599,6 +611,18 @@ service cloud.firestore {
           'expense_claim',
           'general'
         ] &&
+        (
+          request.resource.data.requestType != 'leave' ||
+          (
+            'startDate' in request.resource.data &&
+            request.resource.data.startDate is string &&
+            request.resource.data.startDate.size() == 10 &&
+            'endDate' in request.resource.data &&
+            request.resource.data.endDate is string &&
+            request.resource.data.endDate.size() == 10 &&
+            request.resource.data.endDate >= request.resource.data.startDate
+          )
+        ) &&
         request.resource.data.keys().hasOnly([
           'requestCode',
           'companyId',

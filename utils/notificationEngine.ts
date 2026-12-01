@@ -5,7 +5,7 @@ import type {
   RequestCategory,
   User,
 } from '../types.js';
-import { userMatchesStepRequirement } from './workflowEngine.js';
+import { userIsAssignedStepApprover } from './workflowEngine.js';
 
 export interface NotificationTarget {
   uid: string;
@@ -45,13 +45,13 @@ export function resolveStepApproverUsers(
     (u) => !u.disabled && u.activationStatus !== 'pending' && u.id && u.email
   );
   const directMatches = activeStaff.filter(
-    (u) => u.id !== excludeUid && userMatchesStepRequirement(step, u)
+    (u) => u.id !== excludeUid && userIsAssignedStepApprover(step, u)
   );
 
   const selected =
     directMatches.length > 0
       ? directMatches
-      : activeStaff.filter((u) => u.id === excludeUid && userMatchesStepRequirement(step, u));
+      : activeStaff.filter((u) => u.id === excludeUid && userIsAssignedStepApprover(step, u));
 
   const seen = new Set<string>();
   const targets: NotificationTarget[] = [];

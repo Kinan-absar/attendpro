@@ -216,6 +216,18 @@ export function resolveWorkflowForProject(
   return { workflow: null, source: 'none', project };
 }
 
+export function userIsAssignedStepApprover(
+  step: Pick<RequestApprovalStep, 'requiredRole' | 'specificUserId'>,
+  user: Pick<User, 'id' | 'role' | 'workflowRoles' | 'companyId'> | null | undefined
+): boolean {
+  if (!user) return false;
+  if (step.specificUserId && step.specificUserId.trim().length > 0) {
+    return user.id === step.specificUserId.trim();
+  }
+  const effectiveRoles = getUserEffectiveApprovalRoles(user);
+  return effectiveRoles.includes(step.requiredRole);
+}
+
 export function userMatchesStepRequirement(
   step: Pick<RequestApprovalStep, 'requiredRole' | 'specificUserId' | 'allowAdminOverride'>,
   user: Pick<User, 'id' | 'role' | 'workflowRoles' | 'companyId'> | null | undefined
@@ -224,11 +236,7 @@ export function userMatchesStepRequirement(
   if (step.allowAdminOverride && user.role === 'admin') {
     return true;
   }
-  if (step.specificUserId && step.specificUserId.trim().length > 0) {
-    return user.id === step.specificUserId.trim();
-  }
-  const effectiveRoles = getUserEffectiveApprovalRoles(user);
-  return effectiveRoles.includes(step.requiredRole);
+  return userIsAssignedStepApprover(step, user);
 }
 
 export function canUserActOnRequest(
@@ -549,7 +557,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 1,
           title: "Employee's Manager Approval",
           requiredRole: 'employee_manager',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 24,
         },
         {
@@ -557,7 +565,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 2,
           title: 'HR Approval',
           requiredRole: 'hr_manager',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 24,
         },
         {
@@ -565,7 +573,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 3,
           title: 'Finance Approval',
           requiredRole: 'finance_manager',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 24,
         },
         {
@@ -573,7 +581,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 4,
           title: 'CEO Approval',
           requiredRole: 'ceo',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 48,
         },
       ],
@@ -592,7 +600,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 1,
           title: 'HR Manager Approval',
           requiredRole: 'hr_manager',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 24,
         },
       ],
@@ -611,7 +619,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 1,
           title: 'Purchase Rep Review',
           requiredRole: 'purchase_representative',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 24,
         },
         {
@@ -619,7 +627,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 2,
           title: 'Store Manager Verification',
           requiredRole: 'store_manager',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 24,
         },
         {
@@ -627,7 +635,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 3,
           title: 'Project Manager Sign-off',
           requiredRole: 'project_manager',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 24,
         },
         {
@@ -635,7 +643,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 4,
           title: 'Projects Director Approval',
           requiredRole: 'projects_director',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 24,
         },
         {
@@ -643,7 +651,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 5,
           title: 'CEO Approval',
           requiredRole: 'ceo',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 48,
         },
       ],
@@ -662,7 +670,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 1,
           title: 'Project Manager Check',
           requiredRole: 'project_manager',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 12,
         },
         {
@@ -670,7 +678,7 @@ export function buildDefaultWorkflowSeeds(companyId: string, createdByUid: strin
           stepOrder: 2,
           title: 'CEO Authorization',
           requiredRole: 'ceo',
-          allowAdminOverride: true,
+          allowAdminOverride: false,
           slaHours: 12,
         },
       ],

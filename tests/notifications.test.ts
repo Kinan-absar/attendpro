@@ -124,7 +124,7 @@ test('buildNewRequestNotifications notifies active step approvers and excludes d
   assert.equal(plans[0].link, '/requests?id=req1&category=employee');
   const recipientUids = plans[0].recipients.map((r) => r.uid);
   assert.ok(recipientUids.includes('u-sup'));
-  assert.ok(recipientUids.includes('u-admin'));
+  assert.ok(!recipientUids.includes('u-admin'));
   assert.ok(!recipientUids.includes('u-disabled'));
   assert.ok(!recipientUids.includes('u-emp'));
 });
@@ -348,4 +348,85 @@ test('buildNewUserActivationNotifications notifies active company admins and ren
   assert.ok(email.subject.includes('Nora Newcomer'));
   assert.ok(email.html.includes('Activation Required'));
   assert.ok(email.html.includes('https://app.example.com/#/admin/users?activate=u-new'));
+});
+
+test('buildDecisionNotifications does not notify company admin for HR step unless admin is assigned hr_manager', () => {
+  const staffWithHr: User[] = [
+    ...sampleStaff,
+    {
+      id: 'u-hr',
+      name: 'Huda HR',
+      email: 'huda@company.com',
+      role: 'employee',
+      workflowRoles: ['hr_manager'],
+      department: 'HR',
+      companyId: 'ABSAR',
+      company: 'Absar',
+      employeeId: 'E07',
+      disabled: false,
+    },
+    {
+      id: 'u-admin-with-hr',
+      name: 'Nadia Admin HR',
+      email: 'nadia@company.com',
+      role: 'admin',
+      workflowRoles: ['admin', 'hr_manager'],
+      department: 'Management',
+      companyId: 'ABSAR',
+      company: 'Absar',
+      employeeId: 'E08',
+      disabled: false,
+    },
+  ];
+
+  const erSteps: RequestApprovalStep[] = [
+    {
+      id: 'er-1',
+      stepOrder: 1,
+      title: "Employee's Manager Approval",
+      requiredRole: 'employee_manager',
+      specificUserId: 'u-sup',
+      allowAdminOverride: true,
+      status: 'pending',
+    },
+    {
+      id: 'er-2',
+      stepOrder: 2,
+      title: 'HR Approval',
+      requiredRole: 'hr_manager',
+      allowAdminOverride: true, // even when override is enabled, admin shouldn't be notified as HR unless assigned hr_manager
+      status: 'waiting',
+    },
+  ];
+
+  const plans = buildDecisionNotifications(
+    {
+      id: 'er-req-1',
+      requestCode: 'ER-0101',
+      category: 'employee',
+      title: 'Leave Request',
+      requesterId: 'u-emp',
+      requesterName: 'Ali Worker',
+      steps: erSteps,
+      currentStepIndex: 0,
+    },
+    {
+      status: 'pending',
+      currentStepIndex: 1,
+      currentStepTitle: 'HR Approval',
+      steps: [
+        { ...erSteps[0], status: 'approved' },
+        { ...erSteps[1], status: 'pending' },
+      ],
+    },
+    { id: 'u-sup', name: 'Sara Supervisor', email: 'sara@company.com' },
+    staffWithHr
+  );
+
+  const hrPlan = plans.find((p) => p.type === 'approval_needed');
+  assert.ok(hrPlan);
+  const recipientUids = hrPlan!.recipients.map((r) => r.uid);
+  assert.ok(recipientUids.includes('u-hr'));
+  assert.ok(recipientUids.includes('u-admin-with-hr'));
+  assert.ok(!recipientUids.includes('u-admin'));
 });

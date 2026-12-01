@@ -23,7 +23,11 @@ import ReloadPrompt from './components/ReloadPrompt';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import { BrandLogo } from './components/BrandLogo';
 import { userHasApprovalRole } from './utils/workflowEngine';
-import { hasActivePushSubscription, syncExistingPushSubscription } from './utils/pushClient';
+import {
+  getCurrentPushSubscriptionKeys,
+  hasActivePushSubscription,
+  syncExistingPushSubscription,
+} from './utils/pushClient';
 
 const { HashRouter, Routes, Route, Link, useLocation, Navigate } = ReactRouterDOM as any;
 
@@ -444,8 +448,12 @@ const App: React.FC = () => {
     }
   }, [user, refreshData]);
 
-  const handleLogout = () => {
-    dataService.logout();
+  const handleLogout = async () => {
+    const keys = await Promise.race([
+      getCurrentPushSubscriptionKeys().catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
+    ]);
+    await dataService.logout(keys?.endpoint);
     setUser(null);
     setStatusFeedback(null);
     setNotifications([]);

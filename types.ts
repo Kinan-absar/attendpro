@@ -18,6 +18,19 @@ export type WorkflowCategory = RequestCategory | 'both';
 
 export type EmployeeRequestType =
   | 'leave'
+  | 'housing_allowance'
+  | 'salary_advance'
+  | 'business_trip'
+  | 'training_request'
+  | 'medical_reimbursement'
+  | 'vacation_settlement'
+  | 'asset_equipment'
+  | 'letter_request'
+  | 'change_bank_account'
+  | 'position_transfer'
+  | 'end_of_service'
+  | 'other'
+  // Legacy types kept for backward compatibility with historical requests
   | 'loan_advance'
   | 'salary_certificate'
   | 'overtime_adjustment'

@@ -972,7 +972,27 @@ class DataService {
     });
   }
 
-  async logout() {
+  private getPushSubDocId(userId: string, endpoint: string): string {
+    let hash = 0;
+    for (let i = 0; i < endpoint.length; i++) {
+      hash = (hash * 31 + endpoint.charCodeAt(i)) >>> 0;
+    }
+    return `${userId}_${hash.toString(36)}`.slice(0, 120);
+  }
+
+  async logout(pushEndpoint?: string) {
+    const uid = this.currentUser?.id || auth.currentUser?.uid;
+    if (uid && pushEndpoint) {
+      try {
+        const docId = this.getPushSubDocId(uid, pushEndpoint);
+        await Promise.race([
+          deleteDoc(doc(db, PUSH_SUBSCRIPTIONS, docId)),
+          new Promise((resolve) => setTimeout(resolve, 1500)),
+        ]);
+      } catch {
+        // Non-fatal: proceed with signOut
+      }
+    }
     await signOut(auth);
     this.currentUser = null;
     localStorage.removeItem('last_known_user');
@@ -2820,6 +2840,17 @@ class DataService {
     }
 
     const effectiveRequestDate = formatLocalDateYmd(parseLocalDateYmd(input.requestDate));
+    const cleanStartDate = input.requestType === 'leave' ? (input.startDate || '').trim() : '';
+    const cleanEndDate = input.requestType === 'leave' ? (input.endDate || '').trim() : '';
+    if (input.requestType === 'leave') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanStartDate) || !/^\d{4}-\d{2}-\d{2}$/.test(cleanEndDate)) {
+        throw new Error('Start date and end date are required for Leave requests.');
+      }
+      if (cleanEndDate < cleanStartDate) {
+        throw new Error('End date cannot be earlier than start date.');
+      }
+    }
+
     const { workflow, projectId, projectName } = await this.resolveRequestProjectAndWorkflow(
       'employee',
       input.projectId,
@@ -2871,8 +2902,8 @@ class DataService {
       requestDate: effectiveRequestDate,
       ...(projectId ? { projectId } : {}),
       ...(projectName ? { projectName } : {}),
-      ...(input.startDate ? { startDate: input.startDate } : {}),
-      ...(input.endDate ? { endDate: input.endDate } : {}),
+      ...(cleanStartDate ? { startDate: cleanStartDate } : {}),
+      ...(cleanEndDate ? { endDate: cleanEndDate } : {}),
       ...(typeof input.amount === 'number' && !Number.isNaN(input.amount) && input.amount > 0
         ? { amount: input.amount, currency: input.currency || 'SAR' }
         : {}),
@@ -4346,13 +4377,37 @@ service cloud.firestore {
         isValidBaseRequestCreate(request.resource.data, 'employee') &&
         request.resource.data.requestType in [
           'leave',
+          'housing_allowance',
+          'salary_advance',
+          'business_trip',
+          'training_request',
+          'medical_reimbursement',
+          'vacation_settlement',
+          'asset_equipment',
+          'letter_request',
+          'change_bank_account',
+          'position_transfer',
+          'end_of_service',
+          'other',
           'loan_advance',
           'salary_certificate',
           'overtime_adjustment',
           'shift_change',
           'expense_claim',
           'general'
-        ];
+        ] &&
+        (
+          request.resource.data.requestType != 'leave' ||
+          (
+            'startDate' in request.resource.data &&
+            request.resource.data.startDate is string &&
+            request.resource.data.startDate.size() == 10 &&
+            'endDate' in request.resource.data &&
+            request.resource.data.endDate is string &&
+            request.resource.data.endDate.size() == 10 &&
+            request.resource.data.endDate >= request.resource.data.startDate
+          )
+        );
       allow update: if isValidId(id) && isAuthenticated() &&
         isActiveAccount() &&
         isValidRequestUpdate(request.resource.data, resource.data);

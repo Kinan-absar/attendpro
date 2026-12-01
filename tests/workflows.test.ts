@@ -21,6 +21,7 @@ import {
   parseLocalDateYmd,
   resolveWorkflowForProject,
   userHasApprovalRole,
+  userIsAssignedStepApprover,
 } from '../utils/workflowEngine.js';
 import { ApprovalWorkflow, EmployeeRequest, MaterialRequest, Project, User } from '../types.js';
 
@@ -841,4 +842,20 @@ test('userHasApprovalRole returns false for regular employees and true for admin
   assert.equal(userHasApprovalRole(supervisorUser), true);
   assert.equal(userHasApprovalRole(pmUser), true);
   assert.equal(userHasApprovalRole(adminUser), true);
+});
+
+test('userIsAssignedStepApprover excludes plain admins unless step requires admin, and default seeds disable override on role steps', () => {
+  const hrStep = { requiredRole: 'hr_manager' as const, allowAdminOverride: true };
+  assert.equal(userIsAssignedStepApprover(hrStep, hrUser), true);
+  assert.equal(userIsAssignedStepApprover(hrStep, adminUser), false);
+  assert.equal(
+    userIsAssignedStepApprover(hrStep, { ...adminUser, workflowRoles: ['hr_manager'] }),
+    true
+  );
+
+  const seeds = buildDefaultWorkflowSeeds(COMPANY_ID, adminUser.id);
+  const defaultEr = seeds.find((s) => s.requestCategory === 'employee' && s.isDefault)!;
+  const defaultMr = seeds.find((s) => s.requestCategory === 'material' && s.isDefault)!;
+  assert.ok(defaultEr.steps.every((s) => s.allowAdminOverride === false));
+  assert.ok(defaultMr.steps.every((s) => s.allowAdminOverride === false));
 });

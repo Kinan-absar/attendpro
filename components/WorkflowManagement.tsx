@@ -15,7 +15,7 @@ const createBlankStep = (order: number): WorkflowStep => ({
   stepOrder: order,
   title: '',
   requiredRole: 'supervisor',
-  allowAdminOverride: true,
+  allowAdminOverride: false,
   slaHours: 24,
 });
 

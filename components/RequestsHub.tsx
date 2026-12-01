@@ -56,7 +56,22 @@ interface PreviewFileState {
 }
 
 const EMPLOYEE_TYPES: { value: EmployeeRequestType; labelKey: string; fallback: string }[] = [
-  { value: 'leave', labelKey: 'reqTypeLeave', fallback: 'Leave / Time Off' },
+  { value: 'leave', labelKey: 'reqTypeLeave', fallback: 'Leave Request' },
+  { value: 'housing_allowance', labelKey: 'reqTypeHousingAllowance', fallback: 'Housing Allowance' },
+  { value: 'salary_advance', labelKey: 'reqTypeSalaryAdvance', fallback: 'Salary Advance' },
+  { value: 'business_trip', labelKey: 'reqTypeBusinessTrip', fallback: 'Business Trip / Travel Request' },
+  { value: 'training_request', labelKey: 'reqTypeTraining', fallback: 'Training Request' },
+  { value: 'medical_reimbursement', labelKey: 'reqTypeMedicalReimbursement', fallback: 'Medical Reimbursement' },
+  { value: 'vacation_settlement', labelKey: 'reqTypeVacationSettlement', fallback: 'Vacation Settlement' },
+  { value: 'asset_equipment', labelKey: 'reqTypeAssetEquipment', fallback: 'Asset / Equipment Request' },
+  { value: 'letter_request', labelKey: 'reqTypeLetterRequest', fallback: 'Letter Request' },
+  { value: 'change_bank_account', labelKey: 'reqTypeChangeBankAccount', fallback: 'Change of Bank Account' },
+  { value: 'position_transfer', labelKey: 'reqTypePositionTransfer', fallback: 'Change of Position / Transfer Request' },
+  { value: 'end_of_service', labelKey: 'reqTypeEndOfService', fallback: 'End of Service / Clearance' },
+  { value: 'other', labelKey: 'reqTypeOther', fallback: 'Other' },
+];
+
+const LEGACY_EMPLOYEE_TYPES: { value: EmployeeRequestType; labelKey: string; fallback: string }[] = [
   { value: 'loan_advance', labelKey: 'reqTypeLoan', fallback: 'Loan / Salary Advance' },
   { value: 'salary_certificate', labelKey: 'reqTypeSalaryCert', fallback: 'Salary Certificate' },
   { value: 'overtime_adjustment', labelKey: 'reqTypeOvertime', fallback: 'Overtime Adjustment' },
@@ -524,6 +539,16 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       await showAlert(t('requestTitleError'), t('warning'), 'warning');
       return;
     }
+    if (empType === 'leave') {
+      if (!empStartDate || !empEndDate) {
+        await showAlert(t('leaveDatesRequiredError'), t('warning'), 'warning');
+        return;
+      }
+      if (empEndDate < empStartDate) {
+        await showAlert(t('leaveEndBeforeStartError'), t('warning'), 'warning');
+        return;
+      }
+    }
 
     setSubmittingEmp(true);
     try {
@@ -537,8 +562,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         requestDate: empRequestDate,
         projectId: project?.id,
         projectName: project?.name,
-        startDate: empStartDate || undefined,
-        endDate: empEndDate || undefined,
+        startDate: empType === 'leave' ? empStartDate : undefined,
+        endDate: empType === 'leave' ? empEndDate : undefined,
       });
       setEmployeeRequests((prev) => [created, ...prev]);
       setShowEmpModal(false);
@@ -923,7 +948,9 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
 
   const getRequestTypeLabel = (req: UnifiedRequest) => {
     if (req.category === 'employee') {
-      const found = EMPLOYEE_TYPES.find((x) => x.value === req.requestType);
+      const found =
+        EMPLOYEE_TYPES.find((x) => x.value === req.requestType) ||
+        LEGACY_EMPLOYEE_TYPES.find((x) => x.value === req.requestType);
       return found ? (t(found.labelKey) || found.fallback) : req.requestType;
     }
     return t('materialRequestBadge');
@@ -1438,7 +1465,14 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 text-start">{t('requestTypeLabel')}</label>
                 <select
                   value={empType}
-                  onChange={(e) => setEmpType(e.target.value as EmployeeRequestType)}
+                  onChange={(e) => {
+                    const nextType = e.target.value as EmployeeRequestType;
+                    setEmpType(nextType);
+                    if (nextType !== 'leave') {
+                      setEmpStartDate('');
+                      setEmpEndDate('');
+                    }
+                  }}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   {EMPLOYEE_TYPES.map((opt) => (
@@ -1461,26 +1495,35 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 text-start">{t('fromDate')}</label>
-                  <input
-                    type="date"
-                    value={empStartDate}
-                    onChange={(e) => setEmpStartDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
+              {empType === 'leave' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5 text-start">
+                      {t('fromDate')} <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={empStartDate}
+                      onChange={(e) => setEmpStartDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5 text-start">
+                      {t('toDate')} <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={empStartDate || undefined}
+                      value={empEndDate}
+                      onChange={(e) => setEmpEndDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 text-start">{t('toDate')}</label>
-                  <input
-                    type="date"
-                    value={empEndDate}
-                    onChange={(e) => setEmpEndDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 text-start">{t('requestDetailsLabel')}</label>
