@@ -969,20 +969,6 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     }
   };
 
-  const handleCancelRequest = async (req: UnifiedRequest) => {
-    const confirmed = await showConfirm(t('confirmCancelRequest'), t('warning'), 'warning');
-    if (!confirmed) return;
-    setActing(true);
-    try {
-      await dataService.cancelRequest(req.category, req.id);
-      closeDetailModal();
-      await loadAll();
-    } catch (err: any) {
-      await showAlert(err?.message || 'Cancel failed.', t('error'), 'error');
-    } finally {
-      setActing(false);
-    }
-  };
 
   const updateMatItem = (idx: number, patch: Partial<MaterialRequestItem>) => {
     setMatItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
@@ -3245,20 +3231,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               )}
             </div>
 
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap shrink-0">
-              {(selectedRequest.status === 'pending' || selectedRequest.status === 'returned') &&
-              (selectedRequest.requesterId === user.id || user.role === 'admin') ? (
-                <button
-                  type="button"
-                  disabled={acting || resubmitting}
-                  onClick={() => handleCancelRequest(selectedRequest)}
-                  className="px-4 py-2 bg-white border border-rose-200 text-rose-600 rounded-xl font-bold text-xs hover:bg-rose-50"
-                >
-                  {t('cancelRequestBtn')}
-                </button>
-              ) : (
-                <div></div>
-              )}
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3 flex-wrap shrink-0">
               <div className="flex items-center gap-2.5">
                 {selectedRequest.status === 'approved' && (
                   <button

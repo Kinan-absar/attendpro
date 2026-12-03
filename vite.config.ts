@@ -71,6 +71,7 @@ export default defineConfig({
         globIgnores: ['**/assets/aistudio/**'],
         navigateFallbackDenylist: [
           /^\/api\//,
+          /\.pdf$/i,
         ],
         runtimeCaching: [
           {
