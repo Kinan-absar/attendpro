@@ -1171,6 +1171,22 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
   app.use('/api', (err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error('[API Error]', err?.message || err);
     if (res.headersSent) return;
+    // gRPC code 7 = PERMISSION_DENIED from the Firebase Admin SDK. It means the
+    // server's own credentials cannot access Firestore (not the signed-in user's
+    // rules). Give an actionable message instead of the raw gRPC text.
+    const isAdminPermissionDenied =
+      err?.code === 7 || /^7 PERMISSION_DENIED/.test(String(err?.message || ''));
+    if (isAdminPermissionDenied) {
+      console.error(
+        '[API Error] The server cannot access Firestore. Set FIREBASE_SERVICE_ACCOUNT_KEY ' +
+          '(a service account JSON for the same Firebase project as the web app) ' +
+          'or grant this runtime\'s service account the "Cloud Datastore User" role.'
+      );
+      res.status(503).json({
+        error: 'The billing service is not configured to access the database. Please contact the platform administrator.',
+      });
+      return;
+    }
     res.status(err?.status || 500).json({ error: err?.message || 'Internal API error.' });
   });
 

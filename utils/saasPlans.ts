@@ -302,6 +302,22 @@ export function getCompanyMembershipDocId(companyId: string, userId: string): st
 }
 
 /**
+ * Random suffix that avoids look-alike characters (0/O, 1/I) so customers can
+ * type their Company ID without mistakes. Existing company IDs are unaffected.
+ */
+const UNAMBIGUOUS_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function randomCodeSuffix(length: number): string {
+  const bytes = new Uint8Array(length);
+  const c: Crypto | undefined = (globalThis as any).crypto;
+  if (c?.getRandomValues) {
+    c.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => UNAMBIGUOUS_CODE_CHARS[b % UNAMBIGUOUS_CODE_CHARS.length]).join('');
+}
+
+/**
  * Generates a clean, URL-safe, human-friendly unique company code from company name.
  * Example: "Demo Trading Company" -> "DEMOTRADING-4F9A"
  */
@@ -313,10 +329,7 @@ export function generateCompanyCode(companyName: string, randomSuffix?: string):
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 12);
   const prefix = base.length >= 2 ? base : 'TFCO';
-  const suffix = (
-    randomSuffix ||
-    Math.random().toString(36).slice(2, 6) + Date.now().toString(36).slice(-2)
-  )
+  const suffix = (randomSuffix || randomCodeSuffix(6))
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6);

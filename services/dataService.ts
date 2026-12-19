@@ -317,23 +317,35 @@ class DataService {
       let verifiedMembership = membershipMap.get(matchedId);
       let companyExists = false;
       try {
-        const companySnap = await getDoc(doc(db, COMPANIES, matchedId));
+        // An authentication decision must use the server's authoritative company
+        // record, never a possibly stale/missing document in the persistent
+        // multi-tab Firestore cache. This previously produced a false
+        // 'not registered' result immediately after PayPal provisioning.
+        const companySnap = await getDocFromServer(doc(db, COMPANIES, matchedId));
         companyExists = companySnap.exists();
         if (companyExists && companySnap.data()?.ownerId === uid) {
           isOwnerOfTarget = true;
         }
         if (!verifiedMembership && !isOwnerOfTarget) {
           const membershipRef = doc(db, COMPANY_MEMBERSHIPS, getCompanyMembershipDocId(matchedId, uid));
-          const membershipSnap = await getDoc(membershipRef);
+          // Same rule for server-written membership records: cached absence is
+          // not evidence that the buyer lacks company access.
+          const membershipSnap = await getDocFromServer(membershipRef);
           const m = membershipSnap.exists() ? membershipSnap.data() : null;
           if (m?.status === 'active' && m.userId === uid && m.companyId === matchedId) {
             verifiedMembership = { ...m, id: membershipSnap.id };
           }
         }
       } catch (err: any) {
-        console.warn('[TeamFlow] Company ownership/membership verification could not complete:', err?.code || err);
+        console.error('[TeamFlow login] Server-side Firestore lookup failed; this is NOT proof of a missing membership:', {
+          companyId: matchedId,
+          errorCode: err?.code || 'unknown',
+          message: err?.message || String(err),
+        });
         throw new Error(
-          'Unable to verify your company access because the database rejected a required read. Please check the published Firestore rules and try again.'
+          err?.code === 'unavailable'
+            ? 'Cannot contact the company database. Please check your connection and retry.'
+            : 'Unable to verify this company from the Firestore server. Please check the browser console for the failed database operation.'
         );
       }
 
@@ -341,13 +353,26 @@ class DataService {
         !user.disabled && user.activationStatus !== 'pending';
       const verified = companyExists && (isPrimaryMember || isOwnerOfTarget || Boolean(verifiedMembership));
       if (!verified || user.disabled || user.activationStatus === 'pending') {
-        console.warn('[TeamFlow] No verified company assignment for authenticated user:', {
-          companyId: matchedId,
+        // These diagnostics deliberately exclude emails, passwords, tokens and
+        // private employee data. The user can distinguish an absent company
+        // record from missing membership or a disabled account.
+        console.warn('[TeamFlow login] Company-access verification rejected:', {
+          enteredCompanyId,
+          resolvedCompanyId: matchedId,
+          primaryCompanyId,
           companyExists,
           isPrimaryMember,
           isOwner: isOwnerOfTarget,
           activeMembership: Boolean(verifiedMembership),
+          disabled: Boolean(user.disabled),
+          activationStatus: user.activationStatus || 'missing',
         });
+        if (!companyExists) {
+          throw new Error(`Company ID ${matchedId} was not found. Please check it carefully (for example the letter O versus the number 0) and try again.`);
+        }
+        if (user.disabled || user.activationStatus === 'pending') {
+          throw new Error('This user account is not active. Please contact the company administrator.');
+        }
         return { user, matched: false, authorizedCompanies };
       }
 
@@ -654,7 +679,9 @@ class DataService {
       const providedCompanyId = normalizeCompanyCode(companyId);
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
       signedInForAttempt = true;
-      const snap = await getDoc(doc(db, USERS, cred.user.uid));
+      // Do not validate a freshly signed-in customer against a stale cached
+      // profile, especially when it was just provisioned via the Admin SDK.
+      const snap = await getDocFromServer(doc(db, USERS, cred.user.uid));
       if (!snap.exists()) {
         // Allow recovery if this user owns a company doc directly
         const ownedIds = await this.fetchOwnedCompanyIds(cred.user.uid);
@@ -1310,10 +1337,28 @@ class DataService {
 
         // Re-validate any remembered active company strictly against Firestore ownership/memberships
         const preferredCompanyId = this.getActiveCompanyPreference(fbUser.uid);
-        const { user: scopedUser } = await this.applyCompanyScopedSessionContext(
+        const context = await this.applyCompanyScopedSessionContext(
           baseUser,
           preferredCompanyId || undefined
         );
+        // A remembered company is not a trusted authorization. When its
+        // ownership/membership no longer verifies, clear the preference and
+        // restore the primary user profile instead of displaying the rejected
+        // company as an authenticated workspace.
+        let scopedUser = context.user;
+        if (preferredCompanyId && !context.matched) {
+          this.clearActiveCompanyPreference(fbUser.uid);
+          const fallback = await this.applyCompanyScopedSessionContext(
+            baseUser,
+            baseUser.companyId || undefined
+          );
+          if (!fallback.matched) {
+            this.currentUser = null;
+            onUser(null);
+            return;
+          }
+          scopedUser = fallback.user;
+        }
 
         const resolvedUser = await this.resolveAndCorrectCompanyName(scopedUser);
         if (disposed || this.loginInProgress || auth.currentUser?.uid !== fbUser.uid) return;

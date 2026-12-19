@@ -21,7 +21,7 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { PayPalRestClient, loadPayPalConfig } from '../server/paypalClient.js';
+import { PayPalRestClient } from '../server/paypalClient.js';
 import { SaasService } from '../server/saasService.js';
 import { INTERNAL_ABSAR_COMPANY_ID } from '../utils/saasPlans.js';
 
@@ -72,7 +72,7 @@ async function main() {
       deleteUser: (uid) => auth.deleteUser(uid),
       generatePasswordResetLink: (email, settings) => auth.generatePasswordResetLink(email, settings),
     },
-    paypal: new PayPalRestClient(loadPayPalConfig()),
+    paypal: new PayPalRestClient(),
     sendEmails: async () => ({ provider: 'none', sent: 0, failed: 0 }),
   });
 
