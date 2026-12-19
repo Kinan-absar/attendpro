@@ -107,7 +107,10 @@ const ActiveEmployees: React.FC = () => {
           <button onClick={load} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 rounded-xl transition-all shadow-sm" title={t('refresh')}>
             <i className="fa-solid fa-rotate"></i>
           </button>
-          <div className="bg-indigo-600 text-white px-4 py-2 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 flex items-center gap-1.5">
+          <div className="bg-indigo-600 text-white px-4 py-2 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 flex items-center gap-2 animate-badgeIn">
+            {active.length > 0 && (
+              <span className="status-dot-live w-2 h-2 text-emerald-300" aria-hidden="true"></span>
+            )}
             <span>{active.length}</span>
             <span>{t('activeLive')}</span>
             <span>{active.length === 1 ? t('activeUser') : t('activeUsers')}</span>
@@ -169,9 +172,13 @@ const ActiveEmployees: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-6 py-5 text-center">
-                        <span className={`inline-flex items-center px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest gap-2 ${
+                        <span className={`inline-flex items-center px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest gap-2 animate-badgeIn ${
                           isInside ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
                         }`}>
+                          <span
+                            className={`status-dot-live w-1.5 h-1.5 ${isInside ? 'text-emerald-500' : 'text-rose-500'}`}
+                            aria-hidden="true"
+                          ></span>
                           <i className={`fa-solid ${isInside ? 'fa-location-dot' : 'fa-person-walking-arrow-right'}`}></i>
                           {isInside ? t('activeOnSite') : t('activeAway')}
                         </span>

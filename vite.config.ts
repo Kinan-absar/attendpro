@@ -37,7 +37,7 @@ export default defineConfig({
         id: '/',
         name: 'TeamFlow',
         short_name: 'TeamFlow',
-        description: 'Unified workforce attendance, projects, requests, material procurement, and multi-step approval workflows.',
+        description: 'TeamFlow brings attendance, employee requests, approvals, and project coordination together in one simple platform.',
         theme_color: '#142D4E',
         background_color: '#f8fafc',
         display: 'standalone',
@@ -67,6 +67,10 @@ export default defineConfig({
       },
       workbox: {
         importScripts: ['/push-sw.js'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         globIgnores: ['**/assets/aistudio/**'],
         navigateFallbackDenylist: [

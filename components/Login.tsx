@@ -252,7 +252,16 @@ const Login: React.FC<Props> = ({ onLogin }) => {
           </button>
 
           {/* CORPORATE BRANDING FOOTER */}
-          <div className="pt-6 text-center border-t border-slate-50">
+          <div className="pt-6 text-center border-t border-slate-50 space-y-3">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-bold">
+              <a href="#/" className="text-slate-500 hover:text-[#142D4E] transition-colors">
+                {isRtl ? '← العودة لموقع تيم فلو' : '← Back to TeamFlow website'}
+              </a>
+              <span className="text-slate-200">|</span>
+              <a href="#/get-started" className="text-[#0F766E] hover:underline">
+                {isRtl ? 'إنشاء شركة جديدة' : 'Register a new company'}
+              </a>
+            </div>
             <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em]">
               {t('smartAttendanceCloud')}
             </p>

@@ -9,7 +9,7 @@
     "lint": "tsc --noEmit",
     "start": "node dist-server/server.cjs",
     "preview": "vite preview",
-    "test": "tsx --test tests/workflows.test.ts tests/employeeExcel.test.ts tests/notifications.test.ts"
+    "test": "tsx --test tests/workflows.test.ts tests/employeeExcel.test.ts tests/notifications.test.ts tests/securityHardening.test.ts tests/saas.test.ts"
   },
   "dependencies": {
     "@google/genai": "^1.40.0",
@@ -31,6 +31,7 @@
     "jose": "4.15.9"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
     "@types/express": "^5.0.6",
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.1.4",

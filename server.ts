@@ -3,19 +3,39 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { getApps, initializeApp, cert } from 'firebase-admin/app';
 import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { GoogleGenAI, Type } from '@google/genai';
 import nodemailer from 'nodemailer';
 import { setVapidDetails, sendNotification, generateVAPIDKeys } from 'web-push';
 import {
+  buildCancellationNotifications,
+  buildDecisionNotifications,
+  buildNewRequestNotifications,
+  buildNewUserActivationNotifications,
   buildRequestAbsoluteUrl,
   buildRequestDeepLinkPath,
+  buildResubmittedForCorrectionNotifications,
+  buildReturnForCorrectionNotifications,
   renderAlertEmailContent,
+  type NotificationDispatchPlan,
 } from './utils/notificationEngine.js';
-import type { NotificationType, RequestCategory } from './types.js';
+import { PayPalRestClient, type PayPalClientLike } from './server/paypalClient.js';
+import { SaasService, type AuthAdminLike } from './server/saasService.js';
+import { createSaasRouter } from './server/saasRoutes.js';
+import type {
+  ApprovalRole,
+  BaseRequestRecord,
+  NotificationType,
+  RequestApprovalStep,
+  RequestCategory,
+  User,
+} from './types.js';
 
 const projectId = process.env.PROJECT_ID || 'attendance-pro-a9257';
 let authInstance: ReturnType<typeof getAuth> | null = null;
+let firestoreInstance: Firestore | null = null;
 let adminReady = false;
+let firestoreReady = false;
 
 function initFirebaseAdmin() {
   const rawKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
@@ -27,14 +47,24 @@ function initFirebaseAdmin() {
       }
       const parsedKey = JSON.parse(cleaned);
       if (parsedKey && typeof parsedKey === 'object' && parsedKey.client_email && parsedKey.private_key) {
+        const normalizedKey = {
+          ...parsedKey,
+          private_key: String(parsedKey.private_key).replace(/\\n/g, '\n'),
+        };
+        const resolvedProjectId =
+          typeof parsedKey.project_id === 'string' && parsedKey.project_id.trim()
+            ? parsedKey.project_id.trim()
+            : projectId;
         if (!getApps().length) {
           initializeApp({
-            credential: cert(parsedKey),
-            projectId: projectId,
+            credential: cert(normalizedKey),
+            projectId: resolvedProjectId,
           });
         }
         authInstance = getAuth();
+        firestoreInstance = getFirestore();
         adminReady = true;
+        firestoreReady = true;
         return;
       }
     } catch (err: any) {
@@ -42,15 +72,26 @@ function initFirebaseAdmin() {
     }
   }
 
-  // Fallback: verifyIdToken() requires no IAM or service account key
+  // Fallback: verifyIdToken() requires no IAM; Firestore Admin works automatically
+  // with FIRESTORE_EMULATOR_HOST or GCP Application Default Credentials.
   try {
     if (!getApps().length) {
       initializeApp({ projectId });
     }
     authInstance = getAuth();
+    if (
+      process.env.FIRESTORE_EMULATOR_HOST?.trim() ||
+      process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim() ||
+      process.env.K_SERVICE?.trim()
+    ) {
+      firestoreInstance = getFirestore();
+      firestoreReady = true;
+    }
   } catch (err: any) {
     console.error('[Firebase Auth Verifier] Initialization failed:', err?.message || err);
     authInstance = null;
+    firestoreInstance = null;
+    firestoreReady = false;
   }
 }
 
@@ -58,6 +99,10 @@ initFirebaseAdmin();
 
 export function isFirebaseAdminReady(): boolean {
   return adminReady && authInstance !== null;
+}
+
+export function isAdminFirestoreReady(): boolean {
+  return firestoreReady && firestoreInstance !== null;
 }
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -98,30 +143,92 @@ function getPushConfig(): {
   };
 }
 
-function resolveTrustedOrigin(req: express.Request): string {
-  const reqOriginHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
-  if (reqOriginHeader && /^https:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(reqOriginHeader)) {
-    return reqOriginHeader;
+const DEFAULT_PRODUCTION_APP_URL = 'https://teamflow-absar.vercel.app';
+const DISPATCH_RATE_WINDOW_MS = 60_000;
+const DISPATCH_RATE_MAX_PER_WINDOW = 20;
+const DISPATCH_IDEMPOTENCY_WINDOW_MS = 30_000;
+const MAX_TRACKED_KEYS = 5_000;
+
+function normalizeHttpOrigin(raw: string | undefined | null, requireHttps: boolean): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) return null;
+    if (parsed.pathname !== '/' && parsed.pathname !== '') return null;
+    if (parsed.search || parsed.hash) return null;
+    if (requireHttps && parsed.protocol !== 'https:') return null;
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
   }
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
-    .split(',')[0]
-    .trim();
-  const proto = forwardedProto === 'http' ? 'http' : 'https';
-  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-    .split(',')[0]
-    .trim();
-  if (rawHost && /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) && !rawHost.startsWith('localhost')) {
-    return `${proto}://${rawHost}`;
-  }
-  const configured = process.env.APP_URL?.trim().replace(/\/+$/, '');
-  if (configured && /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(configured)) {
-    return configured;
-  }
-  const safeHost = rawHost && /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : 'localhost:3000';
-  return `${proto}://${safeHost}`;
 }
 
-async function verifyBearerUser(req: express.Request, res: express.Response): Promise<DecodedIdToken | null> {
+export function resolveTrustedOrigin(
+  req: express.Request,
+  overrides?: { appUrl?: string; allowedOrigins?: string[]; isProduction?: boolean }
+): string {
+  const isProd =
+    overrides?.isProduction ??
+    (process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL));
+
+  const configuredPrimary =
+    normalizeHttpOrigin(overrides?.appUrl ?? process.env.APP_URL, isProd) ||
+    (isProd ? DEFAULT_PRODUCTION_APP_URL : 'http://localhost:3000');
+
+  const extraAllowedRaw = overrides?.allowedOrigins
+    ? overrides.allowedOrigins
+    : String(process.env.ALLOWED_APP_ORIGINS || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+  const allowlist = new Set<string>([configuredPrimary]);
+  for (const item of extraAllowedRaw) {
+    const normalized = normalizeHttpOrigin(item, isProd);
+    if (normalized) allowlist.add(normalized);
+  }
+
+  // Strictly match against the configured allowlist; NEVER trust arbitrary Origin or forwarded-host headers.
+  const reqOrigin = normalizeHttpOrigin(
+    typeof req.headers.origin === 'string' ? req.headers.origin : undefined,
+    isProd
+  );
+  if (reqOrigin && allowlist.has(reqOrigin)) {
+    return reqOrigin;
+  }
+
+  if (!isProd) {
+    const rawHost = String(req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    if (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
+      return `http://${rawHost}`;
+    }
+  }
+
+  return configuredPrimary;
+}
+
+function pruneExpiredMapEntries(map: Map<string, number>, now: number, windowMs: number) {
+  if (map.size < MAX_TRACKED_KEYS) return;
+  for (const [k, ts] of map) {
+    if (now - ts >= windowMs) {
+      map.delete(k);
+    }
+  }
+  if (map.size >= MAX_TRACKED_KEYS) {
+    map.clear();
+  }
+}
+
+async function verifyBearerUser(
+  req: express.Request,
+  res: express.Response,
+  tokenVerifier?: (token: string) => Promise<DecodedIdToken>
+): Promise<DecodedIdToken | null> {
   const customHeader = req.headers['x-firebase-auth'];
   const customToken = Array.isArray(customHeader) ? customHeader[0]?.trim() : typeof customHeader === 'string' ? customHeader.trim() : '';
 
@@ -133,17 +240,146 @@ async function verifyBearerUser(req: express.Request, res: express.Response): Pr
     res.status(401).json({ error: 'Unauthorized: Missing auth token.' });
     return null;
   }
-  if (!authInstance) {
+  const verifyFn = tokenVerifier || (authInstance ? (t: string) => authInstance!.verifyIdToken(t) : null);
+  if (!verifyFn) {
     res.status(401).json({ error: 'Unauthorized: Token verifier unavailable.' });
     return null;
   }
   try {
-    return await authInstance.verifyIdToken(token);
+    return await verifyFn(token);
   } catch (err: any) {
     console.warn('[Firebase Auth] verifyIdToken failed:', err?.code || err?.message || 'unknown');
     res.status(401).json({ error: `Unauthorized: Invalid Firebase token (${err?.code || 'invalid'}).` });
     return null;
   }
+}
+
+function normalizeCompanyId(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toUpperCase() : '';
+}
+
+function isUserActive(u: Partial<User> | null | undefined): boolean {
+  if (!u) return false;
+  if (u.disabled === true) return false;
+  if (u.activationStatus === 'pending' || u.activationStatus === 'suspended') return false;
+  return true;
+}
+
+function mapAdminUserDoc(id: string, data: Record<string, any>): User {
+  return {
+    id,
+    email: typeof data.email === 'string' ? data.email.trim() : '',
+    name: typeof data.name === 'string' ? data.name.trim() : '',
+    employeeId: typeof data.employeeId === 'string' ? data.employeeId.trim() : '',
+    department: typeof data.department === 'string' ? data.department.trim() : '',
+    role: data.role === 'admin' ? 'admin' : 'employee',
+    workflowRoles: Array.isArray(data.workflowRoles) ? data.workflowRoles : [],
+    disabled: data.disabled === true,
+    activationStatus:
+      data.activationStatus === 'pending' || data.activationStatus === 'suspended' || data.activationStatus === 'active'
+        ? data.activationStatus
+        : undefined,
+    companyId: normalizeCompanyId(data.companyId),
+    company: typeof data.company === 'string' ? data.company : undefined,
+  } as User;
+}
+
+function mapAdminRequestDoc(
+  id: string,
+  category: RequestCategory,
+  data: Record<string, any>
+): BaseRequestRecord & {
+  resubmissionNote?: string;
+  resubmittedAt?: string;
+  returnedByUid?: string;
+  rejectionReason?: string;
+  returnReason?: string;
+} {
+  const steps: RequestApprovalStep[] = Array.isArray(data.steps) ? data.steps : [];
+  return {
+    id,
+    requestCode: typeof data.requestCode === 'string' ? data.requestCode.trim() : id,
+    companyId: normalizeCompanyId(data.companyId),
+    category,
+    requesterId: typeof data.requesterId === 'string' ? data.requesterId.trim() : '',
+    requesterName: typeof data.requesterName === 'string' ? data.requesterName.trim() : '',
+    requesterEmployeeId: typeof data.requesterEmployeeId === 'string' ? data.requesterEmployeeId.trim() : '',
+    requesterDepartment: typeof data.requesterDepartment === 'string' ? data.requesterDepartment.trim() : '',
+    workflowId: typeof data.workflowId === 'string' ? data.workflowId.trim() : '',
+    workflowName: typeof data.workflowName === 'string' ? data.workflowName.trim() : '',
+    title: typeof data.title === 'string' ? data.title.trim() : '',
+    description: typeof data.description === 'string' ? data.description : '',
+    priority:
+      data.priority === 'low' || data.priority === 'high' || data.priority === 'urgent'
+        ? data.priority
+        : 'normal',
+    status: data.status,
+    currentStepIndex: typeof data.currentStepIndex === 'number' ? data.currentStepIndex : -1,
+    currentStepTitle: typeof data.currentStepTitle === 'string' ? data.currentStepTitle : '',
+    currentStepRole: typeof data.currentStepRole === 'string' ? (data.currentStepRole as ApprovalRole) : null,
+    currentStepSpecificUserId:
+      typeof data.currentStepSpecificUserId === 'string' ? data.currentStepSpecificUserId : null,
+    currentStepAllowAdminOverride: Boolean(data.currentStepAllowAdminOverride),
+    steps,
+    viewerUids: Array.isArray(data.viewerUids) ? data.viewerUids : [],
+    rejectionReason: typeof data.rejectionReason === 'string' ? data.rejectionReason : undefined,
+    returnReason: typeof data.returnReason === 'string' ? data.returnReason : undefined,
+    returnedByUid: typeof data.returnedByUid === 'string' ? data.returnedByUid : undefined,
+    resubmissionNote: typeof data.resubmissionNote === 'string' ? data.resubmissionNote : undefined,
+    resubmittedAt: typeof data.resubmittedAt === 'string' ? data.resubmittedAt : undefined,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
+async function fetchAuthorizedPushSubscriptions(
+  db: Firestore,
+  companyId: string,
+  recipientUids: string[]
+): Promise<Array<{ id: string; endpoint: string; p256dh: string; auth: string; ref: FirebaseFirestore.DocumentReference }>> {
+  const uniqueUids = Array.from(new Set(recipientUids.filter((uid) => SAFE_ID_REGEX.test(uid))));
+  if (uniqueUids.length === 0) return [];
+
+  const results: Array<{ id: string; endpoint: string; p256dh: string; auth: string; ref: FirebaseFirestore.DocumentReference }> = [];
+  const seenEndpoints = new Set<string>();
+
+  for (let i = 0; i < uniqueUids.length; i += 30) {
+    const chunk = uniqueUids.slice(i, i + 30);
+    const snap = await db
+      .collection('push_subscriptions')
+      .where('userId', 'in', chunk)
+      .get();
+
+    for (const docSnap of snap.docs) {
+      const s = docSnap.data() || {};
+      if (normalizeCompanyId(s.companyId) !== companyId) continue;
+      if (s.enabled === false) continue;
+      if (
+        typeof s.endpoint !== 'string' ||
+        !s.endpoint.startsWith('https://') ||
+        s.endpoint.length > 1000 ||
+        typeof s.p256dh !== 'string' ||
+        s.p256dh.length === 0 ||
+        s.p256dh.length > 300 ||
+        typeof s.auth !== 'string' ||
+        s.auth.length === 0 ||
+        s.auth.length > 200
+      ) {
+        continue;
+      }
+      if (seenEndpoints.has(s.endpoint)) continue;
+      seenEndpoints.add(s.endpoint);
+      results.push({
+        id: docSnap.id,
+        endpoint: s.endpoint,
+        p256dh: s.p256dh,
+        auth: s.auth,
+        ref: docSnap.ref,
+      });
+      if (results.length >= 50) return results;
+    }
+  }
+  return results;
 }
 
 async function deliverEmails(params: {
@@ -233,7 +469,51 @@ async function deliverEmails(params: {
   return { provider, sent, failed, ...(lastErr ? { error: lastErr } : {}) };
 }
 
-export async function createApp(options?: { includeFrontend?: boolean }): Promise<express.Express> {
+export interface CreateAppOptions {
+  includeFrontend?: boolean;
+  firestoreDb?: Firestore | null;
+  tokenVerifier?: (token: string) => Promise<DecodedIdToken>;
+  emailSender?: typeof deliverEmails;
+  pushSender?: (
+    subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
+    payload: string,
+    options?: Record<string, any>
+  ) => Promise<any>;
+  trustedAppUrl?: string;
+  allowedOrigins?: string[];
+  isProduction?: boolean;
+  dispatchRateMaxPerWindow?: number;
+  dispatchRateWindowMs?: number;
+  dispatchIdempotencyWindowMs?: number;
+  paypalClient?: PayPalClientLike;
+  authAdmin?: AuthAdminLike | null;
+  platformOwnerUids?: Set<string>;
+  platformOwnerEmail?: string;
+}
+
+export async function createApp(options?: CreateAppOptions): Promise<express.Express> {
+  const activeDb = options?.firestoreDb !== undefined ? options.firestoreDb : firestoreInstance;
+  const tokenVerifier = options?.tokenVerifier;
+  const sendEmails = options?.emailSender || deliverEmails;
+  const sendPush =
+    options?.pushSender ||
+    ((sub, payload, pushOptions) => sendNotification(sub, payload, pushOptions));
+  const originOverrides =
+    options?.trustedAppUrl !== undefined ||
+    options?.allowedOrigins !== undefined ||
+    options?.isProduction !== undefined
+      ? {
+          appUrl: options?.trustedAppUrl,
+          allowedOrigins: options?.allowedOrigins,
+          isProduction: options?.isProduction,
+        }
+      : undefined;
+  const rateMax = options?.dispatchRateMaxPerWindow ?? DISPATCH_RATE_MAX_PER_WINDOW;
+  const rateWindowMs = options?.dispatchRateWindowMs ?? DISPATCH_RATE_WINDOW_MS;
+  const idempotencyWindowMs = options?.dispatchIdempotencyWindowMs ?? DISPATCH_IDEMPOTENCY_WINDOW_MS;
+  const dispatchHitsByUid = new Map<string, number[]>();
+  const recentDispatchEvents = new Map<string, number>();
+
   const app = express();
   app.use((req, _res, next) => {
     if (req.body && typeof req.body === 'object') {
@@ -245,7 +525,7 @@ export async function createApp(options?: { includeFrontend?: boolean }): Promis
 
   // AI Attendance Analysis Endpoint (Server-Side Gemini Key)
   app.post('/api/ai/analyze-attendance', async (req, res) => {
-    const decoded = await verifyBearerUser(req, res);
+    const decoded = await verifyBearerUser(req, res, tokenVerifier);
     if (!decoded) return;
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -301,7 +581,7 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
   // Notification Capabilities (Email primary status + Optional Web Push status)
   app.get('/api/notifications/capabilities', async (req, res) => {
     try {
-      const decoded = await verifyBearerUser(req, res);
+      const decoded = await verifyBearerUser(req, res, tokenVerifier);
       if (!decoded) return;
 
       const emailProvider = getEmailProvider();
@@ -319,24 +599,14 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
     }
   });
 
-  // Dispatch Primary Email Alert + Optional Web Push for Request Workflow Events
+  // Dispatch Primary Email Alert + Optional Web Push for Request Workflow Events.
+  // Strictly server-authorized: ignores client-supplied recipients, pushSubscriptions,
+  // companyId, title, message, or actor details; derives everything from Admin Firestore.
   app.post('/api/notifications/dispatch', async (req, res) => {
-    const decoded = await verifyBearerUser(req, res);
+    const decoded = await verifyBearerUser(req, res, tokenVerifier);
     if (!decoded) return;
 
-    const {
-      type,
-      title,
-      message,
-      requestId,
-      requestCode,
-      requestCategory,
-      requestTitle,
-      stepTitle,
-      actorName,
-      recipients,
-      pushSubscriptions,
-    } = req.body || {};
+    const { type, requestId, requestCategory } = req.body || {};
 
     const validTypes: NotificationType[] = [
       'approval_needed',
@@ -356,106 +626,367 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
     if (typeof requestId !== 'string' || !SAFE_ID_REGEX.test(requestId)) {
       return res.status(400).json({ error: 'Invalid requestId.' });
     }
-    if (typeof title !== 'string' || !title.trim() || typeof message !== 'string' || !message.trim()) {
-      return res.status(400).json({ error: 'Notification title and message are required.' });
+
+    if (!activeDb) {
+      return res.status(503).json({
+        error: 'Notification dispatch unavailable: Firebase Admin Firestore is not configured on the server.',
+      });
     }
 
-    const origin = resolveTrustedOrigin(req);
+    // Per-user sliding-window rate limit against repeated-event abuse
+    const nowMs = Date.now();
+    const uidHistory = (dispatchHitsByUid.get(decoded.uid) || []).filter(
+      (ts) => nowMs - ts < rateWindowMs
+    );
+    if (uidHistory.length >= rateMax) {
+      res.setHeader('Retry-After', String(Math.ceil(rateWindowMs / 1000)));
+      return res.status(429).json({
+        error: 'Too many notification dispatch requests. Please wait before trying again.',
+      });
+    }
+    uidHistory.push(nowMs);
+    if (dispatchHitsByUid.size >= MAX_TRACKED_KEYS) {
+      dispatchHitsByUid.clear();
+    }
+    dispatchHitsByUid.set(decoded.uid, uidHistory);
+
+    let plan: NotificationDispatchPlan | null = null;
+    let callerCompanyId = '';
+    let actorDisplayName = '';
+
+    try {
+      // 1. Load trusted caller profile from Admin Firestore
+      const callerSnap = await activeDb.collection('users').doc(decoded.uid).get();
+      if (!callerSnap.exists) {
+        return res.status(403).json({ error: 'Forbidden: Caller profile not found.' });
+      }
+      const callerUser = mapAdminUserDoc(callerSnap.id, callerSnap.data() || {});
+      callerCompanyId = callerUser.companyId || '';
+      if (!callerCompanyId) {
+        return res.status(403).json({ error: 'Forbidden: Caller account lacks company membership.' });
+      }
+      actorDisplayName = callerUser.name || callerUser.email || 'User';
+
+      // 2. Authorize event type, request state, and compute authorized recipients from Firestore
+      if (type === 'account_activation_needed') {
+        if (requestId !== decoded.uid) {
+          return res.status(403).json({ error: 'Forbidden: Activation alerts can only be triggered for your own account.' });
+        }
+        if (callerUser.activationStatus !== 'pending') {
+          return res.status(403).json({ error: 'Forbidden: Caller account is not pending activation.' });
+        }
+        const adminsSnap = await activeDb
+          .collection('users')
+          .where('companyId', '==', callerCompanyId)
+          .get();
+        const admins = adminsSnap.docs
+          .map((d) => mapAdminUserDoc(d.id, d.data() || {}))
+          .filter((u) => u.role === 'admin');
+        plan = buildNewUserActivationNotifications(callerUser, admins)[0] || null;
+      } else {
+        if (!isUserActive(callerUser)) {
+          return res.status(403).json({ error: 'Forbidden: Active company membership required.' });
+        }
+
+        const collName = requestCategory === 'employee' ? 'employee_requests' : 'material_requests';
+        const reqSnap = await activeDb.collection(collName).doc(requestId).get();
+        if (!reqSnap.exists) {
+          return res.status(404).json({ error: 'Referenced request not found.' });
+        }
+        const reqData = reqSnap.data() || {};
+        const reqRecord = mapAdminRequestDoc(reqSnap.id, requestCategory as RequestCategory, reqData);
+
+        if (!reqRecord.companyId || reqRecord.companyId !== callerCompanyId) {
+          return res.status(403).json({ error: 'Forbidden: Request belongs to another company.' });
+        }
+
+        const loadCompanyStaff = async (): Promise<User[]> => {
+          const staffSnap = await activeDb
+            .collection('users')
+            .where('companyId', '==', callerCompanyId)
+            .get();
+          return staffSnap.docs.map((d) => mapAdminUserDoc(d.id, d.data() || {}));
+        };
+
+        const steps = reqRecord.steps;
+        const idx = reqRecord.currentStepIndex;
+
+        if (type === 'approval_needed') {
+          if (reqRecord.status !== 'pending' || idx < 0 || idx >= steps.length) {
+            return res.status(403).json({ error: 'Forbidden: Request is not awaiting approval.' });
+          }
+          const prevStep = idx > 0 ? steps[idx - 1] : null;
+          const isRequester = reqRecord.requesterId === decoded.uid;
+          const isPrevApprover = Boolean(
+            prevStep && prevStep.status === 'approved' && prevStep.actorUid === decoded.uid
+          );
+          const isAdmin = callerUser.role === 'admin';
+          if (!isRequester && !isPrevApprover && !isAdmin) {
+            return res.status(403).json({ error: 'Forbidden: Not authorized to trigger approval alert for this request.' });
+          }
+          const staff = await loadCompanyStaff();
+          if (reqRecord.resubmittedAt && isRequester) {
+            plan = buildResubmittedForCorrectionNotifications(reqRecord, callerUser, staff)[0] || null;
+          } else if (idx === 0 && isRequester) {
+            plan = buildNewRequestNotifications(reqRecord, staff)[0] || null;
+          } else if (isPrevApprover) {
+            const plans = buildDecisionNotifications(
+              { ...reqRecord, currentStepIndex: idx - 1 },
+              {
+                status: 'pending',
+                currentStepIndex: idx,
+                currentStepTitle: reqRecord.currentStepTitle || steps[idx].title,
+                steps,
+              },
+              callerUser,
+              staff
+            );
+            plan = plans.find((p) => p.type === 'approval_needed') || null;
+          } else {
+            plan = buildNewRequestNotifications(reqRecord, staff)[0] || null;
+          }
+        } else if (type === 'step_approved') {
+          const prevStep = idx > 0 && idx < steps.length ? steps[idx - 1] : null;
+          if (
+            reqRecord.status !== 'pending' ||
+            !prevStep ||
+            prevStep.status !== 'approved' ||
+            prevStep.actorUid !== decoded.uid
+          ) {
+            return res.status(403).json({ error: 'Forbidden: Caller did not approve the completed step.' });
+          }
+          const staff = await loadCompanyStaff();
+          const plans = buildDecisionNotifications(
+            { ...reqRecord, currentStepIndex: idx - 1 },
+            {
+              status: 'pending',
+              currentStepIndex: idx,
+              currentStepTitle: reqRecord.currentStepTitle || steps[idx].title,
+              steps,
+            },
+            callerUser,
+            staff
+          );
+          plan = plans.find((p) => p.type === 'step_approved') || null;
+        } else if (type === 'request_approved') {
+          const lastStep = steps.length > 0 ? steps[steps.length - 1] : null;
+          if (
+            reqRecord.status !== 'approved' ||
+            !lastStep ||
+            lastStep.status !== 'approved' ||
+            lastStep.actorUid !== decoded.uid
+          ) {
+            return res.status(403).json({ error: 'Forbidden: Caller did not issue final approval for this request.' });
+          }
+          const staff = await loadCompanyStaff();
+          const plans = buildDecisionNotifications(
+            { ...reqRecord, currentStepIndex: steps.length - 1 },
+            {
+              status: 'approved',
+              currentStepIndex: -1,
+              currentStepTitle: 'Completed',
+              steps,
+            },
+            callerUser,
+            staff
+          );
+          plan = plans.find((p) => p.type === 'request_approved') || null;
+        } else if (type === 'request_rejected') {
+          const rejectedStepIdx = steps.findIndex((s) => s.status === 'rejected');
+          const rejectedStep = rejectedStepIdx >= 0 ? steps[rejectedStepIdx] : null;
+          if (
+            reqRecord.status !== 'rejected' ||
+            !rejectedStep ||
+            rejectedStep.actorUid !== decoded.uid
+          ) {
+            return res.status(403).json({ error: 'Forbidden: Caller did not reject this request.' });
+          }
+          const staff = await loadCompanyStaff();
+          const plans = buildDecisionNotifications(
+            { ...reqRecord, currentStepIndex: rejectedStepIdx },
+            {
+              status: 'rejected',
+              currentStepIndex: -1,
+              currentStepTitle: 'Rejected',
+              steps,
+              rejectionReason: reqRecord.rejectionReason,
+            },
+            callerUser,
+            staff
+          );
+          plan = plans.find((p) => p.type === 'request_rejected') || null;
+        } else if (type === 'request_returned') {
+          if (reqRecord.status !== 'returned' || reqRecord.returnedByUid !== decoded.uid) {
+            return res.status(403).json({ error: 'Forbidden: Caller did not return this request for correction.' });
+          }
+          const staff = await loadCompanyStaff();
+          plan =
+            buildReturnForCorrectionNotifications(
+              reqRecord,
+              {
+                currentStepTitle: reqRecord.currentStepTitle || steps[idx]?.title || '',
+                returnReason: reqRecord.returnReason || '',
+              },
+              callerUser,
+              staff
+            )[0] || null;
+        } else if (type === 'request_cancelled') {
+          const isRequester = reqRecord.requesterId === decoded.uid;
+          const isAdmin = callerUser.role === 'admin';
+          if (reqRecord.status !== 'cancelled' || (!isRequester && !isAdmin)) {
+            return res.status(403).json({ error: 'Forbidden: Caller is not authorized to dispatch cancellation alert.' });
+          }
+          const staff = await loadCompanyStaff();
+          const cancelStepIdx =
+            idx >= 0 && idx < steps.length
+              ? idx
+              : steps.findIndex((s) => s.status === 'pending' || s.status === 'skipped');
+          plan =
+            buildCancellationNotifications(
+              { ...reqRecord, currentStepIndex: cancelStepIdx },
+              callerUser,
+              staff
+            )[0] || null;
+        }
+      }
+    } catch (err: any) {
+      console.error('[Dispatch Auth] Firestore validation failed:', err?.message || err);
+      return res.status(503).json({ error: 'Failed to validate notification authorization.' });
+    }
+
+    const origin = resolveTrustedOrigin(req, originOverrides);
     const requestUrl =
       type === 'account_activation_needed'
         ? `${origin}/#/admin/users?activate=${encodeURIComponent(requestId)}`
         : buildRequestAbsoluteUrl(origin, requestCategory as RequestCategory, requestId);
 
-    const safeRecipients = (Array.isArray(recipients) ? recipients : [])
-      .slice(0, 20)
-      .map((r: any) => ({
-        email: typeof r?.email === 'string' ? r.email.trim() : '',
-        name: typeof r?.name === 'string' ? r.name.trim().slice(0, 120) : '',
-      }))
+    // Event-level idempotency check prevents duplicate emails/pushes from repeated retries
+    const dedupKey = `${decoded.uid}:${callerCompanyId}:${type}:${requestCategory}:${requestId}`;
+    const lastSentAt = recentDispatchEvents.get(dedupKey);
+    const pushCfg = getPushConfig();
+    if (lastSentAt !== undefined && nowMs - lastSentAt < idempotencyWindowMs) {
+      return res.json({
+        ok: true,
+        deduplicated: true,
+        requestUrl,
+        emailConfigured: getEmailProvider() !== 'none',
+        emailProvider: getEmailProvider(),
+        emailSent: 0,
+        emailFailed: 0,
+        pushConfigured: pushCfg.configured,
+        pushPersistent: pushCfg.persistent,
+        pushSent: 0,
+        pushFailed: 0,
+      });
+    }
+    pruneExpiredMapEntries(recentDispatchEvents, nowMs, idempotencyWindowMs);
+    recentDispatchEvents.set(dedupKey, nowMs);
+
+    if (!plan || plan.recipients.length === 0) {
+      return res.json({
+        ok: true,
+        requestUrl,
+        emailConfigured: getEmailProvider() !== 'none',
+        emailProvider: getEmailProvider(),
+        emailSent: 0,
+        emailFailed: 0,
+        pushConfigured: pushCfg.configured,
+        pushPersistent: pushCfg.persistent,
+        pushSent: 0,
+        pushFailed: 0,
+      });
+    }
+
+    const safeRecipients = plan.recipients
+      .slice(0, 25)
+      .map((r) => ({ email: r.email.trim(), name: (r.name || '').trim().slice(0, 120) }))
       .filter((r) => EMAIL_REGEX.test(r.email));
 
     const emailContent = renderAlertEmailContent({
-      type,
-      title: title.trim().slice(0, 200),
-      message: message.trim().slice(0, 500),
-      requestCode: typeof requestCode === 'string' ? requestCode.trim().slice(0, 32) : requestId,
-      requestCategory,
-      requestTitle: typeof requestTitle === 'string' ? requestTitle.trim().slice(0, 160) : title.trim().slice(0, 160),
-      stepTitle: typeof stepTitle === 'string' ? stepTitle.trim().slice(0, 120) : undefined,
-      actorName: typeof actorName === 'string' && actorName.trim() ? actorName.trim().slice(0, 120) : (decoded.email || 'User'),
+      type: plan.type,
+      title: plan.title.trim().slice(0, 200),
+      message: plan.message.trim().slice(0, 500),
+      requestCode: plan.requestCode.trim().slice(0, 32),
+      requestCategory: plan.requestCategory,
+      requestTitle: plan.requestTitle.trim().slice(0, 160),
+      stepTitle: plan.stepTitle ? plan.stepTitle.trim().slice(0, 120) : undefined,
+      actorName: actorDisplayName.slice(0, 120),
       requestUrl,
     });
 
-    const emailResult = await deliverEmails({
+    const emailResult = await sendEmails({
       recipients: safeRecipients,
       subject: emailContent.subject,
       html: emailContent.html,
       text: emailContent.text,
     });
 
-    // Optional Web Push delivery (never fails the request)
+    // Fetch recipient Web Push subscriptions strictly server-side via Admin Firestore
     let pushSent = 0;
     let pushFailed = 0;
-    const staleEndpoints: string[] = [];
-    const pushCfg = getPushConfig();
-    if (pushCfg.configured && Array.isArray(pushSubscriptions) && pushSubscriptions.length > 0) {
-      const vapidSubject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@teamflow.app';
-      setVapidDetails(vapidSubject, pushCfg.publicKey, pushCfg.privateKey);
+    if (pushCfg.configured) {
+      let authorizedSubs: Awaited<ReturnType<typeof fetchAuthorizedPushSubscriptions>> = [];
+      try {
+        authorizedSubs = await fetchAuthorizedPushSubscriptions(
+          activeDb,
+          callerCompanyId,
+          plan.recipients.map((r) => r.uid)
+        );
+      } catch (err: any) {
+        console.warn('[Web Push] Failed retrieving authorized subscriptions:', err?.message || err);
+        authorizedSubs = [];
+      }
 
-      const pushRelativeUrl =
-        type === 'account_activation_needed'
-          ? `/#/admin/users?activate=${encodeURIComponent(requestId)}`
-          : `/#${buildRequestDeepLinkPath(requestCategory as RequestCategory, requestId)}`;
+      if (authorizedSubs.length > 0) {
+        const vapidSubject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@teamflow.app';
+        setVapidDetails(vapidSubject, pushCfg.publicKey, pushCfg.privateKey);
 
-      const pushPayload = JSON.stringify({
-        title: title.trim().slice(0, 160),
-        body: message.trim().slice(0, 240),
-        tag: `req-${requestId}`,
-        url: pushRelativeUrl,
-      });
+        const pushRelativeUrl =
+          type === 'account_activation_needed'
+            ? `/#/admin/users?activate=${encodeURIComponent(requestId)}`
+            : `/#${buildRequestDeepLinkPath(requestCategory as RequestCategory, requestId)}`;
 
-      const validSubs = pushSubscriptions
-        .slice(0, 30)
-        .filter(
-          (s: any) =>
-            typeof s?.endpoint === 'string' &&
-            s.endpoint.startsWith('https://') &&
-            s.endpoint.length <= 1000 &&
-            typeof s?.p256dh === 'string' &&
-            s.p256dh.length > 0 &&
-            s.p256dh.length <= 300 &&
-            typeof s?.auth === 'string' &&
-            s.auth.length > 0 &&
-            s.auth.length <= 200
+        const pushPayload = JSON.stringify({
+          title: plan.title.trim().slice(0, 160),
+          body: plan.message.trim().slice(0, 240),
+          tag: `req-${requestId}`,
+          url: pushRelativeUrl,
+        });
+
+        const pushResults = await Promise.allSettled(
+          authorizedSubs.map((s) =>
+            sendPush(
+              {
+                endpoint: s.endpoint,
+                keys: { p256dh: s.p256dh, auth: s.auth },
+              },
+              pushPayload,
+              { TTL: 86400, urgency: 'high' }
+            )
+          )
         );
 
-      const pushResults = await Promise.allSettled(
-        validSubs.map((s: any) =>
-          sendNotification(
-            {
-              endpoint: s.endpoint,
-              keys: { p256dh: s.p256dh, auth: s.auth },
-            },
-            pushPayload,
-            { TTL: 86400, urgency: 'high' }
-          )
-        )
-      );
-      pushResults.forEach((r, idx) => {
-        if (r.status === 'fulfilled') {
-          pushSent++;
-        } else {
-          pushFailed++;
-          const err: any = r.reason;
-          const statusCode = Number(err?.statusCode || 0);
-          if (statusCode === 404 || statusCode === 410) {
-            staleEndpoints.push(validSubs[idx].endpoint);
+        const cleanupTasks: Array<Promise<any>> = [];
+        pushResults.forEach((r, idx) => {
+          if (r.status === 'fulfilled') {
+            pushSent++;
+          } else {
+            pushFailed++;
+            const err: any = r.reason;
+            const statusCode = Number(err?.statusCode || 0);
+            if (statusCode === 404 || statusCode === 410) {
+              cleanupTasks.push(authorizedSubs[idx].ref.delete().catch(() => {}));
+            }
+            console.warn('[Web Push] Delivery error:', statusCode || err?.message || err);
           }
-          console.warn('[Web Push] Delivery error:', statusCode || err?.message || err);
+        });
+        if (cleanupTasks.length > 0) {
+          await Promise.allSettled(cleanupTasks);
         }
-      });
+      }
     }
 
+    // Never leak recipient emails, UIDs, or push subscription endpoints to the caller
     return res.json({
       ok: true,
       requestUrl,
@@ -467,14 +998,13 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
       pushPersistent: pushCfg.persistent,
       pushSent,
       pushFailed,
-      staleEndpoints,
       ...(emailResult.error ? { emailError: emailResult.error } : {}),
     });
   });
 
   // Self-test email endpoint (only sends to caller's verified Firebase email)
   app.post('/api/notifications/test-email', async (req, res) => {
-    const decoded = await verifyBearerUser(req, res);
+    const decoded = await verifyBearerUser(req, res, tokenVerifier);
     if (!decoded) return;
 
     const targetEmail = decoded.email?.trim() || '';
@@ -489,7 +1019,7 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
       });
     }
 
-    const origin = resolveTrustedOrigin(req);
+    const origin = resolveTrustedOrigin(req, originOverrides);
     const requestUrl = `${origin}/#/requests`;
     const emailContent = renderAlertEmailContent({
       type: 'approval_needed',
@@ -523,7 +1053,7 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
 
   // Self-test Web Push endpoint (verifies background/closed delivery to caller's subscription)
   app.post('/api/notifications/test-push', async (req, res) => {
-    const decoded = await verifyBearerUser(req, res);
+    const decoded = await verifyBearerUser(req, res, tokenVerifier);
     if (!decoded) return;
 
     const sub = req.body?.subscription;
@@ -579,6 +1109,63 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
       });
     }
   });
+
+  // Commercial SaaS, PayPal Subscriptions, Webhooks & Platform Owner routes
+  const activeAuthAdmin: AuthAdminLike | null =
+    options?.authAdmin !== undefined
+      ? options.authAdmin
+      : adminReady && authInstance
+        ? {
+            getUserByEmail: (email: string) => authInstance!.getUserByEmail(email),
+            createUser: (props) => authInstance!.createUser(props),
+            deleteUser: (uid: string) => authInstance!.deleteUser(uid),
+            generatePasswordResetLink: (email: string, actionCodeSettings?: { url: string }) =>
+              authInstance!.generatePasswordResetLink(email, actionCodeSettings),
+          }
+        : null;
+  const activePayPalClient = options?.paypalClient || new PayPalRestClient();
+  const saasService = activeDb
+    ? new SaasService({
+        db: activeDb,
+        paypal: activePayPalClient,
+        auth: activeAuthAdmin,
+        sendEmails,
+      })
+    : null;
+
+  const tryVerifyBearerUser = async (req: express.Request): Promise<DecodedIdToken | null> => {
+    const customHeader = req.headers['x-firebase-auth'];
+    const customToken = Array.isArray(customHeader)
+      ? customHeader[0]?.trim()
+      : typeof customHeader === 'string'
+        ? customHeader.trim()
+        : '';
+    const authHeader = req.headers.authorization;
+    const bearerToken =
+      authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : '';
+    const token = customToken || bearerToken;
+    if (!token) return null;
+    const verifyFn = tokenVerifier || (authInstance ? (t: string) => authInstance!.verifyIdToken(t) : null);
+    if (!verifyFn) return null;
+    try {
+      return await verifyFn(token);
+    } catch {
+      return null;
+    }
+  };
+
+  app.use(
+    '/api',
+    createSaasRouter({
+      getService: () => saasService,
+      db: activeDb,
+      verifyBearerUser: (req, res) => verifyBearerUser(req, res, tokenVerifier),
+      tryVerifyBearerUser,
+      resolveOrigin: (req) => resolveTrustedOrigin(req, originOverrides),
+      platformOwnerUids: options?.platformOwnerUids,
+      platformOwnerEmail: options?.platformOwnerEmail,
+    })
+  );
 
   // Ensure /api/* errors always return structured JSON
   app.use('/api', (err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

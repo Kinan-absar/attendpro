@@ -34,6 +34,12 @@ import {
 import { initializeApp, deleteApp } from 'firebase/app';
 import { auth, db, firebaseConfig } from '../firebase';
 import {
+  SENSITIVE_USER_FIELDS,
+  buildTransactionalUserSavePlan,
+  mergePrivateIntoUser,
+  splitUserFields,
+} from '../utils/employeePrivateSync';
+import {
   AppNotification,
   ApprovalRole,
   ApprovalWorkflow,
@@ -56,10 +62,19 @@ import {
   RequestCategory,
   RequestPriority,
   ShiftSchedule,
+  SubscriptionRecord,
   User,
   WorkflowCategory,
   WorkflowStep
 } from '../types';
+import {
+  INTERNAL_ABSAR_COMPANY_ID,
+  INTERNAL_UNLIMITED_SEATS,
+  isInternalCompanySub,
+  isSeatWithinLimit,
+  seatLimitErrorMessage,
+} from '../utils/saasPlans';
+import { saasApi } from './saasApi';
 import {
   applyCancellation,
   applyRequesterCorrectionResubmit,
@@ -124,6 +139,7 @@ export interface FirestoreErrorInfo {
 }
 
 const USERS = 'users';
+const EMPLOYEE_PRIVATE = 'employee_private';
 const ATTENDANCE = 'attendance';
 const PROJECTS = 'projects';
 const SHIFTS = 'shifts';
@@ -327,11 +343,9 @@ class DataService {
     const normalizedEmail = email.trim().toLowerCase();
 
     if (isNewCompany) {
-      if (!companyName) throw new Error("Company name is required to register a new company.");
-      const existingSnap = await getDoc(doc(db, COMPANIES, cid));
-      if (existingSnap.exists()) {
-        throw new Error(`Company ID "${cid}" is already registered. Please choose another.`);
-      }
+      throw new Error(
+        'Commercial company registration is completed through TeamFlow checkout after verified PayPal payment. Please visit #/get-started to create a new company workspace.'
+      );
     } else {
       const company = await this.getCompanyDetails(cid);
       if (!company) {
@@ -376,7 +390,7 @@ class DataService {
     }
 
     const isPendingJoin = !isNewCompany;
-    const userProfile: Omit<User, 'id'> = {
+    const publicProfile: Record<string, any> = {
       email: normalizedEmail,
       name: name.trim(),
       employeeId: employeeId.trim(),
@@ -386,26 +400,38 @@ class DataService {
       activationStatus: isPendingJoin ? 'pending' : 'active',
       company: finalCompanyName,
       companyId: cid,
+      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random`
+    };
+    const privateProfile: Record<string, any> = {
+      userId: uid,
+      companyId: cid,
       grossSalary: 0,
       standardHours: 8,
       disableOvertime: true,
       disableDeductions: false,
       isOnLeave: false,
-      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random`
+      updatedAt: serverTimestamp(),
     };
 
-    await setDoc(doc(db, USERS, uid), this.sanitize(userProfile));
+    await setDoc(doc(db, USERS, uid), this.sanitize(publicProfile));
+    await setDoc(doc(db, EMPLOYEE_PRIVATE, uid), this.sanitize(privateProfile));
 
     if (!isNewCompany) {
       await this.incrementEmployeeCount(cid, 1);
     }
 
-    const user: User = { id: uid, ...userProfile } as User;
+    const user: User = mergePrivateIntoUser(uid, publicProfile, {
+      grossSalary: 0,
+      standardHours: 8,
+      disableOvertime: true,
+      disableDeductions: false,
+      isOnLeave: false,
+    });
     this.currentUser = user;
 
     if (isPendingJoin) {
       try {
-        const staff = await this.getCompanyStaffDirectory();
+        const staff = await this.getCompanyStaffDirectory({ adminsOnly: true });
         const plans = buildNewUserActivationNotifications(user, staff);
         await this.persistAndDispatchNotificationPlans(plans, cid, user);
       } catch (notifErr) {
@@ -426,13 +452,8 @@ class DataService {
     const providedCompanyId = companyId.trim().toUpperCase();
     
     if (!userCompanyId) {
-      // Pre-existing user from before company ID integration; dynamically assign to this company ID
-      await this.verifyCompanyExists(providedCompanyId);
-      userCompanyId = providedCompanyId;
-      await updateDoc(doc(db, USERS, cred.user.uid), {
-        companyId: providedCompanyId
-      });
-      data.companyId = providedCompanyId;
+      await signOut(auth);
+      throw new Error('This account is missing a company assignment. Please contact your administrator to migrate your profile before signing in.');
     }
     
     if (userCompanyId !== providedCompanyId) {
@@ -440,10 +461,25 @@ class DataService {
       throw new Error(`The account ${email} is not registered with company ID ${companyId}.`);
     }
 
-    const user: User = { id: cred.user.uid, email: cred.user.email || '', ...data } as User;
+    const privateData = await this.fetchOwnPrivateProfile(cred.user.uid);
+    const user: User = mergePrivateIntoUser(
+      cred.user.uid,
+      { email: cred.user.email || '', ...data },
+      privateData
+    );
     const resolvedUser = await this.resolveAndCorrectCompanyName(user);
     this.currentUser = resolvedUser;
     return resolvedUser;
+  }
+
+  private async fetchOwnPrivateProfile(uid: string): Promise<Record<string, any> | null> {
+    try {
+      const privSnap = await getDoc(doc(db, EMPLOYEE_PRIVATE, uid));
+      return privSnap.exists() ? (privSnap.data() as Record<string, any>) : null;
+    } catch (err) {
+      console.warn('[Non-fatal] Could not fetch employee_private profile:', err);
+      return null;
+    }
   }
 
   async adminCreateUser(
@@ -466,17 +502,41 @@ class DataService {
       throw new Error('Employee email is required.');
     }
 
-    // Pre-check if user already exists in Firestore under any company
-    const q = query(collection(db, USERS), where('email', '==', normalizedEmail));
+    // Pre-check if user already exists in Firestore under this company
+    const q = query(
+      collection(db, USERS),
+      where('companyId', '==', companyId),
+      where('email', '==', normalizedEmail)
+    );
     const querySnap = await getDocs(q);
     if (!querySnap.empty) {
-      const existingUser = querySnap.docs[0].data();
-      const existingCid = (existingUser.companyId || '').trim().toUpperCase();
-      if (existingCid === companyId) {
-        throw new Error(`The employee with email "${normalizedEmail}" is already registered in your company.`);
-      } else {
-        throw new Error(`The email "${normalizedEmail}" is already registered with another company. To add them, they must log in to their account and link your Company ID (${companyId}) to their profile.`);
+      throw new Error(`The employee with email "${normalizedEmail}" is already registered in your company.`);
+    }
+
+    // Commercial companies MUST create active users via the server-authoritative atomic seat endpoint
+    // (Firestore rules independently block direct client active-user creation for non-internal companies).
+    const isInternalCompany =
+      companyId === INTERNAL_ABSAR_COMPANY_ID ||
+      isInternalCompanySub(companyId, await this.getCompanySubscription(companyId));
+    if (!isInternalCompany) {
+      const serverResult = await saasApi.adminCreateUser({
+        companyId,
+        userData: {
+          ...userData,
+          email: normalizedEmail,
+          company: this.currentUser?.company || companyId,
+          companyId,
+        },
+        password,
+        sendPasswordSetupEmail: Boolean(options?.sendPasswordSetupEmail),
+      });
+      if (options?.sendPasswordSetupEmail) {
+        options.onInvitationResult?.(serverResult.invitationSent, serverResult.invitationError);
       }
+      if (!options?.skipViewerSync) {
+        await this.syncOpenRequestsViewerUids(companyId);
+      }
+      return serverResult.uid;
     }
 
     const appName = `AdminUserCreator-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -513,10 +573,22 @@ class DataService {
         workflowRoles: Array.isArray(userData.workflowRoles) ? Array.from(new Set(userData.workflowRoles)) : [],
         disabled: userData.disabled ?? false,
         activationStatus: (userData.disabled ? 'suspended' : 'active') as 'active' | 'suspended',
-        grossSalary: Number(userData.grossSalary || 0),
-        standardHours: Number(userData.standardHours || 0),
         company: this.currentUser?.company || 'Absar Alomran Co.',
         companyId: companyId,
+        avatar: userData.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name || 'User')}&background=random`
+      };
+
+      if (cleanManagerId) {
+        userProfile.managerId = cleanManagerId;
+        if (cleanManagerName) userProfile.managerName = cleanManagerName;
+      }
+      if (cleanJobTitle) userProfile.jobTitle = cleanJobTitle;
+
+      const privateProfile: Record<string, any> = {
+        userId: uid,
+        companyId,
+        grossSalary: Number(userData.grossSalary || 0),
+        standardHours: Number(userData.standardHours || 0),
         disableOvertime: userData.disableOvertime ?? true,
         disableDeductions: userData.disableDeductions ?? false,
         isOnLeave: userData.isOnLeave ?? false,
@@ -525,21 +597,17 @@ class DataService {
         basicSalary: userData.basicSalary !== undefined && userData.basicSalary !== null ? Number(userData.basicSalary) : 0,
         housingAllowance: userData.housingAllowance !== undefined && userData.housingAllowance !== null ? Number(userData.housingAllowance) : 0,
         otherAllowances: userData.otherAllowances !== undefined && userData.otherAllowances !== null ? Number(userData.otherAllowances) : 0,
-        avatar: userData.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name || 'User')}&background=random`
+        fixedDeductions: userData.fixedDeductions !== undefined && userData.fixedDeductions !== null ? Number(userData.fixedDeductions) : 0,
+        updatedAt: serverTimestamp(),
       };
-
-      if (cleanManagerId) {
-        userProfile.managerId = cleanManagerId;
-        if (cleanManagerName) userProfile.managerName = cleanManagerName;
-      }
-      if (cleanMobile) userProfile.mobileNumber = cleanMobile;
-      if (cleanJobTitle) userProfile.jobTitle = cleanJobTitle;
-      if (cleanJoiningDate) userProfile.joiningDate = cleanJoiningDate;
-      if (normalizedIqama) userProfile.iqamaNumber = normalizedIqama;
-      if (normalizedBankCode) userProfile.bankCode = normalizedBankCode;
-      if (normalizedIban) userProfile.ibanNumber = normalizedIban;
+      if (cleanMobile) privateProfile.mobileNumber = cleanMobile;
+      if (cleanJoiningDate) privateProfile.joiningDate = cleanJoiningDate;
+      if (normalizedIqama) privateProfile.iqamaNumber = normalizedIqama;
+      if (normalizedBankCode) privateProfile.bankCode = normalizedBankCode;
+      if (normalizedIban) privateProfile.ibanNumber = normalizedIban;
 
       await setDoc(doc(db, USERS, uid), this.sanitize(userProfile));
+      await setDoc(doc(db, EMPLOYEE_PRIVATE, uid), this.sanitize(privateProfile));
       await this.incrementEmployeeCount(companyId, 1);
       if (!options?.skipViewerSync) {
         await this.syncOpenRequestsViewerUids(companyId);
@@ -761,33 +829,71 @@ class DataService {
             throw new Error('PERMISSION_DENIED: Cannot update an employee outside your company.');
           }
 
-          const payload: Record<string, any> = {};
+          const publicPayload: Record<string, any> = {};
+          const privatePayload: Record<string, any> = {};
           const u = row.updatePayload?.updates || {};
           // Never modify role, workflowRoles, employeeId, email, or companyId on update
-          if (u.name !== undefined) payload.name = u.name;
-          if (u.mobileNumber !== undefined) payload.mobileNumber = u.mobileNumber;
-          if (u.department !== undefined) payload.department = u.department;
-          if (u.jobTitle !== undefined) payload.jobTitle = u.jobTitle;
-          if (u.joiningDate !== undefined) payload.joiningDate = u.joiningDate;
+          if (u.name !== undefined) publicPayload.name = u.name;
+          if (u.department !== undefined) publicPayload.department = u.department;
+          if (u.jobTitle !== undefined) publicPayload.jobTitle = u.jobTitle;
           if (u.managerId !== undefined) {
-            payload.managerId = u.managerId;
-            payload.managerName = u.managerName || '';
+            publicPayload.managerId = u.managerId;
+            publicPayload.managerName = u.managerName || '';
           }
-          if (u.disabled !== undefined) payload.disabled = u.disabled;
-          if (u.activationStatus !== undefined) payload.activationStatus = u.activationStatus;
+          if (u.disabled !== undefined) publicPayload.disabled = u.disabled;
+          if (u.activationStatus !== undefined) publicPayload.activationStatus = u.activationStatus;
+
+          if (u.mobileNumber !== undefined) privatePayload.mobileNumber = u.mobileNumber;
+          if (u.joiningDate !== undefined) privatePayload.joiningDate = u.joiningDate;
 
           for (const fieldToClear of row.updatePayload?.clearFields || []) {
-            if (fieldToClear === 'mobileNumber') payload.mobileNumber = deleteField();
-            if (fieldToClear === 'jobTitle') payload.jobTitle = deleteField();
-            if (fieldToClear === 'joiningDate') payload.joiningDate = deleteField();
+            if (fieldToClear === 'mobileNumber') {
+              privatePayload.mobileNumber = deleteField();
+              if ('mobileNumber' in targetData) publicPayload.mobileNumber = deleteField();
+            }
+            if (fieldToClear === 'jobTitle') publicPayload.jobTitle = deleteField();
+            if (fieldToClear === 'joiningDate') {
+              privatePayload.joiningDate = deleteField();
+              if ('joiningDate' in targetData) publicPayload.joiningDate = deleteField();
+            }
             if (fieldToClear === 'reportingManager') {
-              payload.managerId = deleteField();
-              payload.managerName = deleteField();
+              publicPayload.managerId = deleteField();
+              publicPayload.managerName = deleteField();
             }
           }
 
-          if (Object.keys(payload).length > 0) {
-            await updateDoc(doc(db, USERS, row.existingUserId), this.sanitize(payload));
+          if (Object.keys(privatePayload).length > 0) {
+            await setDoc(
+              doc(db, EMPLOYEE_PRIVATE, row.existingUserId),
+              this.sanitize({
+                userId: row.existingUserId,
+                companyId,
+                ...privatePayload,
+                updatedAt: serverTimestamp(),
+              }),
+              { merge: true }
+            );
+          }
+
+          if (Object.keys(publicPayload).length > 0) {
+            const hasStatusChange =
+              publicPayload.disabled !== undefined || publicPayload.activationStatus !== undefined;
+            const isInternalCompany =
+              companyId === INTERNAL_ABSAR_COMPANY_ID ||
+              isInternalCompanySub(companyId, await this.getCompanySubscription(companyId));
+            if (hasStatusChange && !isInternalCompany) {
+              await saasApi.adminSetUserStatus({
+                companyId,
+                userId: row.existingUserId,
+                disabled: publicPayload.disabled,
+                activationStatus: publicPayload.activationStatus,
+              });
+              delete publicPayload.disabled;
+              delete publicPayload.activationStatus;
+            }
+            if (Object.keys(publicPayload).length > 0) {
+              await updateDoc(doc(db, USERS, row.existingUserId), this.sanitize(publicPayload));
+            }
           }
 
           if (row.assignedProjectIds !== undefined) {
@@ -939,7 +1045,12 @@ class DataService {
       try {
         const snap = await getDoc(doc(db, USERS, fbUser.uid));
         if (!snap.exists()) { onUser(null); return; }
-        let user = { id: fbUser.uid, email: fbUser.email || '', ...snap.data() } as User;
+        const privateData = await this.fetchOwnPrivateProfile(fbUser.uid);
+        let user = mergePrivateIntoUser(
+          fbUser.uid,
+          { email: fbUser.email || '', ...snap.data() },
+          privateData
+        );
         user = await this.resolveAndCorrectCompanyName(user);
         this.currentUser = user;
         localStorage.setItem('last_known_user', JSON.stringify(user));
@@ -1011,7 +1122,12 @@ class DataService {
         snap = await getDoc(doc(db, USERS, userId));
       }
       if (!snap.exists()) return null;
-      const user = { id: userId, email: auth.currentUser?.email || '', ...snap.data() } as User;
+      const privateData = await this.fetchOwnPrivateProfile(userId);
+      const user = mergePrivateIntoUser(
+        userId,
+        { email: auth.currentUser?.email || '', ...snap.data() },
+        privateData
+      );
       const resolved = await this.resolveAndCorrectCompanyName(user);
       this.currentUser = resolved;
       localStorage.setItem('last_known_user', JSON.stringify(resolved));
@@ -1048,7 +1164,8 @@ class DataService {
   async processAllAutoClosures(): Promise<boolean> {
     try {
       this.ensureAdmin();
-      const companyId = this.currentUser?.companyId || '';
+      const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+      if (!companyId) return false;
       const q = query(collection(db, ATTENDANCE), where('companyId', '==', companyId), where('checkOut', '==', null));
       const snap = await getDocs(q);
       if (snap.empty) return false;
@@ -1121,16 +1238,22 @@ class DataService {
 
   async processAutoClosures(userId: string): Promise<boolean> {
     try {
+      const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+      if (!companyId) return false;
+
       const q = query(
         collection(db, ATTENDANCE),
+        where('companyId', '==', companyId),
         where('userId', '==', userId),
         where('checkOut', '==', null)
       );
       const snap = await getDocs(q);
       if (snap.empty) return false;
 
-      const shiftsSnap = await getDocs(query(collection(db, SHIFTS), where('assignedUserIds', 'array-contains', userId)));
-      const schedules = shiftsSnap.docs.map(d => d.data() as ShiftSchedule);
+      const shiftsSnap = await getDocs(query(collection(db, SHIFTS), where('companyId', '==', companyId)));
+      const schedules = shiftsSnap.docs
+        .map(d => d.data() as ShiftSchedule)
+        .filter(s => Array.isArray(s.assignedUserIds) && s.assignedUserIds.includes(userId));
       const hasNightShiftExemption = schedules.some(s => s.disableAutoClose === true);
 
       const now = new Date();
@@ -1156,7 +1279,7 @@ class DataService {
             const diffHours = (now.getTime() - checkIn.getTime()) / 3600000;
             if (diffHours > 24) {
               batch.update(d.ref, {
-                checkOut: Timestamp.fromDate(now),
+                checkOut: serverTimestamp(),
                 autoClosed: true,
                 needsReview: true,
                 duration: diffHours * 60
@@ -1195,7 +1318,9 @@ class DataService {
     try {
       this.ensureAuth();
       const user = this.currentUser!;
-      const q = query(collection(db, BROADCASTS), where('companyId', '==', user.companyId || ''), where('active', '==', true));
+      const companyId = (user.companyId || '').trim().toUpperCase();
+      if (!companyId) return [];
+      const q = query(collection(db, BROADCASTS), where('companyId', '==', companyId), where('active', '==', true));
       const snap = await getDocs(q);
       const userProjects = await this.getProjects(user.id);
       const userProjectIds = userProjects.map(p => p.id);
@@ -1224,7 +1349,9 @@ class DataService {
 
   async getAllBroadcasts(): Promise<Broadcast[]> {
     this.ensureAdmin();
-    const q = query(collection(db, BROADCASTS), where('companyId', '==', this.currentUser?.companyId || ''));
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
+    const q = query(collection(db, BROADCASTS), where('companyId', '==', companyId));
     const snap = await getDocs(q);
     const broadcasts = snap.docs.map(d => {
       const data = d.data();
@@ -1292,7 +1419,8 @@ class DataService {
   }
 
   async getHolidays(): Promise<Holiday[]> {
-    const companyId = this.currentUser?.companyId || '';
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
     const snap = await getDocs(query(collection(db, HOLIDAYS), where('companyId', '==', companyId)));
     return snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as Holiday));
   }
@@ -1353,7 +1481,13 @@ class DataService {
 
   async getAttendanceHistory(userId: string): Promise<AttendanceRecord[]> {
     this.ensureAuth();
-    const q = query(collection(db, ATTENDANCE), where('userId', '==', userId), orderBy('checkIn', 'desc'));
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
+    const q = query(
+      collection(db, ATTENDANCE),
+      where('companyId', '==', companyId),
+      where('userId', '==', userId)
+    );
     const snap = await getDocs(q);
     return snap.docs.map(d => {
       const r = d.data();
@@ -1364,7 +1498,8 @@ class DataService {
         duration = (checkOut.getTime() - checkIn.getTime()) / 60000;
       }
       return { id: d.id, ...r, checkIn, checkOut, duration } as AttendanceRecord;
-    }).filter(r => r.checkIn !== undefined) as AttendanceRecord[];
+    }).filter(r => r.checkIn !== undefined)
+      .sort((a, b) => (b.checkIn?.getTime() || 0) - (a.checkIn?.getTime() || 0)) as AttendanceRecord[];
   }
 
   /* 🏗️ PROJECT ACTIONS */
@@ -1616,14 +1751,30 @@ class DataService {
   /* 👥 ADMIN TOOLS */
   async getUsers(): Promise<User[]> {
     this.ensureAdmin();
-    const companyId = this.currentUser?.companyId || '';
-    const snap = await getDocs(query(collection(db, USERS), where('companyId', '==', companyId)));
-    return snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as User));
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
+    const [usersSnap, privateSnap] = await Promise.all([
+      getDocs(query(collection(db, USERS), where('companyId', '==', companyId))),
+      getDocs(query(collection(db, EMPLOYEE_PRIVATE), where('companyId', '==', companyId))).catch((err) => {
+        console.warn('[Non-fatal] Failed to load employee_private records:', err);
+        return null;
+      }),
+    ]);
+    const privateByUid = new Map<string, Record<string, any>>();
+    if (privateSnap) {
+      for (const d of privateSnap.docs) {
+        privateByUid.set(d.id, d.data() as Record<string, any>);
+      }
+    }
+    return usersSnap.docs.map((d) =>
+      mergePrivateIntoUser(d.id, d.data() as Record<string, any>, privateByUid.get(d.id))
+    );
   }
 
   async getAllAttendance(): Promise<AttendanceRecord[]> {
     this.ensureAdmin();
-    const companyId = this.currentUser?.companyId || '';
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
     const snap = await getDocs(query(collection(db, ATTENDANCE), where('companyId', '==', companyId)));
     return snap.docs.map(d => {
       const r = d.data();
@@ -1769,11 +1920,15 @@ class DataService {
     return Object.values(grouped).sort((a,b) => (a.year * 12 + new Date(`${a.month} 1`).getMonth()) - (b.year * 12 + new Date(`${b.month} 1`).getMonth()));
   }
 
-  async getCompanyStaffDirectory(): Promise<User[]> {
+  async getCompanyStaffDirectory(options?: { adminsOnly?: boolean }): Promise<User[]> {
     this.ensureAuth();
     const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
     try {
-      const snap = await getDocs(query(collection(db, USERS), where('companyId', '==', companyId)));
+      const q = options?.adminsOnly
+        ? query(collection(db, USERS), where('companyId', '==', companyId), where('role', '==', 'admin'))
+        : query(collection(db, USERS), where('companyId', '==', companyId));
+      const snap = await getDocs(q);
       return snap.docs
         .map(d => ({ id: d.id, ...(d.data() as any) } as User))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
@@ -1784,49 +1939,228 @@ class DataService {
 
   async saveUser(user: Partial<User>) {
     this.ensureAdmin();
+    if (!user.id) throw new Error('User ID is required.');
     const resolvedActivationStatus =
       user.activationStatus || (user.disabled ? 'suspended' : 'active');
     const cleanManagerId = typeof user.managerId === 'string' ? user.managerId.trim() : '';
     const cleanManagerName = typeof user.managerName === 'string' ? user.managerName.trim() : '';
+    const resolvedCompanyId = String(user.companyId || this.currentUser?.companyId || 'ABSAR').trim().toUpperCase();
+    const resolvedCompanyName = user.company || this.currentUser?.company || 'Absar Alomran Co.';
 
-    const sanitizedUser: Record<string, any> = { 
-      ...user, 
+    const { publicData, privateData } = splitUserFields(user as Record<string, any>);
+    delete publicData.id;
+
+    const publicPayload: Record<string, any> = {
+      ...publicData,
       activationStatus: resolvedActivationStatus,
       workflowRoles: Array.isArray(user.workflowRoles) ? Array.from(new Set(user.workflowRoles)) : [],
-      grossSalary: Number(user.grossSalary || 0), 
-      standardHours: Number(user.standardHours || 0),
-      companyId: user.companyId || this.currentUser?.companyId || 'ABSAR',
-      company: user.company || this.currentUser?.company || 'Absar Alomran Co.',
+      companyId: resolvedCompanyId,
+      company: resolvedCompanyName,
       managerId: cleanManagerId ? cleanManagerId : deleteField(),
       managerName: cleanManagerId && cleanManagerName ? cleanManagerName : deleteField(),
     };
-    await setDoc(doc(db, USERS, user.id!), this.sanitize(sanitizedUser), { merge: true });
-    
-    // Update current in-memory session user if they edited themselves
-    if (this.currentUser && user.id === this.currentUser.id) {
-      this.currentUser = {
-        ...this.currentUser,
-        ...user,
+
+    const userRef = doc(db, USERS, user.id);
+    const privRef = doc(db, EMPLOYEE_PRIVATE, user.id);
+    const allowCompanyMigration =
+      typeof user.companyId === 'string' &&
+      user.companyId.trim().length > 0 &&
+      user.companyId.trim().toUpperCase() !== (this.currentUser?.companyId || '').trim().toUpperCase();
+
+    const existingUserPreSnap = await getDoc(userRef);
+    const existingUserPreData = existingUserPreSnap.exists()
+      ? (existingUserPreSnap.data() as Record<string, any>)
+      : null;
+    const isInternalCompany =
+      resolvedCompanyId === INTERNAL_ABSAR_COMPANY_ID ||
+      isInternalCompanySub(resolvedCompanyId, await this.getCompanySubscription(resolvedCompanyId));
+
+    const preWasActive = Boolean(
+      existingUserPreData &&
+        existingUserPreData.disabled !== true &&
+        existingUserPreData.activationStatus !== 'pending' &&
+        existingUserPreData.activationStatus !== 'suspended'
+    );
+    const preWillBeActive = Boolean(
+      user.disabled !== true &&
+        resolvedActivationStatus !== 'pending' &&
+        resolvedActivationStatus !== 'suspended'
+    );
+
+    // Commercial companies MUST execute inactive->active transitions via atomic server seat transaction
+    // before updating profile/private fields (Firestore rules block direct client activation).
+    if (!isInternalCompany && existingUserPreData && preWasActive !== preWillBeActive) {
+      await saasApi.adminSetUserStatus({
+        companyId: resolvedCompanyId,
+        userId: user.id,
+        disabled: Boolean(user.disabled),
         activationStatus: resolvedActivationStatus,
-        workflowRoles: sanitizedUser.workflowRoles,
-        managerId: cleanManagerId || undefined,
-        managerName: cleanManagerId ? cleanManagerName || undefined : undefined,
-      };
+      });
     }
 
-    await this.syncOpenRequestsViewerUids(sanitizedUser.companyId);
+    // Atomically read both docs, merge preserved + legacy + incoming private fields,
+    // write employee_private/{id} first, and delete legacy fields from users/{id} ONLY
+    // when their values are verified present in the private payload inside this transaction.
+    let verifiedPrivateFields: Record<string, any> = {};
+    await runTransaction(db, async (tx) => {
+      const [existingUserSnap, existingPrivSnap] = await Promise.all([
+        tx.get(userRef),
+        tx.get(privRef),
+      ]);
+      const existingUserData = existingUserSnap.exists()
+        ? (existingUserSnap.data() as Record<string, any>)
+        : null;
+      const existingPrivateData = existingPrivSnap.exists()
+        ? (existingPrivSnap.data() as Record<string, any>)
+        : null;
+
+      const plan = buildTransactionalUserSavePlan({
+        userId: user.id!,
+        targetCompanyId: resolvedCompanyId,
+        incomingUser: user,
+        existingUserData,
+        existingPrivateData,
+        allowCompanyMigration,
+      });
+
+      verifiedPrivateFields = plan.nextPrivateFields;
+
+      const txPrivatePayload: Record<string, any> = {
+        ...plan.nextPrivateFields,
+        userId: user.id,
+        companyId: resolvedCompanyId,
+        updatedAt: serverTimestamp(),
+      };
+      tx.set(privRef, this.sanitize(txPrivatePayload), { merge: true });
+
+      const txPublicPayload: Record<string, any> = { ...publicPayload };
+      for (const field of plan.legacyFieldsToDelete) {
+        txPublicPayload[field] = deleteField();
+      }
+      if (existingUserSnap.exists()) {
+        tx.set(userRef, this.sanitize(txPublicPayload), { merge: true });
+      } else {
+        tx.set(userRef, this.sanitize(txPublicPayload));
+      }
+    });
+
+    // Update current in-memory session user with verified merged values if they edited themselves
+    if (this.currentUser && user.id === this.currentUser.id) {
+      this.currentUser = mergePrivateIntoUser(
+        user.id,
+        {
+          ...this.currentUser,
+          ...publicData,
+          activationStatus: resolvedActivationStatus,
+          workflowRoles: publicPayload.workflowRoles,
+          companyId: resolvedCompanyId,
+          company: resolvedCompanyName,
+          managerId: cleanManagerId || undefined,
+          managerName: cleanManagerId ? cleanManagerName || undefined : undefined,
+        },
+        verifiedPrivateFields
+      );
+      localStorage.setItem('last_known_user', JSON.stringify(this.currentUser));
+    }
+
+    await this.syncOpenRequestsViewerUids(resolvedCompanyId);
+  }
+
+  async getCompanySubscription(companyId: string): Promise<SubscriptionRecord | null> {
+    const cid = (companyId || '').trim().toUpperCase();
+    if (!cid) return null;
+    try {
+      const snap = await getDoc(doc(db, 'subscriptions', cid));
+      return snap.exists() ? (snap.data() as SubscriptionRecord) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async ensureActiveSeatAvailable(companyId: string, delta = 1, skipForDisabled = false): Promise<void> {
+    if (skipForDisabled || delta <= 0) return;
+    const cid = (companyId || '').trim().toUpperCase();
+    if (!cid || cid === INTERNAL_ABSAR_COMPANY_ID) return;
+
+    // 1. Authoritative server-side seat check when backend API is reachable
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      if (idToken) {
+        const resp = await fetch('/api/billing/check-seat', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Firebase-Auth': idToken,
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ companyId: cid, delta }),
+        });
+        if (resp.ok) {
+          const check = await resp.json();
+          if (check && check.allowed === false) {
+            throw new Error(seatLimitErrorMessage(check.planId, Number(check.maxActiveUsers || 0)));
+          }
+          if (check && check.allowed === true) return;
+        }
+      }
+    } catch (err: any) {
+      if (typeof err?.message === 'string' && err.message.includes('maximum number of active users')) {
+        throw err;
+      }
+      // Fall back to Firestore client verification if API unavailable
+    }
+
+    // 2. Fallback Firestore check against subscriptions/{companyId}
+    const sub = await this.getCompanySubscription(cid);
+    if (!sub || sub.isInternal || sub.status === 'internal') return;
+
+    const usersSnap = await getDocs(query(collection(db, USERS), where('companyId', '==', cid)));
+    let activeCount = 0;
+    usersSnap.docs.forEach((d) => {
+      const u = d.data() || {};
+      if (u.disabled !== true && u.activationStatus !== 'pending' && u.activationStatus !== 'suspended') {
+        activeCount++;
+      }
+    });
+    const check = isSeatWithinLimit({
+      currentActiveCount: activeCount,
+      delta,
+      maxActiveUsers: Number(sub.maxActiveUsers || INTERNAL_UNLIMITED_SEATS),
+      isInternal: sub.isInternal,
+    });
+    if (!check.allowed) {
+      throw new Error(seatLimitErrorMessage(sub.planId, Number(sub.maxActiveUsers || 0)));
+    }
   }
 
   async activateUser(userId: string): Promise<void> {
     this.ensureAdmin();
-    await setDoc(
-      doc(db, USERS, userId),
-      {
-        disabled: false,
-        activationStatus: 'active',
-      },
-      { merge: true }
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    const targetSnap = await getDoc(doc(db, USERS, userId));
+    const targetData = targetSnap.exists() ? targetSnap.data() : null;
+    const targetCompanyId = String(targetData?.companyId || companyId).trim().toUpperCase();
+    const alreadyActive = Boolean(
+      targetData &&
+        targetData.disabled !== true &&
+        targetData.activationStatus !== 'pending' &&
+        targetData.activationStatus !== 'suspended'
     );
+    const isInternalCompany =
+      targetCompanyId === INTERNAL_ABSAR_COMPANY_ID ||
+      isInternalCompanySub(targetCompanyId, await this.getCompanySubscription(targetCompanyId));
+
+    if (!isInternalCompany) {
+      await saasApi.adminActivateUser({ companyId: targetCompanyId, userId });
+    } else {
+      await setDoc(
+        doc(db, USERS, userId),
+        {
+          disabled: false,
+          activationStatus: 'active',
+        },
+        { merge: true }
+      );
+    }
     if (this.currentUser && userId === this.currentUser.id) {
       this.currentUser = {
         ...this.currentUser,
@@ -1834,7 +2168,6 @@ class DataService {
         activationStatus: 'active',
       };
     }
-    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
     if (companyId) {
       await this.syncOpenRequestsViewerUids(companyId);
     }
@@ -1845,18 +2178,57 @@ class DataService {
     if (!current || current.uid !== userId) {
       throw new Error("Unauthorized to update this profile.");
     }
-    
-    // Only allow updating non-sensitive safe fields
-    const safeUpdates: Partial<User> = {};
-    if (updates.name !== undefined) safeUpdates.name = updates.name;
-    if (updates.department !== undefined) safeUpdates.department = updates.department;
-    if (updates.avatar !== undefined) safeUpdates.avatar = updates.avatar;
-    if (updates.basicSalary !== undefined) safeUpdates.basicSalary = Number(updates.basicSalary || 0);
-    if (updates.ibanNumber !== undefined) safeUpdates.ibanNumber = updates.ibanNumber.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (updates.iqamaNumber !== undefined) safeUpdates.iqamaNumber = updates.iqamaNumber.replace(/\D/g, '');
-    if (updates.bankCode !== undefined) safeUpdates.bankCode = updates.bankCode;
 
-    await updateDoc(doc(db, USERS, userId), this.sanitize(safeUpdates));
+    const publicUpdates: Record<string, any> = {};
+    if (updates.name !== undefined) publicUpdates.name = updates.name;
+    if (updates.department !== undefined) publicUpdates.department = updates.department;
+    if (updates.avatar !== undefined) publicUpdates.avatar = updates.avatar;
+
+    const privateUpdates: Record<string, any> = {};
+    if (updates.ibanNumber !== undefined) privateUpdates.ibanNumber = updates.ibanNumber.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (updates.iqamaNumber !== undefined) privateUpdates.iqamaNumber = updates.iqamaNumber.replace(/\D/g, '');
+    if (updates.bankCode !== undefined) privateUpdates.bankCode = updates.bankCode;
+
+    if (Object.keys(publicUpdates).length > 0) {
+      await updateDoc(doc(db, USERS, userId), this.sanitize(publicUpdates));
+    }
+
+    if (Object.keys(privateUpdates).length > 0) {
+      const privRef = doc(db, EMPLOYEE_PRIVATE, userId);
+      const existingSnap = await getDoc(privRef);
+      if (existingSnap.exists()) {
+        await updateDoc(
+          privRef,
+          this.sanitize({
+            ...privateUpdates,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } else {
+        const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+        if (!companyId) {
+          throw new Error('Company assignment is required to save banking details.');
+        }
+        await setDoc(
+          privRef,
+          this.sanitize({
+            userId,
+            companyId,
+            ...privateUpdates,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+    }
+
+    if (this.currentUser && this.currentUser.id === userId) {
+      this.currentUser = {
+        ...this.currentUser,
+        ...publicUpdates,
+        ...privateUpdates,
+      };
+      localStorage.setItem('last_known_user', JSON.stringify(this.currentUser));
+    }
   }
 
   async updateCompanyDetails(
@@ -1909,6 +2281,7 @@ class DataService {
       
       const collectionsToMigrate = [
         USERS,
+        EMPLOYEE_PRIVATE,
         ATTENDANCE,
         PROJECTS,
         SHIFTS,
@@ -2123,18 +2496,23 @@ class DataService {
   async deleteUser(id: string) {
     this.ensureAdmin();
     try {
-      const userDoc = await this.getCurrentUserDoc(id);
-      if (userDoc && userDoc.companyId) {
-        await this.incrementEmployeeCount(userDoc.companyId, -1);
+      const userSnap = await getDoc(doc(db, USERS, id));
+      if (userSnap.exists()) {
+        const userCompanyId = String(userSnap.data()?.companyId || '').trim().toUpperCase();
+        if (userCompanyId) {
+          await this.incrementEmployeeCount(userCompanyId, -1);
+        }
       }
     } catch (e) {
       console.warn("Failed to decrement employee count on deletion:", e);
     }
+    await deleteDoc(doc(db, EMPLOYEE_PRIVATE, id)).catch(() => {});
     await deleteDoc(doc(db, USERS, id));
   }
 
   async getShiftSchedules(): Promise<ShiftSchedule[]> {
-    const companyId = this.currentUser?.companyId || '';
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return [];
     const snap = await getDocs(query(collection(db, SHIFTS), where('companyId', '==', companyId)));
     return snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as ShiftSchedule));
   }
@@ -2165,7 +2543,14 @@ class DataService {
   /* 💸 PAYROLL ADJUSTMENTS */
   async getPayrollAdjustments(year: number, month: string): Promise<Record<string, { otherDeductions: number, reimbursements: number, absentDays: number }>> {
     this.ensureAdmin();
-    const q = query(collection(db, PAYROLL_ADJUSTMENTS), where('year', '==', year), where('month', '==', month));
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) return {};
+    const q = query(
+      collection(db, PAYROLL_ADJUSTMENTS),
+      where('companyId', '==', companyId),
+      where('year', '==', year),
+      where('month', '==', month)
+    );
     const snap = await getDocs(q);
     const adjustments: Record<string, { otherDeductions: number, reimbursements: number, absentDays: number }> = {};
     snap.docs.forEach(d => {
@@ -2181,8 +2566,11 @@ class DataService {
 
   async savePayrollAdjustment(year: number, month: string, userId: string, otherDeductions: number, reimbursements: number, absentDays: number) {
     this.ensureAdmin();
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId) throw new Error('Active company ID is required to save payroll adjustments.');
     const docId = `${year}-${month}-${userId}`;
     await setDoc(doc(db, PAYROLL_ADJUSTMENTS, docId), this.sanitize({
+      companyId,
       year,
       month,
       userId,
@@ -2196,7 +2584,9 @@ class DataService {
   async resetAllSystemData(): Promise<void> {
     this.ensureAdmin();
     const adminId = this.currentUser?.id;
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
     if (!adminId) throw new Error("Current admin session is invalid.");
+    if (!companyId) throw new Error("Active company ID is required to reset company data.");
 
     const collectionsToClear = [
       ATTENDANCE,
@@ -2211,33 +2601,47 @@ class DataService {
       REQUEST_SEQUENCES
     ];
 
-    for (const collName of collectionsToClear) {
-      const snap = await getDocs(collection(db, collName));
-      if (!snap.empty) {
-        const batch = writeBatch(db);
-        snap.docs.forEach(docSnap => {
-          batch.delete(docSnap.ref);
-        });
-        await batch.commit();
-      }
-    }
-
-    const userSnap = await getDocs(collection(db, USERS));
-    if (!userSnap.empty) {
-      const batch = writeBatch(db);
+    const deleteDocsInChunks = async (docs: Array<{ ref: any }>) => {
+      let batch = writeBatch(db);
       let count = 0;
-      userSnap.docs.forEach(docSnap => {
-        if (docSnap.id !== adminId) {
-          batch.delete(docSnap.ref);
-          count++;
+      for (const docSnap of docs) {
+        batch.delete(docSnap.ref);
+        count++;
+        if (count >= 400) {
+          await batch.commit();
+          batch = writeBatch(db);
+          count = 0;
         }
-      });
+      }
       if (count > 0) {
         await batch.commit();
       }
+    };
+    for (const collName of collectionsToClear) {
+      const snap = await getDocs(query(collection(db, collName), where('companyId', '==', companyId)));
+      if (!snap.empty) {
+        await deleteDocsInChunks(snap.docs as any);
+      }
     }
 
-    await setDoc(doc(db, SETTINGS, 'global_config'), {
+    const privateSnap = await getDocs(query(collection(db, EMPLOYEE_PRIVATE), where('companyId', '==', companyId)));
+    if (!privateSnap.empty) {
+      const privToDelete = privateSnap.docs.filter(docSnap => docSnap.id !== adminId);
+      if (privToDelete.length > 0) {
+        await deleteDocsInChunks(privToDelete as any);
+      }
+    }
+
+    const userSnap = await getDocs(query(collection(db, USERS), where('companyId', '==', companyId)));
+    if (!userSnap.empty) {
+      const toDelete = userSnap.docs.filter(docSnap => docSnap.id !== adminId);
+      if (toDelete.length > 0) {
+        await deleteDocsInChunks(toDelete as any);
+      }
+    }
+
+    await setDoc(doc(db, SETTINGS, `config_${companyId}`), {
+      companyId,
       standardHours: 240,
       reportFromDate: '',
       reportToDate: '',
@@ -2514,9 +2918,10 @@ class DataService {
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
       }
 
+      const queryCompanyId = rawCompanyId || companyId;
       const [mineSnap, viewerSnap] = await Promise.all([
-        getDocs(query(collection(db, collName), where('requesterId', '==', user.id))),
-        getDocs(query(collection(db, collName), where('viewerUids', 'array-contains', user.id))),
+        getDocs(query(collection(db, collName), where('companyId', '==', queryCompanyId), where('requesterId', '==', user.id))),
+        getDocs(query(collection(db, collName), where('companyId', '==', queryCompanyId), where('viewerUids', 'array-contains', user.id))),
       ]);
 
       const byId = new Map<string, T>();
@@ -3710,51 +4115,27 @@ class DataService {
       console.warn('[Non-fatal] Failed saving in-app notification records:', err);
     }
 
-    // 2) Dispatch primary email alerts + optional web push via authenticated backend route
+    // 2) Dispatch email alerts + optional web push via authenticated server route.
+    // The client sends ONLY the event reference; the server validates authorization,
+    // derives recipients & content from Firestore, and loads push_subscriptions via Admin SDK.
     try {
       const idToken = await auth.currentUser?.getIdToken();
       if (!idToken) return;
 
-      let companyPushSubs: PushSubscriptionRecord[] = [];
-      try {
-        const pushSnap = await getDocs(
-          query(collection(db, PUSH_SUBSCRIPTIONS), where('companyId', '==', cid))
-        );
-        companyPushSubs = pushSnap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as any) } as PushSubscriptionRecord))
-          .filter((s) => s.enabled !== false);
-      } catch {
-        companyPushSubs = [];
-      }
-
       await Promise.allSettled(
-        plans.map((plan) => {
-          const recipientUids = new Set(plan.recipients.map((r) => r.uid));
-          const targetSubs = companyPushSubs.filter((s) => recipientUids.has(s.userId));
-          return this.fetchApi('/api/notifications/dispatch', {
+        plans.map((plan) =>
+          this.fetchApi('/api/notifications/dispatch', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
               type: plan.type,
-              title: plan.title,
-              message: plan.message,
               requestId: plan.requestId,
-              requestCode: plan.requestCode,
               requestCategory: plan.requestCategory,
-              requestTitle: plan.requestTitle,
-              stepTitle: plan.stepTitle,
-              actorName: actor.name || actor.email,
-              recipients: plan.recipients,
-              pushSubscriptions: targetSubs.map((s) => ({
-                endpoint: s.endpoint,
-                p256dh: s.p256dh,
-                auth: s.auth,
-              })),
             }),
-          });
-        })
+          })
+        )
       );
     } catch (err) {
       console.warn('[Non-fatal] Notification dispatch failed:', err);
@@ -3766,7 +4147,14 @@ class DataService {
     onUpdate: (items: AppNotification[]) => void,
     onError?: (err: Error) => void
   ): Unsubscribe {
-    const q = query(collection(db, NOTIFICATIONS), where('recipientUid', '==', userId));
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    const q = companyId
+      ? query(
+          collection(db, NOTIFICATIONS),
+          where('companyId', '==', companyId),
+          where('recipientUid', '==', userId)
+        )
+      : query(collection(db, NOTIFICATIONS), where('recipientUid', '==', userId));
     return onSnapshot(
       q,
       (snap) => {
@@ -3815,12 +4203,20 @@ class DataService {
     const empQuery =
       user.role === 'admin'
         ? query(collection(db, EMPLOYEE_REQUESTS), where('companyId', '==', queryCid))
-        : query(collection(db, EMPLOYEE_REQUESTS), where('viewerUids', 'array-contains', user.id));
+        : query(
+            collection(db, EMPLOYEE_REQUESTS),
+            where('companyId', '==', queryCid),
+            where('viewerUids', 'array-contains', user.id)
+          );
 
     const matQuery =
       user.role === 'admin'
         ? query(collection(db, MATERIAL_REQUESTS), where('companyId', '==', queryCid))
-        : query(collection(db, MATERIAL_REQUESTS), where('viewerUids', 'array-contains', user.id));
+        : query(
+            collection(db, MATERIAL_REQUESTS),
+            where('companyId', '==', queryCid),
+            where('viewerUids', 'array-contains', user.id)
+          );
 
     const unsubEmp = onSnapshot(
       empQuery,
@@ -4058,91 +4454,183 @@ class DataService {
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core auth & caller helpers (low-expression single-lookup design) ---
     function isAuthenticated() {
       return request.auth != null;
     }
 
     function isSuperAdmin() {
-      return isAuthenticated() &&
+      return request.auth != null &&
         request.auth.token.email == "kinan88m@gmail.com" &&
         request.auth.token.email_verified == true;
     }
 
+    function isOwnAuthEmail(email) {
+      return request.auth != null &&
+        email is string &&
+        request.auth.token.email is string &&
+        email.lower() == request.auth.token.email.lower();
+    }
+
+    function callerDocPath() {
+      return /databases/\$(database)/documents/users/\$(request.auth.uid);
+    }
+
     function callerExists() {
-      return isAuthenticated() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      return request.auth != null && exists(callerDocPath());
     }
 
     function callerData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return get(callerDocPath()).data;
     }
 
-    function isAdmin() {
-      return isAuthenticated() && (
-        isSuperAdmin() ||
-        (callerExists() && callerData().role == 'admin')
-      );
+    function isActiveData(u) {
+      return (!('disabled' in u) || u.disabled != true) &&
+        (!('activationStatus' in u) || u.activationStatus == 'active');
     }
 
-    function isCompanyMember(cid) {
+    function isPendingData(u) {
+      return 'activationStatus' in u && u.activationStatus == 'pending';
+    }
+
+    function hasSameCompany(u, cid) {
+      return cid is string &&
+        cid.size() > 0 &&
+        'companyId' in u &&
+        u.companyId is string &&
+        u.companyId == cid;
+    }
+
+    function isActiveMemberData(u, cid) {
+      return isActiveData(u) && hasSameCompany(u, cid);
+    }
+
+    function isActiveAdminData(u, cid) {
+      return isActiveData(u) && u.role == 'admin' && hasSameCompany(u, cid);
+    }
+
+    function isActivePurchaseRepData(u, cid) {
+      return isActiveData(u) &&
+        hasSameCompany(u, cid) &&
+        'workflowRoles' in u &&
+        u.workflowRoles is list &&
+        ('purchase_representative' in u.workflowRoles || 'procurement_officer' in u.workflowRoles);
+    }
+
+    function isActiveCompanyMember(cid) {
       return isAuthenticated() && (
         isSuperAdmin() ||
-        (callerExists() && cid is string && callerData().companyId == cid)
+        (callerExists() && isActiveMemberData(callerData(), cid))
       );
     }
 
     function isCompanyAdmin(cid) {
       return isAuthenticated() && (
         isSuperAdmin() ||
-        (callerExists() &&
-         cid is string &&
-         callerData().role == 'admin' &&
-         callerData().companyId == cid)
+        (callerExists() && isActiveAdminData(callerData(), cid))
       );
     }
 
-    function isActiveAccount() {
-      return isSuperAdmin() || (
-        callerExists() &&
-        (!('disabled' in callerData()) || callerData().disabled != true) &&
-        (!('activationStatus' in callerData()) || callerData().activationStatus == 'active')
-      );
+    function targetUserBelongsToCompany(uid, cid) {
+      return exists(/databases/\$(database)/documents/users/\$(uid)) &&
+        hasSameCompany(get(/databases/\$(database)/documents/users/\$(uid)).data, cid);
     }
 
     function ownsCompany(cid) {
-      return cid is string &&
-        exists(/databases/$(database)/documents/companies/$(cid)) &&
-        get(/databases/$(database)/documents/companies/$(cid)).data.ownerId == request.auth.uid;
+      return request.auth != null &&
+        cid is string &&
+        cid.size() > 0 &&
+        exists(/databases/\$(database)/documents/companies/\$(cid)) &&
+        get(/databases/\$(database)/documents/companies/\$(cid)).data.ownerId == request.auth.uid;
+    }
+
+    function isInternalCompany(cid) {
+      return cid == 'ABSAR' || (
+        exists(/databases/\$(database)/documents/subscriptions/\$(cid)) &&
+        get(/databases/\$(database)/documents/subscriptions/\$(cid)).data.isInternal == true &&
+        get(/databases/\$(database)/documents/subscriptions/\$(cid)).data.status == 'internal'
+      );
+    }
+
+    function isSubRecordOperational(s) {
+      return (s.status == 'active' && 'paidThroughTs' in s && s.paidThroughTs is timestamp && request.time <= s.paidThroughTs) ||
+        (s.status == 'grace_period' && 'gracePeriodEndTs' in s && s.gracePeriodEndTs is timestamp && request.time <= s.gracePeriodEndTs) ||
+        (s.status == 'cancelled' && 'paidThroughTs' in s && s.paidThroughTs is timestamp && request.time <= s.paidThroughTs);
+    }
+
+    function isCompanySubAllowed(cid) {
+      return isInternalCompany(cid) || (
+        exists(/databases/\$(database)/documents/subscriptions/\$(cid)) &&
+        isSubRecordOperational(get(/databases/\$(database)/documents/subscriptions/\$(cid)).data)
+      );
     }
 
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+\$');
     }
 
+    function isValidCompanyId(cid) {
+      return cid is string && cid.size() >= 1 && cid.size() <= 64 && cid.matches('^[a-zA-Z0-9_-]+\$');
+    }
+
+    function sensitiveUserFields() {
+      return [
+        'grossSalary', 'basicSalary', 'housingAllowance', 'otherAllowances',
+        'fixedDeductions', 'standardHours', 'disableOvertime', 'disableDeductions',
+        'iqamaNumber', 'bankCode', 'ibanNumber', 'mobileNumber', 'joiningDate',
+        'isOnLeave', 'leaveStartDate', 'leaveEndDate'
+      ];
+    }
+
+    function selfEditablePrivateFields() {
+      return ['iqamaNumber', 'bankCode', 'ibanNumber', 'updatedAt'];
+    }
+
+    function isValidEmployeePrivateDoc(data, id) {
+      return data.keys().hasAll(['userId', 'companyId']) &&
+        data.keys().hasOnly([
+          'userId', 'companyId',
+          'grossSalary', 'basicSalary', 'housingAllowance', 'otherAllowances',
+          'fixedDeductions', 'standardHours', 'disableOvertime', 'disableDeductions',
+          'iqamaNumber', 'bankCode', 'ibanNumber', 'mobileNumber', 'joiningDate',
+          'isOnLeave', 'leaveStartDate', 'leaveEndDate', 'updatedAt'
+        ]) &&
+        data.userId == id &&
+        isValidCompanyId(data.companyId) &&
+        (!('grossSalary' in data) || (data.grossSalary is number && data.grossSalary >= 0)) &&
+        (!('basicSalary' in data) || (data.basicSalary is number && data.basicSalary >= 0)) &&
+        (!('housingAllowance' in data) || (data.housingAllowance is number && data.housingAllowance >= 0)) &&
+        (!('otherAllowances' in data) || (data.otherAllowances is number && data.otherAllowances >= 0)) &&
+        (!('fixedDeductions' in data) || (data.fixedDeductions is number && data.fixedDeductions >= 0)) &&
+        (!('standardHours' in data) || (data.standardHours is number && data.standardHours >= 0 && data.standardHours <= 744)) &&
+        (!('disableOvertime' in data) || data.disableOvertime is bool) &&
+        (!('disableDeductions' in data) || data.disableDeductions is bool) &&
+        (!('isOnLeave' in data) || data.isOnLeave is bool) &&
+        (!('iqamaNumber' in data) || data.iqamaNumber == null || (data.iqamaNumber is string && data.iqamaNumber.size() <= 32)) &&
+        (!('bankCode' in data) || data.bankCode == null || (data.bankCode is string && data.bankCode.size() <= 20)) &&
+        (!('ibanNumber' in data) || data.ibanNumber == null || (data.ibanNumber is string && data.ibanNumber.size() <= 40)) &&
+        (!('mobileNumber' in data) || data.mobileNumber == null || (data.mobileNumber is string && data.mobileNumber.size() <= 40)) &&
+        (!('joiningDate' in data) || data.joiningDate == null || (data.joiningDate is string && data.joiningDate.size() <= 20)) &&
+        (!('leaveStartDate' in data) || data.leaveStartDate == null || (data.leaveStartDate is string && data.leaveStartDate.size() <= 20)) &&
+        (!('leaveEndDate' in data) || data.leaveEndDate == null || (data.leaveEndDate is string && data.leaveEndDate.size() <= 20));
+    }
+
+    // --- Domain validators ---
     function isValidWorkflowDoc(data) {
       return data.keys().hasAll([
-          'companyId',
-          'name',
-          'requestCategory',
-          'isDefault',
-          'active',
-          'steps',
-          'createdAt',
-          'updatedAt'
+          'companyId', 'name', 'requestCategory', 'isDefault',
+          'active', 'steps', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'companyId',
-          'name',
-          'description',
-          'requestCategory',
-          'isDefault',
-          'active',
-          'steps',
-          'createdByUid',
-          'createdAt',
-          'updatedAt'
+          'companyId', 'name', 'description', 'requestCategory',
+          'isDefault', 'active', 'steps', 'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
-        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        isValidCompanyId(data.companyId) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
         (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
         data.requestCategory in ['employee', 'material', 'both'] &&
@@ -4153,41 +4641,61 @@ service cloud.firestore {
 
     function isValidProjectDoc(data) {
       return data.keys().hasAll(['companyId', 'name', 'geofence', 'assignedUserIds']) &&
-        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        isValidCompanyId(data.companyId) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
         data.geofence is map &&
-        data.assignedUserIds is list &&
+        data.assignedUserIds is list && data.assignedUserIds.size() <= 1000 &&
         (!('employeeWorkflowId' in data) || (data.employeeWorkflowId is string && data.employeeWorkflowId.size() <= 128)) &&
         (!('materialWorkflowId' in data) || (data.materialWorkflowId is string && data.materialWorkflowId.size() <= 128));
     }
 
+    function isValidEmployeeType(t) {
+      return t in [
+        'leave', 'housing_allowance', 'salary_advance', 'business_trip',
+        'training_request', 'medical_reimbursement', 'vacation_settlement',
+        'asset_equipment', 'letter_request', 'change_bank_account',
+        'position_transfer', 'end_of_service', 'other', 'loan_advance',
+        'salary_certificate', 'overtime_adjustment', 'shift_change',
+        'expense_claim', 'general'
+      ];
+    }
+
+    function isValidLeaveDatesIfLeave(data) {
+      return data.requestType != 'leave' || (
+        'startDate' in data && data.startDate is string && data.startDate.size() == 10 &&
+        'endDate' in data && data.endDate is string && data.endDate.size() == 10 &&
+        data.endDate >= data.startDate
+      );
+    }
+
+    function isStepRoutingLocked(newData, oldData) {
+      return newData.currentStepIndex == oldData.currentStepIndex &&
+        newData.currentStepTitle == oldData.currentStepTitle &&
+        newData.currentStepRole == oldData.currentStepRole &&
+        newData.currentStepAllowAdminOverride == oldData.currentStepAllowAdminOverride &&
+        (
+          (!('currentStepSpecificUserId' in oldData) && (!('currentStepSpecificUserId' in newData) || newData.currentStepSpecificUserId == null)) ||
+          ('currentStepSpecificUserId' in oldData && newData.currentStepSpecificUserId == oldData.currentStepSpecificUserId)
+        );
+    }
+
+    function isOwnerMigration(newData, oldData, u) {
+      return isActiveAdminData(u, oldData.companyId) &&
+        ownsCompany(oldData.companyId) &&
+        ownsCompany(newData.companyId) &&
+        newData.diff(oldData).affectedKeys().hasOnly(['companyId']);
+    }
+
     function isValidBaseRequestCreate(data, expectedCategory) {
       return data.keys().hasAll([
-          'requestCode',
-          'companyId',
-          'category',
-          'requestType',
-          'requesterId',
-          'requesterName',
-          'requesterEmployeeId',
-          'requesterDepartment',
-          'workflowId',
-          'workflowName',
-          'title',
-          'description',
-          'priority',
-          'status',
-          'currentStepIndex',
-          'currentStepTitle',
-          'currentStepRole',
-          'currentStepAllowAdminOverride',
-          'steps',
-          'viewerUids',
-          'createdAt',
-          'updatedAt'
+          'requestCode', 'companyId', 'category', 'requestType',
+          'requesterId', 'requesterName', 'requesterEmployeeId', 'requesterDepartment',
+          'workflowId', 'workflowName', 'title', 'description', 'priority',
+          'status', 'currentStepIndex', 'currentStepTitle', 'currentStepRole',
+          'currentStepAllowAdminOverride', 'steps', 'viewerUids', 'createdAt', 'updatedAt'
         ]) &&
         data.requestCode is string && data.requestCode.size() >= 3 && data.requestCode.size() <= 32 &&
-        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        isValidCompanyId(data.companyId) &&
         data.category == expectedCategory &&
         data.requesterId == request.auth.uid &&
         data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 150 &&
@@ -4212,216 +4720,125 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
-    function canActOnCurrentStep(reqData) {
-      return isSuperAdmin() || (
-        isCompanyMember(reqData.companyId) && (
-          (reqData.currentStepAllowAdminOverride == true && callerData().role == 'admin') ||
-          ('currentStepSpecificUserId' in reqData &&
-           reqData.currentStepSpecificUserId is string &&
-           reqData.currentStepSpecificUserId == request.auth.uid) ||
-          (reqData.currentStepRole == 'admin' && callerData().role == 'admin') ||
-          ('workflowRoles' in callerData() &&
-           callerData().workflowRoles is list &&
-           reqData.currentStepRole in callerData().workflowRoles)
-        )
-      );
+    function canActData(reqData, u) {
+      return (reqData.currentStepAllowAdminOverride == true && u.role == 'admin') ||
+        ('currentStepSpecificUserId' in reqData &&
+         reqData.currentStepSpecificUserId is string &&
+         reqData.currentStepSpecificUserId == request.auth.uid) ||
+        (reqData.currentStepRole == 'admin' && u.role == 'admin') ||
+        ('workflowRoles' in u && u.workflowRoles is list && reqData.currentStepRole in u.workflowRoles);
     }
 
-    function isValidEmployeeType(t) {
-      return t in [
-        'leave',
-        'housing_allowance',
-        'salary_advance',
-        'business_trip',
-        'training_request',
-        'medical_reimbursement',
-        'vacation_settlement',
-        'asset_equipment',
-        'letter_request',
-        'change_bank_account',
-        'position_transfer',
-        'end_of_service',
-        'other',
-        'loan_advance',
-        'salary_certificate',
-        'overtime_adjustment',
-        'shift_change',
-        'expense_claim',
-        'general'
-      ];
-    }
-
-    function isValidLeaveDatesIfLeave(data) {
-      return data.requestType != 'leave' || (
-        'startDate' in data &&
-        data.startDate is string &&
-        data.startDate.size() == 10 &&
-        'endDate' in data &&
-        data.endDate is string &&
-        data.endDate.size() == 10 &&
-        data.endDate >= data.startDate
-      );
-    }
-
-    function isStepRoutingLocked(newData, oldData) {
-      return newData.currentStepIndex == oldData.currentStepIndex &&
-        newData.currentStepTitle == oldData.currentStepTitle &&
-        newData.currentStepRole == oldData.currentStepRole &&
-        newData.currentStepAllowAdminOverride == oldData.currentStepAllowAdminOverride &&
-        (
-          (!('currentStepSpecificUserId' in oldData) && (!('currentStepSpecificUserId' in newData) || newData.currentStepSpecificUserId == null)) ||
-          ('currentStepSpecificUserId' in oldData && newData.currentStepSpecificUserId == oldData.currentStepSpecificUserId)
-        );
-    }
-
-    function isValidRequestUpdate(newData, oldData) {
-      return oldData.status in ['pending', 'returned'] &&
-        newData.companyId == oldData.companyId &&
-        newData.requesterId == oldData.requesterId &&
-        newData.category == oldData.category &&
-        newData.requestCode == oldData.requestCode &&
-        newData.workflowId == oldData.workflowId &&
-        newData.workflowName == oldData.workflowName &&
-        newData.createdAt == oldData.createdAt &&
-        newData.updatedAt == request.time &&
-        newData.steps is list &&
-        newData.steps.size() == oldData.steps.size() &&
-        (
+    function isValidRequestDecision(newData, oldData, u) {
+      let keys = newData.diff(oldData).affectedKeys();
+      return keys.hasOnly([
+          'status', 'currentStepIndex', 'currentStepTitle', 'currentStepRole',
+          'currentStepSpecificUserId', 'currentStepAllowAdminOverride', 'steps',
+          'rejectionReason', 'returnReason', 'returnedByUid', 'returnedByName',
+          'returnedAt', 'completedAt', 'updatedAt'
+        ]) && (
+          (
+            newData.status == 'cancelled' &&
+            newData.currentStepIndex == -1 &&
+            (oldData.requesterId == request.auth.uid || u.role == 'admin')
+          ) ||
           (
             oldData.status == 'pending' &&
-            isCompanyAdmin(oldData.companyId) &&
-            newData.status == oldData.status &&
-            newData.currentStepIndex == oldData.currentStepIndex &&
-            newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'steps', 'currentStepSpecificUserId', 'updatedAt']) &&
-            newData.viewerUids is list &&
-            newData.viewerUids.size() >= 1 &&
-            newData.viewerUids.size() <= 50
+            newData.status in ['pending', 'approved', 'rejected'] &&
+            canActData(oldData, u) &&
+            (newData.status != 'rejected' || (
+              'rejectionReason' in newData &&
+              newData.rejectionReason is string &&
+              newData.rejectionReason.size() >= 1 &&
+              newData.rejectionReason.size() <= 1000
+            ))
           ) ||
           (
-            newData.diff(oldData).affectedKeys().hasOnly([
-              'status',
-              'currentStepIndex',
-              'currentStepTitle',
-              'currentStepRole',
-              'currentStepSpecificUserId',
-              'currentStepAllowAdminOverride',
-              'steps',
-              'rejectionReason',
-              'returnReason',
-              'returnedByUid',
-              'returnedByName',
-              'returnedAt',
-              'completedAt',
-              'updatedAt'
-            ]) &&
-            (
-              (
-                newData.status == 'cancelled' &&
-                newData.currentStepIndex == -1 &&
-                (oldData.requesterId == request.auth.uid || isCompanyAdmin(oldData.companyId))
-              ) ||
-              (
-                oldData.status == 'pending' &&
-                newData.status in ['pending', 'approved', 'rejected'] &&
-                canActOnCurrentStep(oldData) &&
-                (
-                  newData.status != 'rejected' ||
-                  ('rejectionReason' in newData &&
-                   newData.rejectionReason is string &&
-                   newData.rejectionReason.size() >= 1 &&
-                   newData.rejectionReason.size() <= 1000)
-                )
-              ) ||
-              (
-                oldData.status == 'pending' &&
-                newData.status == 'returned' &&
-                canActOnCurrentStep(oldData) &&
-                isStepRoutingLocked(newData, oldData) &&
-                'returnReason' in newData &&
-                newData.returnReason is string &&
-                newData.returnReason.size() >= 1 &&
-                newData.returnReason.size() <= 1000
-              )
-            )
-          ) ||
-          (
-            oldData.status == 'returned' &&
-            oldData.requesterId == request.auth.uid &&
-            newData.status == 'pending' &&
+            oldData.status == 'pending' &&
+            newData.status == 'returned' &&
+            canActData(oldData, u) &&
             isStepRoutingLocked(newData, oldData) &&
-            newData.currentStepIndex >= 0 &&
-            newData.currentStepIndex < newData.steps.size() &&
-            newData.steps[newData.currentStepIndex].status == 'pending' &&
-            newData.title is string && newData.title.size() >= 2 && newData.title.size() <= 160 &&
-            newData.description is string && newData.description.size() <= 2000 &&
-            (!('requestDate' in newData) || (newData.requestDate is string && newData.requestDate.size() <= 20)) &&
-            (!('resubmissionNote' in newData) || (newData.resubmissionNote is string && newData.resubmissionNote.size() <= 1000)) &&
-            (
-              (
-                oldData.category == 'employee' &&
-                newData.diff(oldData).affectedKeys().hasOnly([
-                  'title',
-                  'description',
-                  'requestDate',
-                  'requestType',
-                  'startDate',
-                  'endDate',
-                  'amount',
-                  'currency',
-                  'leaveCategory',
-                  'status',
-                  'steps',
-                  'resubmissionNote',
-                  'resubmittedAt',
-                  'updatedAt'
-                ]) &&
-                isValidEmployeeType(newData.requestType) &&
-                isValidLeaveDatesIfLeave(newData)
-              ) ||
-              (
-                oldData.category == 'material' &&
-                newData.diff(oldData).affectedKeys().hasOnly([
-                  'title',
-                  'description',
-                  'requestDate',
-                  'neededByDate',
-                  'deliveryLocation',
-                  'items',
-                  'totalEstimatedCost',
-                  'attachments',
-                  'status',
-                  'steps',
-                  'resubmissionNote',
-                  'resubmittedAt',
-                  'updatedAt'
-                ]) &&
-                newData.items is list &&
-                newData.items.size() >= 1 &&
-                newData.items.size() <= 50 &&
-                newData.totalEstimatedCost is number &&
-                newData.totalEstimatedCost >= 0 &&
-                (!('attachments' in newData) || (newData.attachments is list && newData.attachments.size() <= 3))
-              )
-            )
+            'returnReason' in newData &&
+            newData.returnReason is string &&
+            newData.returnReason.size() >= 1 &&
+            newData.returnReason.size() <= 1000
           )
         );
     }
 
-    function isPurchaseRep(cid) {
-      return isAuthenticated() && (
-        isSuperAdmin() ||
-        (callerExists() &&
-         cid is string &&
-         callerData().companyId == cid &&
-         'workflowRoles' in callerData() &&
-         callerData().workflowRoles is list &&
-         ('purchase_representative' in callerData().workflowRoles ||
-          'procurement_officer' in callerData().workflowRoles))
+    function isValidRequestResubmit(newData, oldData) {
+      let keys = newData.diff(oldData).affectedKeys();
+      return oldData.status == 'returned' &&
+        oldData.requesterId == request.auth.uid &&
+        newData.status == 'pending' &&
+        isStepRoutingLocked(newData, oldData) &&
+        newData.currentStepIndex >= 0 &&
+        newData.currentStepIndex < newData.steps.size() &&
+        newData.steps[newData.currentStepIndex].status == 'pending' &&
+        newData.title is string && newData.title.size() >= 2 && newData.title.size() <= 160 &&
+        newData.description is string && newData.description.size() <= 2000 &&
+        (!('requestDate' in newData) || (newData.requestDate is string && newData.requestDate.size() <= 20)) &&
+        (!('resubmissionNote' in newData) || (newData.resubmissionNote is string && newData.resubmissionNote.size() <= 1000)) &&
+        (
+          (
+            oldData.category == 'employee' &&
+            keys.hasOnly([
+              'title', 'description', 'requestDate', 'requestType', 'startDate', 'endDate',
+              'amount', 'currency', 'leaveCategory', 'status', 'steps',
+              'resubmissionNote', 'resubmittedAt', 'updatedAt'
+            ]) &&
+            isValidEmployeeType(newData.requestType) &&
+            isValidLeaveDatesIfLeave(newData)
+          ) ||
+          (
+            oldData.category == 'material' &&
+            keys.hasOnly([
+              'title', 'description', 'requestDate', 'neededByDate', 'deliveryLocation',
+              'items', 'totalEstimatedCost', 'attachments', 'status', 'steps',
+              'resubmissionNote', 'resubmittedAt', 'updatedAt'
+            ]) &&
+            newData.items is list && newData.items.size() >= 1 && newData.items.size() <= 50 &&
+            newData.totalEstimatedCost is number && newData.totalEstimatedCost >= 0 &&
+            (!('attachments' in newData) || (newData.attachments is list && newData.attachments.size() <= 3))
+          )
+        );
+    }
+
+    function isValidRequestUpdateForUser(newData, oldData, u) {
+      return isActiveMemberData(u, oldData.companyId) && (
+        isOwnerMigration(newData, oldData, u) ||
+        (
+          oldData.status in ['pending', 'returned'] &&
+          newData.companyId == oldData.companyId &&
+          newData.requesterId == oldData.requesterId &&
+          newData.category == oldData.category &&
+          newData.requestCode == oldData.requestCode &&
+          newData.workflowId == oldData.workflowId &&
+          newData.workflowName == oldData.workflowName &&
+          newData.createdAt == oldData.createdAt &&
+          newData.updatedAt == request.time &&
+          newData.steps is list &&
+          newData.steps.size() == oldData.steps.size() &&
+          (
+            (
+              oldData.status == 'pending' &&
+              u.role == 'admin' &&
+              newData.status == oldData.status &&
+              newData.currentStepIndex == oldData.currentStepIndex &&
+              newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'steps', 'currentStepSpecificUserId', 'updatedAt']) &&
+              newData.viewerUids is list && newData.viewerUids.size() >= 1 && newData.viewerUids.size() <= 50
+            ) ||
+            isValidRequestDecision(newData, oldData, u) ||
+            isValidRequestResubmit(newData, oldData)
+          )
+        )
       );
     }
 
-    function isValidMaterialExtrasUpdate(newData, oldData) {
-      return newData.companyId == oldData.companyId &&
+    function isValidMaterialExtrasForUser(newData, oldData, u) {
+      let keys = newData.diff(oldData).affectedKeys();
+      return isActiveMemberData(u, oldData.companyId) &&
+        newData.companyId == oldData.companyId &&
         newData.requesterId == oldData.requesterId &&
         newData.category == oldData.category &&
         newData.requestCode == oldData.requestCode &&
@@ -4430,29 +4847,21 @@ service cloud.firestore {
         (
           (
             oldData.status in ['pending', 'approved'] &&
-            isPurchaseRep(oldData.companyId) &&
-            newData.diff(oldData).affectedKeys().hasOnly(['quotations', 'updatedAt']) &&
-            newData.quotations is list &&
-            newData.quotations.size() <= 5
+            isActivePurchaseRepData(u, oldData.companyId) &&
+            keys.hasOnly(['quotations', 'updatedAt']) &&
+            newData.quotations is list && newData.quotations.size() <= 5
           ) ||
           (
             oldData.status in ['pending', 'approved'] &&
-            isCompanyAdmin(oldData.companyId) &&
-            newData.diff(oldData).affectedKeys().hasOnly([
-              'isSingleSource',
-              'singleSourceReason',
-              'singleSourceByUid',
-              'singleSourceByName',
-              'singleSourceAt',
-              'updatedAt'
-            ]) &&
+            u.role == 'admin' &&
+            keys.hasOnly(['isSingleSource', 'singleSourceReason', 'singleSourceByUid', 'singleSourceByName', 'singleSourceAt', 'updatedAt']) &&
             newData.isSingleSource is bool &&
             (!('singleSourceReason' in newData) || (newData.singleSourceReason is string && newData.singleSourceReason.size() <= 500))
           ) ||
           (
             oldData.status == 'approved' &&
-            (isPurchaseRep(oldData.companyId) || isCompanyAdmin(oldData.companyId)) &&
-            newData.diff(oldData).affectedKeys().hasOnly(['invoice', 'updatedAt']) &&
+            (u.role == 'admin' || isActivePurchaseRepData(u, oldData.companyId)) &&
+            keys.hasOnly(['invoice', 'updatedAt']) &&
             newData.invoice is map
           )
         );
@@ -4460,37 +4869,16 @@ service cloud.firestore {
 
     function isValidNotificationCreate(data) {
       return data.keys().hasAll([
-          'companyId',
-          'recipientUid',
-          'senderUid',
-          'senderName',
-          'type',
-          'title',
-          'message',
-          'requestId',
-          'requestCode',
-          'requestCategory',
-          'link',
-          'read',
-          'createdAt'
+          'companyId', 'recipientUid', 'senderUid', 'senderName', 'type',
+          'title', 'message', 'requestId', 'requestCode', 'requestCategory',
+          'link', 'read', 'createdAt'
         ]) &&
         data.keys().hasOnly([
-          'companyId',
-          'recipientUid',
-          'senderUid',
-          'senderName',
-          'type',
-          'title',
-          'message',
-          'requestId',
-          'requestCode',
-          'requestCategory',
-          'link',
-          'read',
-          'createdAt',
-          'readAt'
+          'companyId', 'recipientUid', 'senderUid', 'senderName', 'type',
+          'title', 'message', 'requestId', 'requestCode', 'requestCategory',
+          'link', 'read', 'createdAt', 'readAt'
         ]) &&
-        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        isValidCompanyId(data.companyId) &&
         isValidId(data.recipientUid) &&
         data.senderUid == request.auth.uid &&
         data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
@@ -4500,36 +4888,17 @@ service cloud.firestore {
         isValidId(data.requestId) &&
         data.requestCode is string && data.requestCode.size() >= 3 && data.requestCode.size() <= 32 &&
         data.requestCategory in ['employee', 'material'] &&
-        data.link is string && data.link.size() >= 1 && data.link.size() <= 300 && data.link.matches('^/(requests\\\\?.*|admin/users(\\\\?.*)?)$') &&
+        data.link is string && data.link.size() >= 1 && data.link.size() <= 300 && data.link.matches('^/(requests\\\\?.*|admin/users(\\\\?.*)?)\$') &&
         data.read == false &&
         data.createdAt == request.time;
     }
 
     function isValidPushSubscription(data) {
-      return data.keys().hasAll([
-          'userId',
-          'companyId',
-          'endpoint',
-          'p256dh',
-          'auth',
-          'enabled',
-          'createdAt',
-          'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'userId',
-          'companyId',
-          'endpoint',
-          'p256dh',
-          'auth',
-          'userAgent',
-          'enabled',
-          'createdAt',
-          'updatedAt'
-        ]) &&
+      return data.keys().hasAll(['userId', 'companyId', 'endpoint', 'p256dh', 'auth', 'enabled', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'companyId', 'endpoint', 'p256dh', 'auth', 'userAgent', 'enabled', 'createdAt', 'updatedAt']) &&
         isValidId(data.userId) &&
-        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
-        data.endpoint is string && data.endpoint.size() >= 10 && data.endpoint.size() <= 1000 && data.endpoint.matches('^https://.*$') &&
+        isValidCompanyId(data.companyId) &&
+        data.endpoint is string && data.endpoint.size() >= 10 && data.endpoint.size() <= 1000 && data.endpoint.matches('^https://.*\$') &&
         data.p256dh is string && data.p256dh.size() >= 10 && data.p256dh.size() <= 300 &&
         data.auth is string && data.auth.size() >= 8 && data.auth.size() <= 200 &&
         (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300)) &&
@@ -4539,7 +4908,7 @@ service cloud.firestore {
     function isValidSequenceCreate(data) {
       return data.keys().hasAll(['companyId', 'category', 'lastNumber', 'updatedAt']) &&
         data.keys().hasOnly(['companyId', 'category', 'lastNumber', 'updatedAt']) &&
-        data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 &&
+        isValidCompanyId(data.companyId) &&
         data.category in ['employee', 'material'] &&
         data.lastNumber is int && data.lastNumber == 1 &&
         data.updatedAt == request.time;
@@ -4554,277 +4923,602 @@ service cloud.firestore {
         newData.updatedAt == request.time;
     }
 
-    match /users/{id} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && (
-        isSuperAdmin() ||
+    function isValidSelfUserUpdate(newData, oldData) {
+      let keys = newData.diff(oldData).affectedKeys();
+      return isActiveData(oldData) &&
+        !keys.hasAny([
+          'role', 'workflowRoles', 'disabled', 'activationStatus',
+          'managerId', 'managerName', 'email'
+        ]) &&
+        !keys.hasAny(sensitiveUserFields()) &&
         (
-          request.auth.uid == id &&
-          request.resource.data.companyId is string &&
-          exists(/databases/$(database)/documents/companies/$(request.resource.data.companyId)) &&
+          !keys.hasAny(['companyId', 'allowedCompanies', 'lastLinkedCompanyId']) ||
           (
+            oldData.role == 'admin' &&
+            isValidCompanyId(newData.companyId) &&
+            exists(/databases/\$(database)/documents/companies/\$(newData.companyId)) &&
             (
-              request.resource.data.role == 'employee' &&
-              request.resource.data.disabled == true &&
-              request.resource.data.activationStatus == 'pending' &&
-              (!('workflowRoles' in request.resource.data) || request.resource.data.workflowRoles.size() == 0)
-            ) ||
+              newData.companyId == oldData.companyId ||
+              ('allowedCompanies' in oldData && newData.companyId in oldData.allowedCompanies) ||
+              ownsCompany(newData.companyId)
+            ) &&
             (
-              request.resource.data.role == 'admin' &&
-              ownsCompany(request.resource.data.companyId)
-            )
-          )
-        ) ||
-        (
-          callerExists() &&
-          callerData().role == 'admin' &&
-          isActiveAccount() &&
-          request.resource.data.companyId == callerData().companyId
-        )
-      );
-      allow update: if isAuthenticated() && (
-        isSuperAdmin() ||
-        (
-          request.auth.uid == id &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'workflowRoles', 'disabled', 'activationStatus', 'managerId', 'managerName']) &&
-          (
-            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['companyId', 'allowedCompanies']) ||
-            (
-              (!('companyId' in resource.data) || resource.data.companyId == '') &&
-              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies'])
-            ) ||
-            (
-              resource.data.role == 'admin' &&
-              request.resource.data.companyId is string &&
+              !keys.hasAny(['allowedCompanies', 'lastLinkedCompanyId']) ||
               (
-                request.resource.data.companyId == resource.data.companyId ||
-                ('allowedCompanies' in resource.data && request.resource.data.companyId in resource.data.allowedCompanies) ||
-                ownsCompany(request.resource.data.companyId)
-              ) &&
-              (
-                !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies']) ||
+                newData.allowedCompanies is list &&
+                newData.allowedCompanies.size() <= 50 &&
                 (
-                  request.resource.data.allowedCompanies is list &&
                   (
-                    request.resource.data.allowedCompanies.hasOnly(
-                      ('allowedCompanies' in resource.data ? resource.data.allowedCompanies : []).concat([resource.data.companyId])
-                    ) ||
-                    (
-                      'lastLinkedCompanyId' in request.resource.data &&
-                      ownsCompany(request.resource.data.lastLinkedCompanyId) &&
-                      request.resource.data.allowedCompanies.hasOnly(
-                        ('allowedCompanies' in resource.data ? resource.data.allowedCompanies : []).concat([resource.data.companyId, request.resource.data.lastLinkedCompanyId])
-                      )
+                    !keys.hasAny(['lastLinkedCompanyId']) &&
+                    newData.allowedCompanies.hasOnly(
+                      ('allowedCompanies' in oldData ? oldData.allowedCompanies : []).concat([oldData.companyId])
+                    )
+                  ) ||
+                  (
+                    'lastLinkedCompanyId' in newData &&
+                    isValidCompanyId(newData.lastLinkedCompanyId) &&
+                    ownsCompany(newData.lastLinkedCompanyId) &&
+                    newData.allowedCompanies.hasOnly(
+                      ('allowedCompanies' in oldData ? oldData.allowedCompanies : []).concat([oldData.companyId, newData.lastLinkedCompanyId])
                     )
                   )
                 )
               )
             )
           )
-        ) ||
+        );
+    }
+
+    // --- Collections ---
+
+    // USERS — strictly isolated by companyId; prevents self-escalation & cross-company PII reads
+    match /users/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        request.auth.uid == id ||
         (
           callerExists() &&
-          callerData().role == 'admin' &&
-          callerData().companyId == resource.data.companyId &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies']) &&
           (
-            request.resource.data.companyId == resource.data.companyId ||
-            ownsCompany(request.resource.data.companyId)
+            isActiveMemberData(callerData(), resource.data.companyId) ||
+            (
+              isPendingData(callerData()) &&
+              hasSameCompany(callerData(), resource.data.companyId) &&
+              resource.data.role == 'admin'
+            )
           )
         )
       );
-      allow delete: if isAuthenticated() && (
+
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          callerExists() &&
+          (
+            isActiveMemberData(callerData(), resource.data.companyId) ||
+            (
+              isPendingData(callerData()) &&
+              hasSameCompany(callerData(), resource.data.companyId) &&
+              resource.data.role == 'admin'
+            )
+          )
+        )
+      );
+
+      allow create: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          !request.resource.data.keys().hasAny(sensitiveUserFields()) &&
+          (
+            (
+              request.auth.uid == id &&
+              isOwnAuthEmail(request.resource.data.email) &&
+              isValidCompanyId(request.resource.data.companyId) &&
+              exists(/databases/\$(database)/documents/companies/\$(request.resource.data.companyId)) &&
+              (!('allowedCompanies' in request.resource.data) || request.resource.data.allowedCompanies.size() == 0) &&
+              !('managerId' in request.resource.data) &&
+              !('managerName' in request.resource.data) &&
+              (
+                (
+                  request.resource.data.role == 'employee' &&
+                  request.resource.data.disabled == true &&
+                  request.resource.data.activationStatus == 'pending' &&
+                  (!('workflowRoles' in request.resource.data) || request.resource.data.workflowRoles.size() == 0)
+                ) ||
+                (
+                  request.resource.data.role == 'admin' &&
+                  ownsCompany(request.resource.data.companyId) &&
+                  (!('disabled' in request.resource.data) || request.resource.data.disabled == false) &&
+                  (!('activationStatus' in request.resource.data) || request.resource.data.activationStatus == 'active')
+                )
+              )
+            ) ||
+            (
+              isCompanyAdmin(request.resource.data.companyId) &&
+              request.resource.data.role in ['employee', 'admin'] &&
+              !('allowedCompanies' in request.resource.data) &&
+              request.resource.data.email is string && request.resource.data.email.size() >= 3 && request.resource.data.email.size() <= 200 &&
+              request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 150 &&
+              (
+                !isActiveData(request.resource.data) ||
+                isInternalCompany(request.resource.data.companyId)
+              )
+            )
+          )
+        )
+      );
+
+      allow update: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (request.auth.uid == id && isValidSelfUserUpdate(request.resource.data, resource.data)) ||
+        (
+          isCompanyAdmin(resource.data.companyId) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowedCompanies', 'lastLinkedCompanyId']) &&
+          !request.resource.data.diff(resource.data).addedKeys().hasAny(sensitiveUserFields()) &&
+          !request.resource.data.diff(resource.data).changedKeys().hasAny(sensitiveUserFields()) &&
+          request.resource.data.role in ['employee', 'admin'] &&
+          (
+            isActiveData(resource.data) ||
+            !isActiveData(request.resource.data) ||
+            isInternalCompany(resource.data.companyId)
+          ) &&
+          (
+            request.resource.data.companyId == resource.data.companyId ||
+            (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId))
+          )
+        )
+      );
+
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
+    }
+
+    // EMPLOYEE PRIVATE — sensitive payroll, salary, IBAN, Iqama, banking & personal HR fields.
+    // Readable ONLY by the employee themselves, active company admins of that companyId, or Super Admin.
+    // Colleagues CANNOT read or list this collection.
+    match /employee_private/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource == null && request.auth.uid == id) ||
+        (
+          resource != null && (
+            (request.auth.uid == id && callerExists() && hasSameCompany(callerData(), resource.data.companyId)) ||
+            isCompanyAdmin(resource.data.companyId)
+          )
+        )
+      );
+
+      allow list: if isAuthenticated() && (
         isSuperAdmin() ||
         isCompanyAdmin(resource.data.companyId)
       );
+
+      allow create: if isValidId(id) && isAuthenticated() &&
+        isValidEmployeePrivateDoc(request.resource.data, id) && (
+          isSuperAdmin() ||
+          (
+            isCompanyAdmin(request.resource.data.companyId) &&
+            targetUserBelongsToCompany(id, request.resource.data.companyId)
+          ) ||
+          (
+            request.auth.uid == id &&
+            ownsCompany(request.resource.data.companyId)
+          ) ||
+          (
+            request.auth.uid == id &&
+            callerExists() &&
+            hasSameCompany(callerData(), request.resource.data.companyId) && (
+              (
+                isPendingData(callerData()) &&
+                request.resource.data.keys().hasOnly([
+                  'userId', 'companyId', 'grossSalary', 'basicSalary',
+                  'housingAllowance', 'otherAllowances', 'fixedDeductions',
+                  'standardHours', 'disableOvertime', 'disableDeductions',
+                  'isOnLeave', 'updatedAt'
+                ]) &&
+                (!('grossSalary' in request.resource.data) || request.resource.data.grossSalary == 0) &&
+                (!('basicSalary' in request.resource.data) || request.resource.data.basicSalary == 0) &&
+                (!('housingAllowance' in request.resource.data) || request.resource.data.housingAllowance == 0) &&
+                (!('otherAllowances' in request.resource.data) || request.resource.data.otherAllowances == 0) &&
+                (!('fixedDeductions' in request.resource.data) || request.resource.data.fixedDeductions == 0)
+              ) ||
+              (
+                isActiveData(callerData()) &&
+                request.resource.data.keys().hasOnly(['userId', 'companyId'].concat(selfEditablePrivateFields()))
+              )
+            )
+          )
+        );
+
+      allow update: if isValidId(id) && isAuthenticated() &&
+        isValidEmployeePrivateDoc(request.resource.data, id) && (
+          isSuperAdmin() ||
+          (
+            isCompanyAdmin(resource.data.companyId) &&
+            request.resource.data.userId == resource.data.userId &&
+            (
+              (
+                request.resource.data.companyId == resource.data.companyId &&
+                targetUserBelongsToCompany(id, resource.data.companyId)
+              ) ||
+              (
+                ownsCompany(resource.data.companyId) &&
+                ownsCompany(request.resource.data.companyId) &&
+                targetUserBelongsToCompany(id, request.resource.data.companyId)
+              )
+            )
+          ) ||
+          (
+            request.auth.uid == id &&
+            callerExists() &&
+            isActiveMemberData(callerData(), resource.data.companyId) &&
+            request.resource.data.userId == resource.data.userId &&
+            request.resource.data.companyId == resource.data.companyId &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(selfEditablePrivateFields())
+          )
+        );
+
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // ATTENDANCE — strictly isolated by companyId; employees check in/out only for themselves
     match /attendance/{id} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && isActiveAccount();
-      allow update: if isAuthenticated() && isActiveAccount();
-      allow delete: if isAdmin();
-    }
-
-    match /projects/{id} {
-      allow get: if isValidId(id) && (
-        !('companyId' in resource.data) ? isAuthenticated() : isCompanyMember(resource.data.companyId)
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          callerExists() &&
+          isActiveMemberData(callerData(), resource.data.companyId) &&
+          (resource.data.userId == request.auth.uid || callerData().role == 'admin')
+        )
       );
+
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
-        !('companyId' in resource.data) ||
-        isCompanyMember(resource.data.companyId)
+        (
+          callerExists() &&
+          isActiveMemberData(callerData(), resource.data.companyId) &&
+          (resource.data.userId == request.auth.uid || callerData().role == 'admin')
+        )
       );
+
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isActiveCompanyMember(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.checkIn == request.time &&
+        request.resource.data.checkOut == null &&
+        request.resource.data.keys().hasAll(['userId', 'companyId', 'checkIn', 'checkOut']) &&
+        request.resource.data.keys().hasOnly(['userId', 'userName', 'companyId', 'checkIn', 'checkOut', 'projectId', 'location', 'needsReview']) &&
+        (!('userName' in request.resource.data) || (request.resource.data.userName is string && request.resource.data.userName.size() <= 150)) &&
+        (!('projectId' in request.resource.data) || request.resource.data.projectId == null || (request.resource.data.projectId is string && request.resource.data.projectId.size() <= 128)) &&
+        (!('needsReview' in request.resource.data) || request.resource.data.needsReview == false) &&
+        (!('location' in request.resource.data) || request.resource.data.location == null || request.resource.data.location is map);
+
+      allow update: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          callerExists() &&
+          isActiveMemberData(callerData(), resource.data.companyId) &&
+          (
+            (
+              resource.data.userId == request.auth.uid &&
+              resource.data.checkOut == null &&
+              request.resource.data.userId == resource.data.userId &&
+              request.resource.data.companyId == resource.data.companyId &&
+              request.resource.data.checkIn == resource.data.checkIn &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkOut', 'checkOutLocation', 'duration', 'needsReview', 'autoClosed']) &&
+              (!('checkOutLocation' in request.resource.data) || request.resource.data.checkOutLocation == null || request.resource.data.checkOutLocation is map) &&
+              (!('duration' in request.resource.data) || (request.resource.data.duration is number && request.resource.data.duration >= 0 && request.resource.data.duration <= 10080)) &&
+              (!('needsReview' in request.resource.data) || request.resource.data.needsReview is bool) &&
+              (!('autoClosed' in request.resource.data) || request.resource.data.autoClosed is bool) &&
+              (
+                (
+                  request.resource.data.checkOut == request.time &&
+                  (!('autoClosed' in request.resource.data) || request.resource.data.autoClosed == false)
+                ) ||
+                (
+                  request.resource.data.autoClosed == true &&
+                  request.resource.data.needsReview == true &&
+                  request.resource.data.checkOut is timestamp &&
+                  request.resource.data.checkOut > resource.data.checkIn &&
+                  request.resource.data.checkOut <= request.time
+                )
+              )
+            ) ||
+            (
+              callerData().role == 'admin' &&
+              (
+                (
+                  request.resource.data.userId == resource.data.userId &&
+                  request.resource.data.companyId == resource.data.companyId &&
+                  request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkIn', 'checkOut', 'duration', 'needsReview', 'autoClosed', 'checkOutLocation']) &&
+                  (!('duration' in request.resource.data) || (request.resource.data.duration is number && request.resource.data.duration >= 0))
+                ) ||
+                isOwnerMigration(request.resource.data, resource.data, callerData())
+              )
+            )
+          )
+        )
+      );
+
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
+    }
+
+    // PROJECTS — strictly isolated by companyId
+    match /projects/{id} {
+      allow get: if isValidId(id) && isActiveCompanyMember(resource.data.companyId);
+      allow list: if isActiveCompanyMember(resource.data.companyId);
       allow create: if isValidId(id) &&
         isValidProjectDoc(request.resource.data) &&
-        isCompanyAdmin(request.resource.data.companyId);
+        isCompanyAdmin(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId);
       allow update: if isValidId(id) &&
         isValidProjectDoc(request.resource.data) &&
         isCompanyAdmin(resource.data.companyId) &&
         (
           request.resource.data.companyId == resource.data.companyId ||
-          ownsCompany(request.resource.data.companyId) ||
+          (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId)) ||
           isSuperAdmin()
         );
       allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // SHIFTS — strictly isolated by companyId
     match /shifts/{id} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow get: if isValidId(id) && isActiveCompanyMember(resource.data.companyId);
+      allow list: if isActiveCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId);
+      allow update: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        (
+          request.resource.data.companyId == resource.data.companyId ||
+          (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId)) ||
+          isSuperAdmin()
+        );
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // SETTINGS — strictly isolated by companyId and config_{companyId} doc ID
     match /settings/{id} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource == null && callerExists() && isActiveData(callerData()) && 'companyId' in callerData() && id == 'config_' + callerData().companyId) ||
+        (resource != null && isActiveCompanyMember(resource.data.companyId))
+      );
+      allow list: if isActiveCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        id == 'config_' + request.resource.data.companyId &&
+        isCompanyAdmin(request.resource.data.companyId);
+      allow update: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        id == 'config_' + resource.data.companyId &&
+        request.resource.data.companyId == resource.data.companyId &&
+        isCompanyAdmin(resource.data.companyId);
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // HOLIDAYS — strictly isolated by companyId
     match /holidays/{id} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow get: if isValidId(id) && isActiveCompanyMember(resource.data.companyId);
+      allow list: if isActiveCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId);
+      allow update: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        (
+          request.resource.data.companyId == resource.data.companyId ||
+          (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId)) ||
+          isSuperAdmin()
+        );
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // BROADCASTS — strictly isolated by companyId
     match /broadcasts/{id} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow get: if isValidId(id) && isActiveCompanyMember(resource.data.companyId);
+      allow list: if isActiveCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId);
+      allow update: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        (
+          request.resource.data.companyId == resource.data.companyId ||
+          (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId)) ||
+          isSuperAdmin()
+        );
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // PAYROLL ADJUSTMENTS — strictly company-admin only and isolated by companyId
     match /payroll_adjustments/{id} {
-      allow read: if isAdmin();
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource == null && callerExists() && isActiveData(callerData()) && callerData().role == 'admin') ||
+        (resource != null && isCompanyAdmin(resource.data.companyId))
+      );
+      allow list: if isCompanyAdmin(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        request.resource.data.keys().hasAll(['companyId', 'userId', 'year', 'month']);
+      allow update: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        (
+          request.resource.data.companyId == resource.data.companyId ||
+          (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId)) ||
+          isSuperAdmin()
+        );
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // COMPANIES — single-doc get allowed for pre-auth login/signup verification; bulk list blocked
     match /companies/{id} {
-      allow read: if true;
-      allow create: if isAuthenticated() &&
-        request.resource.data.ownerId == request.auth.uid;
-      allow update: if isAuthenticated() && (
+      allow get: if isValidId(id);
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.ownerId == request.auth.uid ||
+        (callerExists() && hasSameCompany(callerData(), id))
+      );
+
+      // Commercial company creation is restricted exclusively to server-side Admin SDK
+      // after verified PayPal payment (or Super Admin for platform ops).
+      allow create: if isValidId(id) && isSuperAdmin();
+
+      allow update: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         (
           isCompanyAdmin(id) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'ownerId', 'subscriptionStatus', 'planId', 'billingInterval',
+            'maxActiveUsers', 'isInternal'
+          ])
         ) ||
         (
           callerExists() &&
-          callerData().companyId == id &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeCount', 'updatedAt'])
+          hasSameCompany(callerData(), id) &&
+          isPendingData(callerData()) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeCount', 'updatedAt']) &&
+          request.resource.data.employeeCount is int &&
+          request.resource.data.employeeCount >= 0 &&
+          (
+            !('employeeCount' in resource.data) ||
+            request.resource.data.employeeCount == resource.data.employeeCount + 1
+          )
         )
       );
-      allow delete: if isSuperAdmin() || (isCompanyAdmin(id) && resource.data.ownerId == request.auth.uid);
+
+      allow delete: if isValidId(id) && (
+        isSuperAdmin() ||
+        (isCompanyAdmin(id) && resource.data.ownerId == request.auth.uid)
+      );
     }
 
+    // APPROVAL WORKFLOWS — strictly isolated by companyId
     match /approval_workflows/{id} {
-      allow get: if isValidId(id) && isCompanyMember(resource.data.companyId);
-      allow list: if isCompanyMember(resource.data.companyId);
+      allow get: if isValidId(id) && isActiveCompanyMember(resource.data.companyId);
+      allow list: if isActiveCompanyMember(resource.data.companyId);
       allow create: if isValidId(id) &&
         isValidWorkflowDoc(request.resource.data) &&
         isCompanyAdmin(request.resource.data.companyId) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
-      allow update: if isValidId(id) &&
-        isValidWorkflowDoc(request.resource.data) &&
-        isCompanyAdmin(resource.data.companyId) &&
-        request.resource.data.companyId == resource.data.companyId &&
-        request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          callerExists() &&
+          isActiveAdminData(callerData(), resource.data.companyId) &&
+          (
+            (
+              isValidWorkflowDoc(request.resource.data) &&
+              request.resource.data.companyId == resource.data.companyId &&
+              request.resource.data.createdAt == resource.data.createdAt &&
+              request.resource.data.updatedAt == request.time
+            ) ||
+            isOwnerMigration(request.resource.data, resource.data, callerData())
+          )
+        )
+      );
       allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // EMPLOYEE REQUESTS — strictly isolated by companyId + authorized participant access
     match /employee_requests/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
-        resource.data.requesterId == request.auth.uid ||
-        request.auth.uid in resource.data.viewerUids ||
-        isCompanyAdmin(resource.data.companyId)
+        (
+          callerExists() &&
+          isActiveMemberData(callerData(), resource.data.companyId) &&
+          (
+            resource.data.requesterId == request.auth.uid ||
+            request.auth.uid in resource.data.viewerUids ||
+            callerData().role == 'admin'
+          )
+        )
       );
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
-        resource.data.requesterId == request.auth.uid ||
-        request.auth.uid in resource.data.viewerUids ||
-        isCompanyAdmin(resource.data.companyId)
-      );
-      allow create: if isValidId(id) &&
-        isCompanyMember(request.resource.data.companyId) &&
-        isActiveAccount() &&
-        isValidBaseRequestCreate(request.resource.data, 'employee') &&
-        request.resource.data.requestType in [
-          'leave',
-          'housing_allowance',
-          'salary_advance',
-          'business_trip',
-          'training_request',
-          'medical_reimbursement',
-          'vacation_settlement',
-          'asset_equipment',
-          'letter_request',
-          'change_bank_account',
-          'position_transfer',
-          'end_of_service',
-          'other',
-          'loan_advance',
-          'salary_certificate',
-          'overtime_adjustment',
-          'shift_change',
-          'expense_claim',
-          'general'
-        ] &&
         (
-          request.resource.data.requestType != 'leave' ||
+          callerExists() &&
+          isActiveMemberData(callerData(), resource.data.companyId) &&
           (
-            'startDate' in request.resource.data &&
-            request.resource.data.startDate is string &&
-            request.resource.data.startDate.size() == 10 &&
-            'endDate' in request.resource.data &&
-            request.resource.data.endDate is string &&
-            request.resource.data.endDate.size() == 10 &&
-            request.resource.data.endDate >= request.resource.data.startDate
+            resource.data.requesterId == request.auth.uid ||
+            request.auth.uid in resource.data.viewerUids ||
+            callerData().role == 'admin'
           )
-        );
-      allow update: if isValidId(id) && isAuthenticated() &&
-        isActiveAccount() &&
-        isValidRequestUpdate(request.resource.data, resource.data);
-      allow delete: if isValidId(id) && (
-        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+        )
       );
+
+      allow create: if isValidId(id) &&
+        isActiveCompanyMember(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId) &&
+        isValidBaseRequestCreate(request.resource.data, 'employee') &&
+        isValidEmployeeType(request.resource.data.requestType) &&
+        isValidLeaveDatesIfLeave(request.resource.data) &&
+        request.resource.data.keys().hasOnly([
+          'requestCode', 'companyId', 'category', 'requestType',
+          'requesterId', 'requesterName', 'requesterEmployeeId', 'requesterDepartment',
+          'workflowId', 'workflowName', 'title', 'description', 'priority',
+          'projectId', 'projectName', 'status', 'currentStepIndex', 'currentStepTitle',
+          'currentStepRole', 'currentStepSpecificUserId', 'currentStepAllowAdminOverride',
+          'steps', 'viewerUids', 'startDate', 'endDate', 'amount', 'currency',
+          'leaveCategory', 'attachmentUrl', 'requestDate', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (callerExists() && isValidRequestUpdateForUser(request.resource.data, resource.data, callerData()))
+      );
+
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // MATERIAL REQUESTS — strictly isolated by companyId + participant/procurement access
     match /material_requests/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
-        resource.data.requesterId == request.auth.uid ||
-        request.auth.uid in resource.data.viewerUids ||
-        isCompanyAdmin(resource.data.companyId) ||
-        isPurchaseRep(resource.data.companyId)
+        (
+          callerExists() &&
+          isActiveMemberData(callerData(), resource.data.companyId) &&
+          (
+            resource.data.requesterId == request.auth.uid ||
+            request.auth.uid in resource.data.viewerUids ||
+            callerData().role == 'admin' ||
+            isActivePurchaseRepData(callerData(), resource.data.companyId)
+          )
+        )
       );
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
-        resource.data.requesterId == request.auth.uid ||
-        request.auth.uid in resource.data.viewerUids ||
-        isCompanyAdmin(resource.data.companyId) ||
-        isPurchaseRep(resource.data.companyId)
+        (
+          callerExists() &&
+          isActiveMemberData(callerData(), resource.data.companyId) &&
+          (
+            resource.data.requesterId == request.auth.uid ||
+            request.auth.uid in resource.data.viewerUids ||
+            callerData().role == 'admin' ||
+            isActivePurchaseRepData(callerData(), resource.data.companyId)
+          )
+        )
       );
+
       allow create: if isValidId(id) &&
-        isCompanyMember(request.resource.data.companyId) &&
-        isActiveAccount() &&
+        isActiveCompanyMember(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId) &&
         isValidBaseRequestCreate(request.resource.data, 'material') &&
         request.resource.data.requestType in [
-          'site_consumables',
-          'tools_equipment',
-          'ppe_safety',
-          'it_assets',
-          'spare_parts',
-          'office_supplies',
-          'general'
+          'site_consumables', 'tools_equipment', 'ppe_safety',
+          'it_assets', 'spare_parts', 'office_supplies', 'general'
         ] &&
         request.resource.data.items is list &&
         request.resource.data.items.size() >= 1 &&
@@ -4834,70 +5528,93 @@ service cloud.firestore {
         (!('attachments' in request.resource.data) || (
           request.resource.data.attachments is list &&
           request.resource.data.attachments.size() <= 3
-        ));
-      allow update: if isValidId(id) && isAuthenticated() &&
-        isActiveAccount() && (
-        isValidRequestUpdate(request.resource.data, resource.data) ||
-        isValidMaterialExtrasUpdate(request.resource.data, resource.data)
+        )) &&
+        request.resource.data.keys().hasOnly([
+          'requestCode', 'companyId', 'category', 'requestType',
+          'requesterId', 'requesterName', 'requesterEmployeeId', 'requesterDepartment',
+          'workflowId', 'workflowName', 'title', 'description', 'priority',
+          'projectId', 'projectName', 'neededByDate', 'deliveryLocation',
+          'items', 'totalEstimatedCost', 'currency', 'attachments',
+          'status', 'currentStepIndex', 'currentStepTitle', 'currentStepRole',
+          'currentStepSpecificUserId', 'currentStepAllowAdminOverride',
+          'steps', 'viewerUids', 'requestDate', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (
+          callerExists() && (
+            isValidRequestUpdateForUser(request.resource.data, resource.data, callerData()) ||
+            isValidMaterialExtrasForUser(request.resource.data, resource.data, callerData())
+          )
+        )
       );
-      allow delete: if isValidId(id) && (
-        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
-      );
+
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // NOTIFICATIONS — strictly isolated to same-company recipients; prevents cross-company spam
     match /notifications/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
-        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+        isSuperAdmin() ||
+        (resource.data.recipientUid == request.auth.uid && callerExists() && hasSameCompany(callerData(), resource.data.companyId))
       );
       allow list: if isAuthenticated() && (
-        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+        isSuperAdmin() ||
+        (resource.data.recipientUid == request.auth.uid && callerExists() && hasSameCompany(callerData(), resource.data.companyId))
       );
       allow create: if isValidId(id) &&
         isAuthenticated() &&
         isValidNotificationCreate(request.resource.data) &&
-        isCompanyMember(request.resource.data.companyId) &&
+        callerExists() &&
+        hasSameCompany(callerData(), request.resource.data.companyId) &&
+        exists(/databases/\$(database)/documents/users/\$(request.resource.data.recipientUid)) &&
+        get(/databases/\$(database)/documents/users/\$(request.resource.data.recipientUid)).data.companyId == request.resource.data.companyId &&
         (
-          isActiveAccount() ||
+          isActiveData(callerData()) ||
           (
+            isPendingData(callerData()) &&
             request.resource.data.type == 'account_activation_needed' &&
-            request.resource.data.requestId == request.auth.uid
+            request.resource.data.requestId == request.auth.uid &&
+            get(/databases/\$(database)/documents/users/\$(request.resource.data.recipientUid)).data.role == 'admin'
           )
-        ) &&
-        exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid));
+        );
       allow update: if isValidId(id) &&
         isAuthenticated() &&
         resource.data.recipientUid == request.auth.uid &&
+        callerExists() &&
+        hasSameCompany(callerData(), resource.data.companyId) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']) &&
         request.resource.data.read is bool &&
         (!('readAt' in request.resource.data) || request.resource.data.readAt == request.time);
       allow delete: if isValidId(id) && isAuthenticated() && (
-        isSuperAdmin() || resource.data.recipientUid == request.auth.uid
+        isSuperAdmin() ||
+        (resource.data.recipientUid == request.auth.uid && callerExists() && hasSameCompany(callerData(), resource.data.companyId))
       );
     }
 
+    // PUSH SUBSCRIPTIONS — strictly owner-only reads (plus Super Admin).
+    // Server retrieves recipient subscriptions via Firebase Admin SDK.
     match /push_subscriptions/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
-        resource == null ||
         isSuperAdmin() ||
-        resource.data.userId == request.auth.uid ||
-        isCompanyMember(resource.data.companyId)
+        (resource == null && id.matches('^' + request.auth.uid + '_.*\$')) ||
+        (resource != null && resource.data.userId == request.auth.uid)
       );
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
-        resource.data.userId == request.auth.uid ||
-        isCompanyMember(resource.data.companyId)
+        resource.data.userId == request.auth.uid
       );
       allow create: if isValidId(id) &&
-        isAuthenticated() &&
         isValidPushSubscription(request.resource.data) &&
-        isCompanyMember(request.resource.data.companyId) &&
+        isActiveCompanyMember(request.resource.data.companyId) &&
         request.resource.data.userId == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
       allow update: if isValidId(id) &&
-        isAuthenticated() &&
         isValidPushSubscription(request.resource.data) &&
         resource.data.userId == request.auth.uid &&
+        isActiveCompanyMember(resource.data.companyId) &&
         request.resource.data.userId == resource.data.userId &&
         request.resource.data.companyId == resource.data.companyId &&
         request.resource.data.createdAt == resource.data.createdAt &&
@@ -4907,85 +5624,114 @@ service cloud.firestore {
       );
     }
 
+    // REQUEST SEQUENCES — strictly bound to {companyId}_{category}
     match /request_sequences/{id} {
-      allow get: if isValidId(id) && (
-        resource == null ? isAuthenticated() : isCompanyMember(resource.data.companyId)
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource == null && callerExists() && isActiveData(callerData()) && 'companyId' in callerData() && (
+          id == callerData().companyId + '_employee' ||
+          id == callerData().companyId + '_material'
+        )) ||
+        (resource != null && isActiveCompanyMember(resource.data.companyId))
       );
-      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow list: if isActiveCompanyMember(resource.data.companyId);
       allow create: if isValidId(id) &&
-        isCompanyMember(request.resource.data.companyId) &&
-        isActiveAccount() &&
-        isValidSequenceCreate(request.resource.data);
+        isValidSequenceCreate(request.resource.data) &&
+        id == request.resource.data.companyId + '_' + request.resource.data.category &&
+        isActiveCompanyMember(request.resource.data.companyId);
       allow update: if isValidId(id) &&
-        isCompanyMember(resource.data.companyId) &&
-        isActiveAccount() &&
-        isValidSequenceUpdate(request.resource.data, resource.data);
-      allow delete: if isValidId(id) && (
-        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
-      );
+        isValidSequenceUpdate(request.resource.data, resource.data) &&
+        id == resource.data.companyId + '_' + resource.data.category &&
+        isActiveCompanyMember(resource.data.companyId);
+      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // EMPLOYEE IMPORT AUDITS — immutable company-admin audit records
     match /employee_import_audits/{id} {
-      allow get: if isValidId(id) && isCompanyAdmin(resource.data.companyId) && isActiveAccount();
-      allow list: if isAuthenticated() && (
-        isSuperAdmin() ||
-        (
-          callerExists() &&
-          callerData().role == 'admin' &&
-          isActiveAccount() &&
-          callerData().companyId == resource.data.companyId
-        )
-      );
+      allow get: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
+      allow list: if isCompanyAdmin(resource.data.companyId);
       allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
         isCompanyAdmin(request.resource.data.companyId) &&
-        isActiveAccount() &&
         request.resource.data.adminUid == request.auth.uid &&
         request.resource.data.keys().hasAll([
-          'companyId',
-          'adminUid',
-          'adminName',
-          'adminEmail',
-          'mode',
-          'fileName',
-          'totalRows',
-          'createdCount',
-          'updatedCount',
-          'skippedCount',
-          'failedCount',
-          'invitationsSentCount',
-          'createdAt'
+          'companyId', 'adminUid', 'adminName', 'adminEmail', 'mode', 'fileName',
+          'totalRows', 'createdCount', 'updatedCount', 'skippedCount',
+          'failedCount', 'invitationsSentCount', 'createdAt'
         ]) &&
         request.resource.data.keys().hasOnly([
-          'companyId',
-          'adminUid',
-          'adminName',
-          'adminEmail',
-          'mode',
-          'fileName',
-          'totalRows',
-          'createdCount',
-          'updatedCount',
-          'skippedCount',
-          'failedCount',
-          'invitationsSentCount',
-          'createdAt'
+          'companyId', 'adminUid', 'adminName', 'adminEmail', 'mode', 'fileName',
+          'totalRows', 'createdCount', 'updatedCount', 'skippedCount',
+          'failedCount', 'invitationsSentCount', 'createdAt'
         ]) &&
+        request.resource.data.adminName is string && request.resource.data.adminName.size() <= 150 &&
+        request.resource.data.adminEmail is string && request.resource.data.adminEmail.size() <= 200 &&
+        request.resource.data.fileName is string && request.resource.data.fileName.size() <= 255 &&
         request.resource.data.mode in ['add_only', 'update_existing'] &&
-        request.resource.data.totalRows is int &&
-        request.resource.data.createdCount is int &&
-        request.resource.data.updatedCount is int &&
-        request.resource.data.skippedCount is int &&
-        request.resource.data.failedCount is int &&
-        request.resource.data.invitationsSentCount is int &&
+        request.resource.data.totalRows is int && request.resource.data.totalRows >= 0 &&
+        request.resource.data.createdCount is int && request.resource.data.createdCount >= 0 &&
+        request.resource.data.updatedCount is int && request.resource.data.updatedCount >= 0 &&
+        request.resource.data.skippedCount is int && request.resource.data.skippedCount >= 0 &&
+        request.resource.data.failedCount is int && request.resource.data.failedCount >= 0 &&
+        request.resource.data.invitationsSentCount is int && request.resource.data.invitationsSentCount >= 0 &&
         request.resource.data.createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // ── Commercial SaaS & PayPal Billing Collections ────────────────────────
+    // Public plan catalog (read-only for pricing display; server writes only)
+    match /saas_plan_catalog/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Company subscriptions — readable by active members (status/banner) and company admins; zero client writes
+    match /subscriptions/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        isActiveCompanyMember(id) ||
+        ownsCompany(id)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isCompanyAdmin(resource.data.companyId)
+      );
+      allow write: if false;
+    }
+
+    // Billing transactions — strictly company admin/owner or Super Admin; zero client writes
+    match /billing_transactions/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        isCompanyAdmin(resource.data.companyId) ||
+        ownsCompany(resource.data.companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isCompanyAdmin(resource.data.companyId)
+      );
+      allow write: if false;
+    }
+
+    // Server-only commercial onboarding, webhook dedup, and audit logs
+    match /checkout_intents/{id} {
+      allow read, write: if false;
+    }
+
+    match /paypal_webhook_events/{id} {
+      allow read, write: if false;
+    }
+
+    match /billing_audit_logs/{id} {
+      allow read, write: if false;
     }
 
     match /config/{docId} {
       allow read, write: if false;
     }
   }
-}`;
+}
+`;
   }
 }
 

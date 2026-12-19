@@ -293,7 +293,7 @@ const AdminShiftManagement: React.FC = () => {
               </div>
               
               {shift.disableAutoClose && (
-                <div className="mb-4 inline-flex items-center gap-1.5 px-2 py-1 bg-rose-50 text-rose-600 text-[10px] font-bold rounded border border-rose-100 w-fit">
+                <div className="mb-4 inline-flex items-center gap-1.5 px-2 py-1 bg-rose-50 text-rose-600 text-[10px] font-bold rounded border border-rose-100 w-fit animate-badgeIn">
                    <i className="fa-solid fa-moon"></i>
                    <span>{t('midnightClosureDisabled')}</span>
                 </div>

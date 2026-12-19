@@ -297,14 +297,17 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                 <div className="space-y-1 text-start">
                   <div className="flex items-center gap-2 flex-wrap">
+                    {wf.active && (
+                      <span className="status-dot-live w-2 h-2 text-emerald-500" aria-hidden="true"></span>
+                    )}
                     <h2 className="text-lg font-black text-slate-900">{wf.name}</h2>
                     {wf.isDefault && (
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold animate-badgeIn">
                         {t('defaultLabel')}
                       </span>
                     )}
                     {!wf.active && (
-                      <span className="px-2 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[11px] font-bold">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[11px] font-bold animate-badgeIn">
                         {t('inactiveLabel')}
                       </span>
                     )}

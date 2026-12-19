@@ -1,29 +1,56 @@
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 // @ts-ignore: virtual module provided by vite-plugin-pwa
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useLanguage } from '../utils/LanguageContext';
 
+const SW_UPDATE_INTERVAL_MS = 60 * 60 * 1000;
+const SW_VISIBILITY_COOLDOWN_MS = 60 * 1000;
+
 const ReloadPrompt: React.FC = () => {
   const { t, isRtl } = useLanguage();
+  const updateIntervalRef = useRef<number | null>(null);
+  const lastUpdateCheckRef = useRef<number>(0);
+
+  const runSafeUpdate = (reg?: ServiceWorkerRegistration | null) => {
+    if (!reg || typeof reg.update !== 'function') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    lastUpdateCheckRef.current = Date.now();
+    reg.update().catch((err) => {
+      console.warn('SW update check failed (non-fatal):', err);
+    });
+  };
+
   const {
     offlineReady: [offlineReady, setOfflineReady],
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW({
     onRegistered(r) {
-      if (r) {
-        // Check for updates every hour while the app is running
-        setInterval(() => {
-          r.update().catch(console.error);
-        }, 60 * 60 * 1000);
+      if (!r) return;
+      if (updateIntervalRef.current !== null) {
+        window.clearInterval(updateIntervalRef.current);
       }
+      lastUpdateCheckRef.current = Date.now();
+      // Check for updates every hour while the app is running
+      updateIntervalRef.current = window.setInterval(() => {
+        runSafeUpdate(r);
+      }, SW_UPDATE_INTERVAL_MS);
     },
     onRegisterError(error) {
-      // Common in sandboxes (origin mismatch) - safe to ignore for local/prod
+      // Common in sandboxes (origin mismatch or transient restart) - safe to ignore for local/prod
       console.warn('PWA Registration notice:', error);
     },
   });
+
+  useEffect(() => {
+    return () => {
+      if (updateIntervalRef.current !== null) {
+        window.clearInterval(updateIntervalRef.current);
+        updateIntervalRef.current = null;
+      }
+    };
+  }, []);
 
   const close = () => {
     setOfflineReady(false);
@@ -34,24 +61,21 @@ const ReloadPrompt: React.FC = () => {
   // opens the app from their home screen (re-entry).
   useEffect(() => {
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        try {
-          if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistration === 'function') {
-            navigator.serviceWorker.getRegistration()
-              .then(reg => {
-                if (reg && typeof reg.update === 'function') {
-                  reg.update().catch(err => {
-                    console.warn('SW update check failed (non-fatal):', err);
-                  });
-                }
-              })
-              .catch(err => {
-                console.warn('SW getRegistration failed (non-fatal):', err);
-              });
-          }
-        } catch (e) {
-          console.warn('SW registration access blocked (non-fatal):', e);
+      if (document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (Date.now() - lastUpdateCheckRef.current < SW_VISIBILITY_COOLDOWN_MS) return;
+      try {
+        if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistration === 'function') {
+          navigator.serviceWorker.getRegistration()
+            .then((reg) => {
+              runSafeUpdate(reg);
+            })
+            .catch((err) => {
+              console.warn('SW getRegistration failed (non-fatal):', err);
+            });
         }
+      } catch (e) {
+        console.warn('SW registration access blocked (non-fatal):', e);
       }
     };
     window.addEventListener('visibilitychange', handleVisibility);

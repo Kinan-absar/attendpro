@@ -1110,21 +1110,21 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     const qs = getMaterialQuotationStatus(req);
     if (qs.isSingleSource) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-violet-50 text-violet-700 border border-violet-200">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-violet-50 text-violet-700 border border-violet-200 animate-badgeIn">
           {t('singleSourceBadge')}
         </span>
       );
     }
     if (qs.isComplete) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums animate-badgeIn">
           {t('quotationsCompleteBadge')}
         </span>
       );
     }
     const unitWord = qs.remaining === 1 ? t('quotationSingular') : t('quotationPlural');
     return (
-      <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 tabular-nums">
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 tabular-nums animate-badgeIn">
         {t('remainingQuotationsLabel')} {qs.remaining} {unitWord} ({qs.count}/{qs.required})
       </span>
     );
@@ -1473,23 +1473,33 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                           <span className="font-mono text-xs font-bold text-slate-600 tabular-nums" dir="ltr">
                             #{req.requestCode}
                           </span>
-                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${badge.cls}`}>
+                          <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold animate-badgeIn ${badge.cls}`}>
+                            {(req.status === 'pending' || req.status === 'returned') && (
+                              <span
+                                className={`status-dot-live w-1.5 h-1.5 ${
+                                  req.status === 'returned' ? 'text-amber-600' : 'text-amber-500'
+                                }`}
+                                aria-hidden="true"
+                              ></span>
+                            )}
                             {badge.label}
                           </span>
                           {actionable && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-600 text-white">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-600 text-white animate-badgeIn animate-statusPulse">
+                              <span className="status-dot-live w-1.5 h-1.5 text-white" aria-hidden="true"></span>
                               {t('actionRequiredBadge')}
                             </span>
                           )}
                           {needsMyCorrection && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-600 text-white">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-600 text-white animate-badgeIn animate-statusPulse">
+                              <span className="status-dot-live w-1.5 h-1.5 text-white" aria-hidden="true"></span>
                               {t('correctionNeededBadge')}
                             </span>
                           )}
                           {canViewProcurement && renderQuotationBadge(req)}
                           {canViewProcurement && req.status === 'approved' && (
                             <span
-                              className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold animate-badgeIn ${
                                 matStatus?.hasInvoice
                                   ? 'bg-teal-50 text-teal-700 border border-teal-200'
                                   : 'bg-slate-100 text-slate-600 border border-slate-200'
@@ -1499,7 +1509,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                             </span>
                           )}
                           {isMaterial && req.attachments && req.attachments.length > 0 && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 inline-flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 inline-flex items-center gap-1 animate-badgeIn">
                               <i className="fa-solid fa-paperclip text-[10px]"></i>
                               {req.attachments.length}
                             </span>
@@ -2163,7 +2173,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       {selectedRequest && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4 no-print">
           <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col"
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col animate-fadeIn"
             dir={isRtl ? 'rtl' : 'ltr'}
           >
             <div className="px-6 py-5 border-b border-slate-200 flex items-start justify-between gap-4 shrink-0">
@@ -2172,7 +2182,15 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                   <span className="font-mono text-xs font-bold text-slate-500 tabular-nums" dir="ltr">
                     #{selectedRequest.requestCode}
                   </span>
-                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${getStatusBadge(selectedRequest.status).cls}`}>
+                  <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold animate-badgeIn ${getStatusBadge(selectedRequest.status).cls}`}>
+                    {(selectedRequest.status === 'pending' || selectedRequest.status === 'returned') && (
+                      <span
+                        className={`status-dot-live w-1.5 h-1.5 ${
+                          selectedRequest.status === 'returned' ? 'text-amber-600' : 'text-amber-500'
+                        }`}
+                        aria-hidden="true"
+                      ></span>
+                    )}
                     {getStatusBadge(selectedRequest.status).label}
                   </span>
                   {selectedRequest.category === 'material' &&
@@ -3040,7 +3058,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     </h3>
                     {selectedRequest.status === 'approved' && (
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold animate-badgeIn ${
                           selectedRequest.invoice
                             ? 'bg-teal-50 text-teal-700 border border-teal-200'
                             : 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -3165,18 +3183,24 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                         </div>
 
                         <span
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 self-start sm:self-center ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 self-start sm:self-center animate-badgeIn ${
                             step.status === 'approved'
                               ? 'bg-emerald-100 text-emerald-700'
                               : step.status === 'returned'
-                                ? 'bg-amber-100 text-amber-800'
+                                ? 'bg-amber-100 text-amber-800 animate-statusPulse'
                                 : step.status === 'rejected'
                                   ? 'bg-rose-100 text-rose-700'
                                   : step.status === 'pending'
-                                    ? 'bg-indigo-600 text-white'
+                                    ? 'bg-indigo-600 text-white animate-statusPulse'
                                     : 'bg-slate-100 text-slate-500'
                           }`}
                         >
+                          {step.status === 'pending' && (
+                            <span className="status-dot-live w-1.5 h-1.5 text-white" aria-hidden="true"></span>
+                          )}
+                          {step.status === 'returned' && (
+                            <span className="status-dot-live w-1.5 h-1.5 text-amber-600" aria-hidden="true"></span>
+                          )}
                           {stepStatusLabel(step.status)}
                         </span>
                       </div>

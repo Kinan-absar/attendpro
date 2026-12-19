@@ -192,7 +192,7 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
               'bg-indigo-50 border-indigo-100 text-indigo-800'
             }`}>
               <div className={`mt-1 w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 ${
-                b.type === 'urgent' ? 'bg-rose-500 text-white shadow-lg' :
+                b.type === 'urgent' ? 'bg-rose-500 text-white shadow-lg animate-statusPulse' :
                 b.type === 'warning' ? 'bg-amber-500 text-white shadow-lg' :
                 'bg-indigo-500 text-white shadow-lg'
               }`}>
@@ -208,14 +208,14 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
       )}
 
       {userProject ? (
-        <div className={`p-5 rounded-3xl border flex items-center justify-between gap-4 ${
+        <div className={`p-5 rounded-3xl border flex items-center justify-between gap-4 animate-fadeIn transition-colors ${
           !userProject.geofence.enabled ? 'bg-indigo-50 border-indigo-100 text-indigo-700' :
           isInsideZone ? 'bg-emerald-50 border-emerald-100 text-emerald-700' : 
           'bg-rose-50 border-rose-100 text-rose-700'
         }`}>
           <div className="flex items-center gap-4 min-w-0">
-            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl shrink-0 ${
-              isInsideZone ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white shadow-lg'
+            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl shrink-0 transition-colors ${
+              isInsideZone ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white shadow-lg animate-statusPulse'
             }`}>
               <i className={`fa-solid ${isInsideZone ? 'fa-location-dot' : 'fa-location-crosshairs'}`}></i>
             </div>
@@ -242,16 +242,17 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white rounded-3xl p-10 border border-slate-100 shadow-xl flex flex-col items-center justify-center min-h-[400px]">
-          <div className={`w-28 h-28 mb-8 rounded-full flex items-center justify-center text-4xl shadow-inner ${
-            activeRecord ? 'bg-indigo-50 text-indigo-500 ring-8 ring-indigo-50/50' : 'bg-slate-50 text-slate-300 ring-8 ring-slate-50/30'
+          <div className={`w-28 h-28 mb-8 rounded-full flex items-center justify-center text-4xl shadow-inner transition-all ${
+            activeRecord ? 'bg-indigo-50 text-indigo-500 ring-8 ring-indigo-50/50 animate-statusPulse' : 'bg-slate-50 text-slate-300 ring-8 ring-slate-50/30'
           }`}>
             <i className={`fa-solid ${activeRecord ? 'fa-hourglass-start fa-spin' : 'fa-power-off'}`} />
           </div>
           <div className="text-7xl font-black mb-2 tracking-tighter text-slate-900 tabular-nums" dir="ltr">
             {hours.toString().padStart(2, '0')}.{minutes.toString().padStart(2, '0')}
           </div>
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-12 text-center">
-            {activeRecord ? `${t('clockedInTime')} ${displayTime}` : t('shiftInactive')}
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-12 text-center inline-flex items-center justify-center gap-2 animate-badgeIn">
+            {activeRecord && <span className="status-dot-live w-2 h-2 text-emerald-500" aria-hidden="true"></span>}
+            <span>{activeRecord ? `${t('clockedInTime')} ${displayTime}` : t('shiftInactive')}</span>
           </p>
           <button
             onClick={handleToggle}

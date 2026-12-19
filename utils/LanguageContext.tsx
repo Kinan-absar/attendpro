@@ -303,7 +303,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     applyScheduleConfig: "Apply Schedule Configuration",
     midnightClosureDisabled: "Midnight Closure Disabled",
     noActiveShiftSchedules: "No active shift schedules defined.",
-    activeScanning: "Scanning Active Workforce...",
+    activeScanning: "Scanning Active Team...",
     activeAccessRestricted: "Access Restricted",
     activeDatabaseRestricted: "DATABASE_RESTRICTED: You don't have permission to view staff logs. Ensure your user profile is set to 'admin' and Firestore Rules are published.",
     activeFailedSync: "Failed to sync active operations.",
@@ -772,7 +772,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     daySun: "Sun",
 
     // Extra UI Strings (Settings, Dashboard, History, Login, PWA)
-    workforceIdentity: "Workforce & Operations",
+    workforceIdentity: "Employee & Operations Management",
     smartAttendanceCloud: "TeamFlow Unified Operations Cloud",
     geolocationNotSupported: "Geolocation is not supported.",
     locationAccessRequired: "Location access required for site operations.",
@@ -1296,7 +1296,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     applyScheduleConfig: "تطبيق إعدادات الجدول",
     midnightClosureDisabled: "تم تعطيل الإغلاق التلقائي عند منتصف الليل",
     noActiveShiftSchedules: "لم يتم تحديد جداول وردية نشطة.",
-    activeScanning: "جاري البحث عن القوى العاملة النشطة...",
+    activeScanning: "جاري البحث عن الموظفين النشطين...",
     activeAccessRestricted: "الوصول مقيد",
     activeDatabaseRestricted: "الوصول لقاعدة البيانات مقيد: ليس لديك صلاحية لعرض سجلات الموظفين. تأكد من أن حسابك مخصص كمسؤول وأن قواعد البيانات منشورة.",
     activeFailedSync: "فشل مزامنة العمليات النشطة.",
@@ -1765,7 +1765,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     daySun: "الأحد",
 
     // Extra UI Strings (Settings, Dashboard, History, Login, PWA)
-    workforceIdentity: "القوى العاملة والعمليات",
+    workforceIdentity: "إدارة الموظفين والعمليات",
     smartAttendanceCloud: "سحابة تيم فلو المتكاملة لإدارة الأعمال",
     geolocationNotSupported: "تحديد الموقع الجغرافي غير مدعوم في هذا المتصفح.",
     locationAccessRequired: "يلزم السماح بالوصول للموقع لتسجيل الحضور في الموقع.",

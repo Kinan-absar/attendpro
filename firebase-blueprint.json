@@ -32,9 +32,7 @@
         },
         "managerId": { "type": "string", "maxLength": 128 },
         "managerName": { "type": "string", "maxLength": 150 },
-        "mobileNumber": { "type": "string", "maxLength": 40 },
         "jobTitle": { "type": "string", "maxLength": 120 },
-        "joiningDate": { "type": "string", "maxLength": 20 },
         "companyId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9_-]+$" },
         "company": { "type": "string", "maxLength": 150 },
         "disabled": { "type": "boolean" },
@@ -42,6 +40,33 @@
         "avatar": { "type": "string", "maxLength": 500 }
       },
       "required": ["email", "name", "employeeId", "department", "role", "companyId"]
+    },
+    "EmployeePrivate": {
+      "title": "EmployeePrivate",
+      "description": "Protected employee compensation, banking, identity, and personal HR fields readable only by the employee, active company admins of that companyId, or Super Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "companyId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9_-]+$" },
+        "grossSalary": { "type": "number" },
+        "basicSalary": { "type": "number" },
+        "housingAllowance": { "type": "number" },
+        "otherAllowances": { "type": "number" },
+        "fixedDeductions": { "type": "number" },
+        "standardHours": { "type": "number" },
+        "disableOvertime": { "type": "boolean" },
+        "disableDeductions": { "type": "boolean" },
+        "iqamaNumber": { "type": "string", "maxLength": 32 },
+        "bankCode": { "type": "string", "maxLength": 20 },
+        "ibanNumber": { "type": "string", "maxLength": 40 },
+        "mobileNumber": { "type": "string", "maxLength": 40 },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "isOnLeave": { "type": "boolean" },
+        "leaveStartDate": { "type": "string", "maxLength": 20 },
+        "leaveEndDate": { "type": "string", "maxLength": 20 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "companyId"]
     },
     "Company": {
       "title": "Company",
@@ -338,18 +363,198 @@
         "invitationsSentCount",
         "createdAt"
       ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Company-scoped employee check-in/check-out attendance record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 150 },
+        "companyId": { "type": "string", "maxLength": 64 },
+        "checkIn": { "type": "string", "format": "date-time" },
+        "checkOut": { "type": "string", "format": "date-time" },
+        "duration": { "type": "number" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "location": { "type": "object" },
+        "checkOutLocation": { "type": "object" },
+        "needsReview": { "type": "boolean" },
+        "autoClosed": { "type": "boolean" }
+      },
+      "required": ["userId", "companyId", "checkIn"]
+    },
+    "ShiftSchedule": {
+      "title": "ShiftSchedule",
+      "description": "Company-scoped shift schedule and auto-close exemption configuration.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 150 },
+        "assignedUserIds": { "type": "array", "items": { "type": "string" } },
+        "disableAutoClose": { "type": "boolean" }
+      },
+      "required": ["companyId"]
+    },
+    "CompanySettings": {
+      "title": "CompanySettings",
+      "description": "Company-scoped global configuration stored at settings/config_{companyId}.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "standardHours": { "type": "number" },
+        "reportFromDate": { "type": "string" },
+        "reportToDate": { "type": "string" }
+      },
+      "required": ["companyId"]
+    },
+    "Holiday": {
+      "title": "Holiday",
+      "description": "Company-scoped public/company holiday record.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 150 },
+        "date": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["companyId"]
+    },
+    "Broadcast": {
+      "title": "Broadcast",
+      "description": "Company-scoped announcement broadcast to selected users or projects.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 200 },
+        "active": { "type": "boolean" },
+        "targetProjectIds": { "type": "array", "items": { "type": "string" } },
+        "targetUserIds": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["companyId"]
+    },
+    "PayrollAdjustment": {
+      "title": "PayrollAdjustment",
+      "description": "Company-admin-only monthly payroll adjustment scoped by companyId.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "year": { "type": "number" },
+        "month": { "type": "string", "maxLength": 32 },
+        "otherDeductions": { "type": "number" },
+        "reimbursements": { "type": "number" },
+        "absentDays": { "type": "number" }
+      },
+      "required": ["companyId", "userId", "year", "month"]
+    },
+    "SaasPlan": {
+      "title": "SaasPlan",
+      "description": "Publicly readable TeamFlow commercial subscription tier metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["starter", "growth", "business"] },
+        "monthlyPriceUsd": { "type": "number" },
+        "yearlyPriceUsd": { "type": "number" },
+        "maxActiveUsers": { "type": "number" }
+      },
+      "required": ["id", "monthlyPriceUsd", "yearlyPriceUsd", "maxActiveUsers"]
+    },
+    "CheckoutIntent": {
+      "title": "CheckoutIntent",
+      "description": "Server-managed pre-payment commercial signup record linked to PayPal subscription verification and idempotent provisioning.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "maxLength": 150 },
+        "ownerEmail": { "type": "string", "format": "email" },
+        "planId": { "type": "string", "enum": ["starter", "growth", "business"] },
+        "billingInterval": { "type": "string", "enum": ["monthly", "yearly"] },
+        "amountUsd": { "type": "number" },
+        "maxActiveUsers": { "type": "number" },
+        "paypalSubscriptionId": { "type": ["string", "null"] },
+        "status": { "type": "string" },
+        "provisioningStatus": { "type": "string" }
+      },
+      "required": ["companyName", "ownerEmail", "planId", "billingInterval", "amountUsd", "status", "provisioningStatus"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Authoritative server-managed company subscription and seat entitlement stored at subscriptions/{companyId}.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "enum": ["starter", "growth", "business", "internal"] },
+        "billingInterval": { "type": "string", "enum": ["monthly", "yearly", "internal"] },
+        "status": { "type": "string", "enum": ["pending", "active", "past_due", "grace_period", "suspended", "cancelled", "expired", "internal"] },
+        "isInternal": { "type": "boolean" },
+        "maxActiveUsers": { "type": "number" },
+        "paypalSubscriptionId": { "type": ["string", "null"] },
+        "paidThrough": { "type": ["string", "null"] },
+        "gracePeriodEnd": { "type": ["string", "null"] }
+      },
+      "required": ["companyId", "planId", "status", "isInternal", "maxActiveUsers"]
+    },
+    "BillingTransaction": {
+      "title": "BillingTransaction",
+      "description": "Immutable server-recorded PayPal payment, renewal, refund, reversal, or adjustment event.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string" },
+        "status": { "type": "string" },
+        "amountUsd": { "type": "number" },
+        "currency": { "type": "string" },
+        "occurredAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "type", "status", "amountUsd", "currency", "occurredAt"]
+    },
+    "PayPalWebhookEvent": {
+      "title": "PayPalWebhookEvent",
+      "description": "Server-only durable deduplication log for verified PayPal webhook events.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "signatureVerified": { "type": "boolean" },
+        "processingStatus": { "type": "string" }
+      },
+      "required": ["eventId", "eventType", "signatureVerified", "processingStatus"]
+    },
+    "BillingAuditLog": {
+      "title": "BillingAuditLog",
+      "description": "Server-only immutable audit log for provisioning, webhooks, plan changes, cancellations, and manual entitlements.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorType": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "actorUid", "actorType", "createdAt"]
     }
   },
   "firestore": {
-    "users/{userId}": { "schema": "User", "description": "Staff user profiles." },
-    "companies/{companyId}": { "schema": "Company", "description": "Company workspaces." },
-    "projects/{projectId}": { "schema": "Project", "description": "Projects with assigned employees and request workflows." },
-    "approval_workflows/{workflowId}": { "schema": "ApprovalWorkflow", "description": "Company approval workflows." },
-    "employee_requests/{requestId}": { "schema": "EmployeeRequest", "description": "Employee request submissions and approvals." },
-    "material_requests/{requestId}": { "schema": "MaterialRequest", "description": "Material requisition submissions and approvals." },
+    "users/{userId}": { "schema": "User", "description": "Company-isolated non-sensitive staff directory profiles." },
+    "employee_private/{userId}": { "schema": "EmployeePrivate", "description": "Protected salary, IBAN, Iqama, banking, and personal HR fields (owner, company admin, or Super Admin only)." },
+    "companies/{companyId}": { "schema": "Company", "description": "Company workspaces (commercial creation restricted to Admin SDK after verified payment)." },
+    "attendance/{attendanceId}": { "schema": "AttendanceRecord", "description": "Company-isolated employee attendance records." },
+    "projects/{projectId}": { "schema": "Project", "description": "Company-isolated projects with assigned employees and request workflows." },
+    "shifts/{shiftId}": { "schema": "ShiftSchedule", "description": "Company-isolated shift schedules." },
+    "settings/{settingId}": { "schema": "CompanySettings", "description": "Company-isolated settings stored at config_{companyId}." },
+    "holidays/{holidayId}": { "schema": "Holiday", "description": "Company-isolated holidays." },
+    "broadcasts/{broadcastId}": { "schema": "Broadcast", "description": "Company-isolated announcements." },
+    "payroll_adjustments/{adjustmentId}": { "schema": "PayrollAdjustment", "description": "Company-isolated admin-only payroll adjustments." },
+    "approval_workflows/{workflowId}": { "schema": "ApprovalWorkflow", "description": "Company-isolated approval workflows." },
+    "employee_requests/{requestId}": { "schema": "EmployeeRequest", "description": "Company-isolated employee request submissions and approvals." },
+    "material_requests/{requestId}": { "schema": "MaterialRequest", "description": "Company-isolated material requisition submissions and approvals." },
     "request_sequences/{sequenceId}": { "schema": "RequestSequence", "description": "Atomic sequence counters for ER and MR request codes." },
-    "notifications/{notificationId}": { "schema": "AppNotification", "description": "In-app user notifications." },
-    "push_subscriptions/{subscriptionId}": { "schema": "PushSubscription", "description": "Optional browser push subscriptions." },
-    "employee_import_audits/{auditId}": { "schema": "EmployeeImportAudit", "description": "Immutable Excel employee import audit records." }
+    "notifications/{notificationId}": { "schema": "AppNotification", "description": "In-app user notifications scoped to same-company recipients." },
+    "push_subscriptions/{subscriptionId}": { "schema": "PushSubscription", "description": "Company-isolated browser push subscriptions." },
+    "employee_import_audits/{auditId}": { "schema": "EmployeeImportAudit", "description": "Immutable Excel employee import audit records." },
+    "saas_plan_catalog/{planId}": { "schema": "SaasPlan", "description": "Public read-only plan catalog." },
+    "checkout_intents/{intentId}": { "schema": "CheckoutIntent", "description": "Server-only pre-payment commercial signup records." },
+    "subscriptions/{companyId}": { "schema": "Subscription", "description": "Company subscription entitlements (read by company admin/owner; writes server-only)." },
+    "billing_transactions/{txId}": { "schema": "BillingTransaction", "description": "Company billing history (read by company admin/owner; writes server-only)." },
+    "paypal_webhook_events/{eventId}": { "schema": "PayPalWebhookEvent", "description": "Server-only durable webhook deduplication store." },
+    "billing_audit_logs/{logId}": { "schema": "BillingAuditLog", "description": "Server-only immutable billing and entitlement audit trail." }
   }
 }

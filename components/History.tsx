@@ -227,11 +227,11 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
                       </td>
                       <td className="px-6 py-4 text-center">
                         <div className="flex flex-wrap justify-center gap-1">
-                          {record.autoClosed && <span className="px-2 py-0.5 bg-rose-100 text-rose-700 text-[8px] font-black uppercase rounded border border-rose-200">{t('autoClosed')}</span>}
-                          {isStale && <span className="px-2 py-0.5 bg-rose-500 text-white text-[8px] font-black uppercase rounded border border-rose-600">{t('pendingTermination')}</span>}
-                          {record.needsReview && !record.autoClosed && <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[8px] font-black uppercase rounded border border-orange-200">{t('flagged')}</span>}
-                          {!record.needsReview && coutDate && <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase rounded border border-emerald-200">{t('verified')}</span>}
-                          {!coutDate && !isStale && <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase rounded border border-indigo-200">{t('active')}</span>}
+                          {record.autoClosed && <span className="inline-flex items-center px-2 py-0.5 bg-rose-100 text-rose-700 text-[8px] font-black uppercase rounded border border-rose-200 animate-badgeIn">{t('autoClosed')}</span>}
+                          {isStale && <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-rose-500 text-white text-[8px] font-black uppercase rounded border border-rose-600 animate-badgeIn animate-statusPulse"><span className="status-dot-live w-1.5 h-1.5 text-white" aria-hidden="true"></span>{t('pendingTermination')}</span>}
+                          {record.needsReview && !record.autoClosed && <span className="inline-flex items-center px-2 py-0.5 bg-orange-100 text-orange-700 text-[8px] font-black uppercase rounded border border-orange-200 animate-badgeIn">{t('flagged')}</span>}
+                          {!record.needsReview && coutDate && <span className="inline-flex items-center px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase rounded border border-emerald-200 animate-badgeIn">{t('verified')}</span>}
+                          {!coutDate && !isStale && <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase rounded border border-indigo-200 animate-badgeIn animate-statusPulse"><span className="status-dot-live w-1.5 h-1.5 text-indigo-600" aria-hidden="true"></span>{t('active')}</span>}
                         </div>
                       </td>
                       <td className="px-6 py-4 text-end no-print">

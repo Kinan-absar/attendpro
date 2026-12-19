@@ -281,10 +281,11 @@ const AdminBroadcastManagement: React.FC = () => {
                 <button 
                   type="button"
                   onClick={() => toggleActive(b)}
-                  className={`px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider border transition-all ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider border transition-all animate-badgeIn ${
                     b.active ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-slate-100 border-slate-200 text-slate-400'
                   }`}
                 >
+                  {b.active && <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>}
                   {b.active ? t('active') : t('hidden')}
                 </button>
                 <div className="text-end">

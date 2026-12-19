@@ -118,7 +118,8 @@ export const OfflineIndicator: React.FC = () => {
   if (!isOffline) return null;
 
   return (
-    <div className="fixed safe-dropdown-top md:top-4 left-1/2 -translate-x-1/2 z-[150] bg-amber-500 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold print:hidden">
+    <div className="fixed safe-dropdown-top md:top-4 left-1/2 -translate-x-1/2 z-[150] bg-amber-500 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold print:hidden animate-badgeIn animate-statusPulse">
+      <span className="status-dot-live w-2 h-2 text-white" aria-hidden="true"></span>
       <i className="fa-solid fa-wifi"></i>
       <span>{language === 'ar' ? 'وضع عدم الاتصال' : 'Offline Mode'}</span>
     </div>

@@ -185,9 +185,9 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
       </div>
 
       {counts.pending > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
           <div className="flex items-center gap-3 min-w-0 text-start">
-            <div className="w-9 h-9 rounded-xl bg-amber-500 text-white font-black text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm">
+            <div className="w-9 h-9 rounded-xl bg-amber-500 text-white font-black text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm animate-statusPulse">
               {counts.pending}
             </div>
             <div className="min-w-0">
@@ -244,9 +244,9 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums ${
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums animate-badgeIn ${
                       tab.id === 'pending' && tab.count > 0
-                        ? 'bg-amber-100 text-amber-800'
+                        ? 'bg-amber-100 text-amber-800 animate-statusPulse'
                         : selected
                         ? 'bg-slate-100 text-slate-700'
                         : 'bg-slate-200/70 text-slate-500'
@@ -348,17 +348,19 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                         </td>
                         <td className="px-6 py-4 text-center">
                           {accountState === 'pending' ? (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-amber-100 text-amber-800">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-amber-100 text-amber-800 animate-badgeIn animate-statusPulse">
+                              <span className="status-dot-live w-1.5 h-1.5 text-amber-600" aria-hidden="true"></span>
                               <i className="fa-solid fa-clock"></i>
                               {t('pendingBadge')}
                             </span>
                           ) : accountState === 'active' ? (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-emerald-50 text-emerald-700">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-emerald-50 text-emerald-700 animate-badgeIn">
+                              <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>
                               <i className="fa-solid fa-circle-check"></i>
                               {t('active')}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-rose-50 text-rose-700">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-rose-50 text-rose-700 animate-badgeIn">
                               <i className="fa-solid fa-circle-xmark"></i>
                               {t('suspended')}
                             </span>

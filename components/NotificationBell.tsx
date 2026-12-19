@@ -207,7 +207,7 @@ const NotificationBell: React.FC<Props> = ({
         <i className="fa-solid fa-bell text-sm"></i>
         {badgeCount > 0 && (
           <span
-            className={`absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums shadow-sm ${
+            className={`absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums shadow-sm animate-badgeIn animate-statusPulse ${
               unreadCount > 0 ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white'
             }`}
           >
@@ -218,7 +218,7 @@ const NotificationBell: React.FC<Props> = ({
 
       {open && (
         <div
-          className={`fixed inset-x-3 safe-dropdown-top md:absolute md:inset-x-auto md:top-full md:mt-2 md:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl z-[180] overflow-hidden flex flex-col max-h-[78vh] ${
+          className={`fixed inset-x-3 safe-dropdown-top md:absolute md:inset-x-auto md:top-full md:mt-2 md:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl z-[180] overflow-hidden flex flex-col max-h-[78vh] animate-fadeIn ${
             align === 'start' ? 'md:start-0' : 'md:end-0'
           }`}
         >
@@ -248,7 +248,7 @@ const NotificationBell: React.FC<Props> = ({
           {pendingApprovalsCount > 0 && (
             <div className="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 text-start">
-                <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0 tabular-nums">
+                <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0 tabular-nums animate-badgeIn animate-statusPulse">
                   {pendingApprovalsCount}
                 </span>
                 <div className="min-w-0">
@@ -317,7 +317,7 @@ const NotificationBell: React.FC<Props> = ({
                       </p>
                     </div>
                     {!notif.read && (
-                      <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0 mt-2"></span>
+                      <span className="status-dot-live w-2 h-2 text-indigo-600 mt-2" aria-hidden="true"></span>
                     )}
                   </button>
                 );
@@ -335,12 +335,15 @@ const NotificationBell: React.FC<Props> = ({
                 </span>
               </div>
               <span
-                className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 animate-badgeIn ${
                   capabilities?.emailConfigured
                     ? 'bg-emerald-100 text-emerald-700'
                     : 'bg-slate-200 text-slate-600'
                 }`}
               >
+                {capabilities?.emailConfigured && (
+                  <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>
+                )}
                 {capabilities?.emailConfigured ? t('active') : t('emailSetupPendingShort')}
               </span>
             </div>

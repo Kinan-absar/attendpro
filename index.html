@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>TeamFlow</title>
-    <meta name="description" content="Unified platform for workforce attendance, worksite projects, employee and material requests, and multi-step approval workflows.">
+    <meta name="description" content="TeamFlow brings attendance, employee requests, approvals, and project coordination together in one simple platform.">
     <meta name="theme-color" content="#142D4E">
     
     <!-- PWA Primary Meta Tags -->
@@ -103,9 +103,16 @@
                 max-width: none !important;
                 background: white !important;
             }
-            .animate-fadeIn {
+            .animate-fadeIn,
+            .animate-badgeIn,
+            .animate-statusPulse,
+            .status-dot-live::after {
                 animation: none !important;
                 transform: none !important;
+                opacity: 1 !important;
+            }
+            .status-dot-live::after {
+                display: none !important;
             }
             .card { 
                 border: 1px solid #000 !important; 
@@ -124,8 +131,54 @@
             .bg-slate-900 { background-color: #eee !important; color: #000 !important; }
         }
         .print-header, .print-only, .signature-section { display: none; }
-        .animate-fadeIn { animation: fadeIn 0.3s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fadeIn { animation: fadeIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .animate-badgeIn { animation: badgeFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .animate-statusPulse { animation: statusPulseSoft 2.4s ease-in-out infinite; }
+        .status-dot-live {
+            position: relative;
+            display: inline-block;
+            border-radius: 9999px;
+            background-color: currentColor;
+            flex-shrink: 0;
+        }
+        .status-dot-live::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background-color: currentColor;
+            opacity: 0.6;
+            animation: statusDotPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+            pointer-events: none;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes badgeFadeIn {
+            from { opacity: 0; transform: translateY(3px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes statusPulseSoft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.76; }
+        }
+        @keyframes statusDotPing {
+            0% { transform: scale(1); opacity: 0.65; }
+            75%, 100% { transform: scale(2.4); opacity: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .animate-fadeIn,
+            .animate-badgeIn,
+            .animate-statusPulse,
+            .status-dot-live::after {
+                animation: none !important;
+                transform: none !important;
+            }
+            .status-dot-live::after {
+                display: none !important;
+            }
+        }
     </style>
 <script type="importmap">
 {

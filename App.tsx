@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import * as ReactRouterDOM from 'react-router-dom';
 import { dataService } from './services/dataService';
-import { AppNotification, AttendanceRecord, User } from './types';
+import { saasApi } from './services/saasApi';
+import { AppNotification, AttendanceRecord, SubscriptionRecord, User } from './types';
 import Dashboard from './components/Dashboard';
 import History from './components/History';
 import AdminReports from './components/AdminReports';
@@ -22,6 +23,13 @@ import { useDialog } from './utils/DialogContext';
 import ReloadPrompt from './components/ReloadPrompt';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import { BrandLogo } from './components/BrandLogo';
+import { PublicWebsite } from './components/saas/PublicWebsite';
+import { GetStartedCheckout } from './components/saas/GetStartedCheckout';
+import { CheckoutStatus } from './components/saas/CheckoutStatus';
+import { BillingDashboard } from './components/saas/BillingDashboard';
+import { PlatformOwnerDashboard } from './components/saas/PlatformOwnerDashboard';
+import { SubscriptionBanner } from './components/saas/SubscriptionBanner';
+import { OwnerWelcomeModal } from './components/saas/OwnerWelcomeModal';
 import { userHasApprovalRole } from './utils/workflowEngine';
 import {
   enableOptionalPush,
@@ -44,10 +52,10 @@ const PendingApprovalsBanner = ({ count }: { count: number }) => {
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="mb-6 bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden"
+      className="mb-6 bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden animate-fadeIn"
     >
       <div className="flex items-center gap-3 min-w-0 text-start">
-        <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-black text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm">
+        <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-black text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm animate-statusPulse">
           {count}
         </div>
         <div className="min-w-0">
@@ -74,6 +82,7 @@ const Navigation = ({
   onRefreshUser,
   collapsed = false,
   onToggleCollapse,
+  isPlatformOwner = false,
 }: {
   user: User;
   notifications: AppNotification[];
@@ -82,6 +91,7 @@ const Navigation = ({
   onRefreshUser?: () => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  isPlatformOwner?: boolean;
 }) => {
   const location = useLocation();
   const navRef = useRef<HTMLDivElement>(null);
@@ -116,6 +126,11 @@ const Navigation = ({
     links.push({ path: '/admin/workflows', label: t('navWorkflows'), icon: 'fa-diagram-project' });
     links.push({ path: '/admin/shifts', label: t('navSchedules'), icon: 'fa-calendar-day' });
     links.push({ path: '/admin/location', label: t('navWorksite'), icon: 'fa-location-dot' });
+    links.push({ path: '/admin/billing', label: isRtl ? 'الفوترة والاشتراك' : 'Billing', icon: 'fa-credit-card' });
+  }
+
+  if (isPlatformOwner) {
+    links.push({ path: '/platform-admin', label: isRtl ? 'مالك المنصة' : 'Platform Admin', icon: 'fa-globe' });
   }
 
   // Settings is always the very last tab
@@ -259,7 +274,7 @@ const Navigation = ({
                   {link.label}
                 </span>
                 {showPendingBadge && (
-                  <span className={`absolute top-1.5 end-3 ${collapsed ? 'md:top-1.5 md:end-2' : 'md:static'} px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black leading-none tabular-nums`}>
+                  <span className={`absolute top-1.5 end-3 ${collapsed ? 'md:top-1.5 md:end-2' : 'md:static'} px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black leading-none tabular-nums animate-badgeIn animate-statusPulse`}>
                     {pendingApprovalsCount > 99 ? '99+' : pendingApprovalsCount}
                   </span>
                 )}
@@ -304,6 +319,9 @@ const App: React.FC = () => {
   const [pwaPromptBusy, setPwaPromptBusy] = useState(false);
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const pwaFirstOpenAttemptedRef = useRef(false);
+  const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
+  const [isPlatformOwner, setIsPlatformOwner] = useState(false);
+  const [showOwnerWelcome, setShowOwnerWelcome] = useState(false);
 
   const isAccountBlocked = Boolean(user && (user.disabled || user.activationStatus === 'pending'));
 
@@ -525,6 +543,43 @@ const App: React.FC = () => {
     }
   }, [user, refreshData]);
 
+  // Load company subscription status (for banner) & server-verified platform owner status
+  useEffect(() => {
+    if (!user || user.disabled || user.activationStatus === 'pending') {
+      setSubscription(null);
+      setIsPlatformOwner(false);
+      setShowOwnerWelcome(false);
+      return;
+    }
+    let cancelled = false;
+    if (user.companyId) {
+      dataService.getCompanySubscription(user.companyId).then((sub) => {
+        if (cancelled) return;
+        setSubscription(sub);
+        if (
+          user.role === 'admin' &&
+          sub &&
+          !sub.isInternal &&
+          user.companyId !== 'ABSAR' &&
+          localStorage.getItem(`tf_welcome_done_${user.companyId}`) !== '1'
+        ) {
+          setShowOwnerWelcome(true);
+        }
+      });
+    }
+    saasApi
+      .checkPlatformOwnerStatus()
+      .then((res) => {
+        if (!cancelled) setIsPlatformOwner(Boolean(res?.authorized));
+      })
+      .catch(() => {
+        if (!cancelled) setIsPlatformOwner(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.companyId, user?.role, user?.disabled, user?.activationStatus]);
+
   const handleLogout = async () => {
     const keys = await Promise.race([
       getCurrentPushSubscriptionKeys().catch(() => null),
@@ -569,7 +624,29 @@ const App: React.FC = () => {
   }
 
   if (!user) {
-    return <Login onLogin={setUser} />;
+    return (
+      <HashRouter>
+        <OfflineIndicator />
+        <ReloadPrompt />
+        <Routes>
+          <Route path="/" element={<PublicWebsite section="home" />} />
+          <Route path="/features" element={<PublicWebsite section="features" />} />
+          <Route path="/pricing" element={<PublicWebsite section="pricing" />} />
+          <Route path="/how-it-works" element={<PublicWebsite section="how-it-works" />} />
+          <Route path="/faq" element={<PublicWebsite section="faq" />} />
+          <Route path="/contact" element={<PublicWebsite section="contact" />} />
+          <Route path="/terms" element={<PublicWebsite section="terms" />} />
+          <Route path="/privacy" element={<PublicWebsite section="privacy" />} />
+          <Route path="/get-started" element={<GetStartedCheckout />} />
+          <Route path="/checkout/success" element={<CheckoutStatus mode="success" />} />
+          <Route path="/checkout/pending" element={<CheckoutStatus mode="pending" />} />
+          <Route path="/checkout/cancel" element={<CheckoutStatus mode="cancel" />} />
+          <Route path="/checkout/failed" element={<CheckoutStatus mode="failed" />} />
+          <Route path="/login" element={<Login onLogin={setUser} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </HashRouter>
+    );
   }
 
   if (isAccountBlocked) {
@@ -611,10 +688,11 @@ const App: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-black text-slate-900 truncate">{user.name}</span>
                 <span
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 ${
-                    isPending ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 animate-badgeIn ${
+                    isPending ? 'bg-amber-100 text-amber-800 animate-statusPulse' : 'bg-rose-100 text-rose-700'
                   }`}
                 >
+                  {isPending && <span className="status-dot-live w-1.5 h-1.5 text-amber-600" aria-hidden="true"></span>}
                   {isPending ? t('pendingBadge') : t('suspended')}
                 </span>
               </div>
@@ -756,6 +834,16 @@ const App: React.FC = () => {
           </div>
         </div>
       )}
+      {showOwnerWelcome && user.companyId && (
+        <OwnerWelcomeModal
+          companyName={user.company || user.companyId}
+          companyId={user.companyId}
+          onDismiss={() => {
+            localStorage.setItem(`tf_welcome_done_${user.companyId}`, '1');
+            setShowOwnerWelcome(false);
+          }}
+        />
+      )}
       <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 overflow-x-clip">
         <Navigation
           user={user}
@@ -765,6 +853,7 @@ const App: React.FC = () => {
           onRefreshUser={refreshUser}
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          isPlatformOwner={isPlatformOwner}
         />
         <main className={`flex-1 safe-main-offset min-w-0 md:min-h-screen transition-[padding] duration-200 ${
           isRtl
@@ -772,6 +861,7 @@ const App: React.FC = () => {
             : (sidebarCollapsed ? 'md:pl-20 md:pr-0' : 'md:pl-64 md:pr-0')
         }`}>
           <div className="w-full max-w-6xl mx-auto px-4 md:px-6 pt-6 md:pt-10 min-w-0">
+            <SubscriptionBanner subscription={subscription} isAdmin={user.role === 'admin'} />
             <PendingApprovalsBanner count={pendingApprovalsCount} />
             <Routes>
               <Route path="/" element={<Dashboard user={user} history={history} onAction={refreshData} />} />
@@ -788,7 +878,11 @@ const App: React.FC = () => {
                   <Route path="/admin/workflows" element={<WorkflowManagement currentUser={user} />} />
                   <Route path="/admin/shifts" element={<AdminShiftManagement />} />
                   <Route path="/admin/broadcasts" element={<AdminBroadcastManagement />} />
+                  <Route path="/admin/billing" element={<BillingDashboard user={user} />} />
                 </>
+              )}
+              {isPlatformOwner && (
+                <Route path="/platform-admin" element={<PlatformOwnerDashboard />} />
               )}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

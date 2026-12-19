@@ -791,7 +791,7 @@ const AdminReports: React.FC = () => {
                 <td className="px-2 py-2 truncate text-[10px] text-start" title={user.name}>
                   <div className="flex flex-col">
                     {user.isOnLeave && (
-                      <div className="flex items-center gap-1 text-[8px] font-black text-indigo-500 uppercase tracking-tighter mb-0.5">
+                      <div className="flex items-center gap-1 text-[8px] font-black text-indigo-500 uppercase tracking-tighter mb-0.5 animate-badgeIn">
                         <i className="fa-solid fa-plane text-[7px]"></i>
                         <span>{t('onLeave') || "On Leave"}</span>
                       </div>
@@ -814,7 +814,7 @@ const AdminReports: React.FC = () => {
                 </td>
                 <td className="px-1 py-2 text-center no-print">
                   {stats.flaggedCount > 0 ? (
-                     <span className="px-1.5 py-0.5 bg-rose-500 text-white rounded text-[8px] font-black">{stats.flaggedCount}F</span>
+                     <span className="inline-flex items-center px-1.5 py-0.5 bg-rose-500 text-white rounded text-[8px] font-black animate-badgeIn animate-statusPulse">{stats.flaggedCount}F</span>
                   ) : <i className="fa-solid fa-circle-check text-emerald-400 text-[8px]"></i>}
                 </td>
                 <td className="px-2 py-2 font-mono font-bold text-slate-600 text-end tabular-nums" dir="ltr">{grossSalary.toLocaleString(undefined, { maximumFractionDigits: 0 })}</td>

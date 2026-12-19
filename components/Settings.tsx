@@ -638,7 +638,10 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   {/* Active Company */}
                   <div className="p-4 bg-emerald-50/60 border border-emerald-100/80 rounded-2xl flex items-center justify-between gap-3">
                     <div className="text-start min-w-0">
-                      <span className="inline-flex px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black rounded uppercase tracking-widest mb-1">{t('activeContext')}</span>
+                      <span className="inline-flex items-center gap-1.5 px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black rounded uppercase tracking-widest mb-1 animate-badgeIn">
+                        <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>
+                        {t('activeContext')}
+                      </span>
                       <p className="font-bold text-xs text-slate-800 truncate">{user.company || 'Main Company'}</p>
                       <p className="text-[10px] font-mono font-bold text-slate-400 mt-0.5" dir="ltr">{user.companyId}</p>
                     </div>
@@ -771,12 +774,15 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                       <span>{t('emailPrimaryTitle')}</span>
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold animate-badgeIn ${
                         notifCapabilities?.emailConfigured
                           ? 'bg-emerald-100 text-emerald-700'
                           : 'bg-amber-100 text-amber-800'
                       }`}
                     >
+                      {!loadingNotifs && notifCapabilities?.emailConfigured && (
+                        <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>
+                      )}
                       {loadingNotifs
                         ? '...'
                         : notifCapabilities?.emailConfigured
@@ -806,12 +812,15 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                       <span>{t('optionalPushTitle')}</span>
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold animate-badgeIn ${
                         pushStatus?.permission === 'granted' && pushStatus.subscribed
                           ? 'bg-emerald-100 text-emerald-700'
                           : 'bg-slate-200 text-slate-600'
                       }`}
                     >
+                      {!loadingNotifs && pushStatus?.permission === 'granted' && pushStatus.subscribed && (
+                        <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>
+                      )}
                       {loadingNotifs
                         ? '...'
                         : pushStatus?.permission === 'granted' && pushStatus.subscribed

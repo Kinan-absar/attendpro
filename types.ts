@@ -306,9 +306,194 @@ export interface Company {
   name: string;
   companyName: string;
   ownerId?: string;
+  ownerEmail?: string;
+  ownerName?: string;
+  country?: string;
+  preferredLanguage?: 'en' | 'ar';
   employeeCount?: number;
+  activeUserCount?: number;
+  subscriptionStatus?: SubscriptionStatus;
+  planId?: PlanId | 'internal';
+  billingInterval?: BillingInterval | 'internal';
+  maxActiveUsers?: number;
+  isInternal?: boolean;
+  onboardingChecklistDismissed?: boolean;
   createdAt: Date;
   updatedAt?: Date;
+}
+
+// ── Commercial SaaS & PayPal Billing Types ───────────────────────────────────
+export type PlanId = 'starter' | 'growth' | 'business';
+export type BillingInterval = 'monthly' | 'yearly';
+export type SubscriptionStatus =
+  | 'pending'
+  | 'active'
+  | 'past_due'
+  | 'grace_period'
+  | 'suspended'
+  | 'cancelled'
+  | 'expired'
+  | 'internal';
+
+export type ProvisioningStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'completed'
+  | 'retry_pending'
+  | 'failed';
+
+export interface SaasPlanDefinition {
+  id: PlanId;
+  nameEn: string;
+  nameAr: string;
+  taglineEn: string;
+  taglineAr: string;
+  monthlyPriceUsd: number;
+  yearlyPriceUsd: number;
+  maxActiveUsers: number;
+  recommended?: boolean;
+  featuresEn: string[];
+  featuresAr: string[];
+}
+
+export interface CheckoutIntent {
+  id: string;
+  companyName: string;
+  proposedCompanyId: string;
+  ownerName: string;
+  ownerEmail: string;
+  country: string;
+  preferredLanguage: 'en' | 'ar';
+  planId: PlanId;
+  billingInterval: BillingInterval;
+  amountUsd: number;
+  currency: 'USD';
+  maxActiveUsers: number;
+  acceptedTerms: boolean;
+  acceptedTermsAt: string;
+  acceptedPrivacy: boolean;
+  existingAuthUid?: string | null;
+  requiresLoginToLink?: boolean;
+  paypalSubscriptionId?: string | null;
+  paypalPlanId?: string | null;
+  approvalUrl?: string | null;
+  status: 'created' | 'awaiting_payment' | 'paid_verified' | 'provisioned' | 'expired' | 'cancelled' | 'failed';
+  provisioningStatus: ProvisioningStatus;
+  provisionedCompanyId?: string | null;
+  provisionedOwnerUid?: string | null;
+  provisioningError?: string | null;
+  activationEmailSent?: boolean;
+  activationEmailError?: string | null;
+  retryCount?: number;
+  lastVerifiedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+}
+
+export interface SubscriptionRecord {
+  companyId: string;
+  companyName: string;
+  ownerUid: string;
+  ownerEmail: string;
+  planId: PlanId | 'internal';
+  billingInterval: BillingInterval | 'internal';
+  status: SubscriptionStatus;
+  isInternal: boolean;
+  maxActiveUsers: number;
+  priceUsd: number;
+  currency: 'USD';
+  paypalSubscriptionId?: string | null;
+  paypalPlanId?: string | null;
+  paypalSubscriberEmail?: string | null;
+  checkoutIntentId?: string | null;
+  currentPeriodStart?: string | null;
+  currentPeriodEnd?: string | null;
+  paidThrough?: string | null;
+  paidThroughTs?: any;
+  nextBillingDate?: string | null;
+  gracePeriodEnd?: string | null;
+  gracePeriodEndTs?: any;
+  reservedSeats?: number;
+  activeUserCount?: number;
+  cancelAtPeriodEnd?: boolean;
+  cancelledAt?: string | null;
+  cancellationReason?: string | null;
+  pendingPlanId?: PlanId | null;
+  pendingBillingInterval?: BillingInterval | null;
+  lastPaymentAt?: string | null;
+  lastPaymentEventTime?: string | null;
+  lastPaymentAmountUsd?: number | null;
+  lastWebhookEventId?: string | null;
+  lastReconciledAt?: string | null;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BillingTransaction {
+  id: string;
+  companyId: string;
+  subscriptionId?: string | null;
+  paypalSubscriptionId?: string | null;
+  paypalTransactionId?: string | null;
+  paypalEventId?: string | null;
+  type: 'initial_payment' | 'renewal' | 'refund' | 'reversal' | 'payment_failed' | 'plan_change' | 'manual_adjustment';
+  status: 'completed' | 'pending' | 'failed' | 'refunded' | 'reversed';
+  amountUsd: number;
+  currency: 'USD';
+  planId?: PlanId | 'internal';
+  billingInterval?: BillingInterval | 'internal';
+  description: string;
+  occurredAt: string;
+  createdAt: string;
+}
+
+export interface PayPalWebhookEvent {
+  eventId: string;
+  eventType: string;
+  resourceId?: string | null;
+  paypalSubscriptionId?: string | null;
+  companyId?: string | null;
+  signatureVerified: boolean;
+  processingStatus: 'received' | 'processing' | 'processed' | 'ignored' | 'failed';
+  attemptCount?: number;
+  leaseExpiresAt?: string | null;
+  eventCreatedAt?: string | null;
+  summary?: string | null;
+  error?: string | null;
+  receivedAt: string;
+  processedAt?: string | null;
+}
+
+export interface BillingAuditLog {
+  id: string;
+  companyId?: string | null;
+  intentId?: string | null;
+  action: string;
+  actorUid: string;
+  actorEmail?: string | null;
+  actorType: 'system' | 'webhook' | 'company_owner' | 'platform_owner';
+  details: Record<string, any>;
+  createdAt: string;
+}
+
+export interface PlatformDashboardMetrics {
+  totalCompanies: number;
+  internalCompanies: number;
+  commercialCompanies: number;
+  activeSubscriptions: number;
+  gracePeriodSubscriptions: number;
+  pastDueSubscriptions: number;
+  pendingCheckouts: number;
+  failedProvisioning: number;
+  suspendedSubscriptions: number;
+  cancelledSubscriptions: number;
+  expiredSubscriptions: number;
+  totalActiveUsers: number;
+  estimatedMrrUsd: number;
+  estimatedArrUsd: number;
+  planBreakdown: Record<PlanId | 'internal', number>;
 }
 
 export interface Broadcast {
