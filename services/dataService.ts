@@ -258,6 +258,13 @@ class DataService {
     user: User,
     requestedCompanyId?: string | null
   ): Promise<{ user: User; matched: boolean; authorizedCompanies: string[] }> {
+    // Firebase Authentication UID is authoritative. A legacy `id` property in
+    // users/{uid} must never shadow it when we validate ownership/membership.
+    const uid = auth.currentUser?.uid || user.id;
+    if (user.id !== uid) {
+      console.warn('[TeamFlow] Legacy user profile ID differs from Firebase Auth UID; using authenticated UID.');
+      user = { ...user, id: uid };
+    }
     const primaryCompanyId = normalizeCompanyCode(user.companyId || '');
     const primaryRole = user.role;
     const primaryWorkflowRoles = Array.isArray(user.workflowRoles) ? user.workflowRoles : [];
@@ -266,8 +273,8 @@ class DataService {
       : [];
 
     const [memberships, ownedIds] = await Promise.all([
-      this.fetchUserMemberships(user.id),
-      this.fetchOwnedCompanyIds(user.id),
+      this.fetchUserMemberships(uid),
+      this.fetchOwnedCompanyIds(uid),
     ]);
 
     const membershipMap = new Map<string, Record<string, any>>();
@@ -284,23 +291,78 @@ class DataService {
     const authorizedCompanies = Array.from(authorizedSet).filter(Boolean);
 
     if (requestedCompanyId) {
-      const matchedId = resolveMatchingCompanyId(requestedCompanyId, authorizedCompanies);
-      if (!matchedId) {
+      // Collection queries can be denied by Firestore even for a legitimate new
+      // owner. Verify the *specific* requested workspace by document ID instead
+      // of silently treating a failed listing as "account not registered".
+      const enteredCompanyId = normalizeCompanyCode(requestedCompanyId);
+      const candidateIds = [
+        ...authorizedCompanies,
+        // SaaS identifiers are stored as TFCO-XXXXXX; support older login forms
+        // that stripped the separator without changing Firestore document IDs.
+        ...(enteredCompanyId.startsWith('TFCO') && !enteredCompanyId.startsWith('TFCO-')
+          ? [`TFCO-${enteredCompanyId.slice(4)}`]
+          : []),
+      ];
+      // Do not include an unverified typed ID as an exact-match candidate;
+      // doing so would incorrectly prefer TFCODH06UW to TFCO-DH06UW.
+      const matchedId = resolveMatchingCompanyId(requestedCompanyId, candidateIds) || enteredCompanyId;
+      if (!matchedId || !uid) {
         return { user, matched: false, authorizedCompanies };
       }
-      const membership = membershipMap.get(matchedId);
-      const isOwnerOfTarget = ownedIds.includes(matchedId);
-      // Determine role STRICTLY scoped to the target company — never escalate Company A!
+
+      // The public company document only establishes the canonical code. It
+      // does NOT grant access. Access must come from this user's trusted primary
+      // profile, a matching ownerId, or a server-written active membership.
+      let isOwnerOfTarget = ownedIds.includes(matchedId);
+      let verifiedMembership = membershipMap.get(matchedId);
+      let companyExists = false;
+      try {
+        const companySnap = await getDoc(doc(db, COMPANIES, matchedId));
+        companyExists = companySnap.exists();
+        if (companyExists && companySnap.data()?.ownerId === uid) {
+          isOwnerOfTarget = true;
+        }
+        if (!verifiedMembership && !isOwnerOfTarget) {
+          const membershipRef = doc(db, COMPANY_MEMBERSHIPS, getCompanyMembershipDocId(matchedId, uid));
+          const membershipSnap = await getDoc(membershipRef);
+          const m = membershipSnap.exists() ? membershipSnap.data() : null;
+          if (m?.status === 'active' && m.userId === uid && m.companyId === matchedId) {
+            verifiedMembership = { ...m, id: membershipSnap.id };
+          }
+        }
+      } catch (err: any) {
+        console.warn('[TeamFlow] Company ownership/membership verification could not complete:', err?.code || err);
+        throw new Error(
+          'Unable to verify your company access because the database rejected a required read. Please check the published Firestore rules and try again.'
+        );
+      }
+
+      const isPrimaryMember = matchedId === primaryCompanyId &&
+        !user.disabled && user.activationStatus !== 'pending';
+      const verified = companyExists && (isPrimaryMember || isOwnerOfTarget || Boolean(verifiedMembership));
+      if (!verified || user.disabled || user.activationStatus === 'pending') {
+        console.warn('[TeamFlow] No verified company assignment for authenticated user:', {
+          companyId: matchedId,
+          companyExists,
+          isPrimaryMember,
+          isOwner: isOwnerOfTarget,
+          activeMembership: Boolean(verifiedMembership),
+        });
+        return { user, matched: false, authorizedCompanies };
+      }
+
+      authorizedSet.add(matchedId);
+      const verifiedCompanies = Array.from(authorizedSet);
       const effectiveRole: User['role'] =
-        isOwnerOfTarget || membership?.role === 'admin'
+        isOwnerOfTarget || verifiedMembership?.role === 'admin'
           ? 'admin'
-          : matchedId === primaryCompanyId
+          : isPrimaryMember
             ? primaryRole
-            : (membership?.role === 'admin' ? 'admin' : 'employee');
+            : 'employee';
       const effectiveWorkflowRoles =
-        Array.isArray(membership?.workflowRoles) && membership.workflowRoles.length > 0
-          ? membership.workflowRoles
-          : matchedId === primaryCompanyId
+        Array.isArray(verifiedMembership?.workflowRoles) && verifiedMembership.workflowRoles.length > 0
+          ? verifiedMembership.workflowRoles
+          : isPrimaryMember
             ? primaryWorkflowRoles
             : effectiveRole === 'admin'
               ? ['admin', 'hr_manager', 'finance_manager', 'ceo']
@@ -311,9 +373,9 @@ class DataService {
         companyId: matchedId,
         role: effectiveRole,
         workflowRoles: effectiveWorkflowRoles,
-        allowedCompanies: authorizedCompanies,
+        allowedCompanies: verifiedCompanies,
       };
-      return { user: scoped, matched: true, authorizedCompanies };
+      return { user: scoped, matched: true, authorizedCompanies: verifiedCompanies };
     }
 
     // No explicit target company: keep primary (or first owned/member company if primary missing)
