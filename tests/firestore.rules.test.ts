@@ -1190,4 +1190,163 @@ describe('TeamFlow Firestore Security & Company Isolation', () => {
     await assertSucceeds(getDoc(doc(adminB, 'subscriptions', 'COMPB')));
     await assertSucceeds(setDoc(doc(adminA, 'shifts', 'shiftA_internal_ok'), { companyId: 'ABSAR', name: 'ABSAR Shift' }));
   });
+
+  // 15. Newly provisioned SaaS workspace (TFCO-DH06UW), company_memberships & multi-company isolation
+  it('15. Authorizes multi-company owner on TFCO-DH06UW without escalating role in Company A', async () => {
+    const futureTs = Timestamp.fromMillis(Date.now() + 30 * 86_400_000);
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      // Owner is a regular employee in Company A (ABSAR) who purchased TFCO-DH06UW
+      await setDoc(doc(db, 'companies', 'TFCO-DH06UW'), {
+        id: 'TFCO-DH06UW',
+        name: 'TFCO Sandbox Co',
+        ownerId: 'empA1',
+        subscriptionStatus: 'active',
+        planId: 'starter',
+      });
+      await setDoc(doc(db, 'subscriptions', 'TFCO-DH06UW'), {
+        companyId: 'TFCO-DH06UW',
+        status: 'active',
+        isInternal: false,
+        paidThroughTs: futureTs,
+      });
+      await setDoc(doc(db, 'company_memberships', 'TFCO-DH06UW_empA1'), {
+        id: 'TFCO-DH06UW_empA1',
+        companyId: 'TFCO-DH06UW',
+        userId: 'empA1',
+        role: 'admin',
+        status: 'active',
+        isOwner: true,
+        workflowRoles: ['admin', 'hr_manager', 'finance_manager', 'ceo'],
+      });
+    });
+
+    const ownerCtx = makeCtx('empA1', { email: 'emp-a1@absar.test' }).firestore();
+    const otherAdmin = makeCtx('adminB', { email: 'admin-b@compb.test' }).firestore();
+
+    // Membership reads/writes: self allowed, cross-company denied, client write denied
+    await assertSucceeds(getDoc(doc(ownerCtx, 'company_memberships', 'TFCO-DH06UW_empA1')));
+    await assertSucceeds(getDocs(query(collection(ownerCtx, 'company_memberships'), where('userId', '==', 'empA1'))));
+    await assertFails(getDoc(doc(otherAdmin, 'company_memberships', 'TFCO-DH06UW_empA1')));
+    await assertFails(setDoc(doc(ownerCtx, 'company_memberships', 'ABSAR_empA1'), {
+      id: 'ABSAR_empA1',
+      companyId: 'ABSAR',
+      userId: 'empA1',
+      role: 'admin',
+      status: 'active',
+    }));
+
+    // Owner can read empty operational collections in TFCO-DH06UW
+    await assertSucceeds(getDocs(query(collection(ownerCtx, 'users'), where('companyId', '==', 'TFCO-DH06UW'))));
+    await assertSucceeds(getDocs(query(collection(ownerCtx, 'attendance'), where('companyId', '==', 'TFCO-DH06UW'))));
+    await assertSucceeds(getDocs(query(collection(ownerCtx, 'approval_workflows'), where('companyId', '==', 'TFCO-DH06UW'))));
+    await assertSucceeds(getDocs(query(collection(ownerCtx, 'employee_requests'), where('companyId', '==', 'TFCO-DH06UW'))));
+    await assertSucceeds(getDocs(query(collection(ownerCtx, 'material_requests'), where('companyId', '==', 'TFCO-DH06UW'))));
+    await assertSucceeds(getDoc(doc(ownerCtx, 'settings', 'config_TFCO-DH06UW')));
+    await assertSucceeds(getDoc(doc(ownerCtx, 'request_sequences', 'TFCO-DH06UW_employee')));
+
+    // Owner can save settings and initialize/edit workflows in TFCO-DH06UW
+    await assertSucceeds(setDoc(doc(ownerCtx, 'settings', 'config_TFCO-DH06UW'), {
+      companyId: 'TFCO-DH06UW',
+      standardHours: 240,
+      reportFromDate: '',
+      reportToDate: '',
+    }));
+    await assertSucceeds(setDoc(doc(ownerCtx, 'approval_workflows', 'wf_tfco_1'), {
+      companyId: 'TFCO-DH06UW',
+      name: 'Standard Approval',
+      requestCategory: 'employee',
+      isDefault: true,
+      active: true,
+      steps: [{ id: 's1', stepOrder: 1, title: 'Admin Approval', requiredRole: 'admin', allowAdminOverride: true }],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Owner MUST still be strictly an ordinary employee in ABSAR (Company A)!
+    await assertFails(getDoc(doc(ownerCtx, 'employee_private', 'empA2')));
+    await assertFails(getDocs(collection(ownerCtx, 'employee_private')));
+    await assertFails(setDoc(doc(ownerCtx, 'settings', 'config_ABSAR'), { companyId: 'ABSAR', standardHours: 100 }));
+    await assertFails(setDoc(doc(ownerCtx, 'shifts', 'shift_hijack_absar'), { companyId: 'ABSAR', name: 'Hijack' }));
+  });
+
+  // 16. Newly purchased, first-company owner: every admin page's empty query must
+  // work, while an unrelated company must stay entirely inaccessible.
+  it('16. Lets a first-time paid SaaS owner read their own empty company and manage workflows', async () => {
+    const cid = 'TFCO-NEWOWNER';
+    const uid = 'firstTimeOwner';
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'companies', cid), {
+        id: cid,
+        name: 'Paid Test Company',
+        ownerId: uid,
+        employeeCount: 1,
+      });
+      await setDoc(doc(db, 'subscriptions', cid), {
+        companyId: cid,
+        planId: 'growth',
+        status: 'active',
+        isInternal: false,
+        paidThroughTs: Timestamp.fromDate(new Date('2035-01-01T00:00:00.000Z')),
+      });
+      await setDoc(doc(db, 'users', uid), {
+        email: 'paid-owner@example.test',
+        name: 'First-time Owner',
+        role: 'admin',
+        workflowRoles: ['admin', 'hr_manager', 'finance_manager', 'ceo'],
+        disabled: false,
+        activationStatus: 'active',
+        companyId: cid,
+        allowedCompanies: [cid],
+      });
+      await setDoc(doc(db, 'company_memberships', `${cid}_${uid}`), {
+        id: `${cid}_${uid}`,
+        companyId: cid,
+        userId: uid,
+        role: 'admin',
+        status: 'active',
+        isOwner: true,
+      });
+    });
+
+    const ownDb = makeCtx(uid, { email: 'paid-owner@example.test' }).firestore();
+    const otherDb = makeCtx('adminB', { email: 'admin-b@compb.test' }).firestore();
+    for (const name of [
+      'users', 'attendance', 'projects', 'shifts', 'holidays',
+      'approval_workflows', 'employee_requests', 'material_requests',
+      'payroll_adjustments', 'broadcasts',
+    ]) {
+      await assertSucceeds(getDocs(query(collection(ownDb, name), where('companyId', '==', cid))));
+      await assertFails(getDocs(query(collection(otherDb, name), where('companyId', '==', cid))));
+    }
+    // Notifications intentionally require recipientUid filtering, even for admins.
+    await assertSucceeds(getDocs(query(
+      collection(ownDb, 'notifications'),
+      where('companyId', '==', cid),
+      where('recipientUid', '==', uid),
+    )));
+    await assertFails(getDocs(query(collection(otherDb, 'notifications'), where('companyId', '==', cid))));
+    await assertSucceeds(getDoc(doc(ownDb, 'subscriptions', cid)));
+    await assertSucceeds(getDoc(doc(ownDb, 'settings', `config_${cid}`)));
+    await assertSucceeds(setDoc(doc(ownDb, 'settings', `config_${cid}`), {
+      companyId: cid,
+      standardHours: 240,
+      reportFromDate: '',
+      reportToDate: '',
+    }));
+    await assertSucceeds(setDoc(doc(ownDb, 'approval_workflows', 'paid_workflow'), {
+      companyId: cid,
+      name: 'Owner Approval',
+      requestCategory: 'both',
+      isDefault: true,
+      active: true,
+      steps: [{ id: 'step1', stepOrder: 1, title: 'Manager Review', requiredRole: 'admin', allowAdminOverride: true }],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(getDoc(doc(otherDb, 'users', uid)));
+    await assertFails(getDoc(doc(otherDb, 'subscriptions', cid)));
+  });
+
 });

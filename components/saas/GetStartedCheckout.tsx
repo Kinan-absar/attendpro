@@ -10,6 +10,8 @@ import {
   isValidBillingInterval,
   isValidPlanId,
 } from '../../utils/saasPlans';
+import { sendEmailVerification, signInWithEmailAndPassword } from 'firebase/auth';
+import { auth } from '../../firebase';
 import { saasApi } from '../../services/saasApi';
 import type { BillingInterval, PlanId } from '../../types';
 
@@ -34,10 +36,13 @@ export const GetStartedCheckout: React.FC = () => {
   const [billingInterval, setBillingInterval] = useState<BillingInterval>(initialInterval);
   const [companyName, setCompanyName] = useState('');
   const [ownerName, setOwnerName] = useState('');
-  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState(auth.currentUser?.email || '');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [country, setCountry] = useState('Saudi Arabia');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const isAlreadySignedIn = Boolean(auth.currentUser);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,12 +67,33 @@ export const GetStartedCheckout: React.FC = () => {
       return;
     }
 
+    if (!isAlreadySignedIn) {
+      if (password.length < 8) {
+        setError(
+          isAr
+            ? 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.'
+            : 'Please choose a password with at least 8 characters.'
+        );
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError(
+          isAr
+            ? 'كلمتا المرور غير متطابقتين.'
+            : 'Password and confirmation password do not match.'
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
+      const normalizedEmail = ownerEmail.trim().toLowerCase();
       const intent = await saasApi.createCheckoutIntent({
         companyName: companyName.trim(),
         ownerName: ownerName.trim(),
-        ownerEmail: ownerEmail.trim().toLowerCase(),
+        ownerEmail: normalizedEmail,
+        password: !isAlreadySignedIn ? password : undefined,
         country: country.trim(),
         preferredLanguage: isAr ? 'ar' : 'en',
         planId,
@@ -80,6 +106,17 @@ export const GetStartedCheckout: React.FC = () => {
         setExistingAccountPrompt({ email: intent.ownerEmail });
         setSubmitting(false);
         return;
+      }
+
+      // If a brand-new Firebase Auth account was created with the chosen password,
+      // sign in on this device and send a verification email before redirecting to PayPal.
+      if (intent.authAccountCreated && !auth.currentUser && password) {
+        try {
+          const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+          await sendEmailVerification(cred.user).catch(() => {});
+        } catch {
+          // Non-blocking: customer can still sign in right after PayPal payment completes
+        }
       }
 
       const sub = await saasApi.createPayPalSubscription(intent.intentId);
@@ -247,6 +284,52 @@ export const GetStartedCheckout: React.FC = () => {
                   className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
                 />
               </div>
+
+              {!isAlreadySignedIn && (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {isAr ? 'كلمة المرور لحساب المسؤول' : 'Create Admin Password'} *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      dir="ltr"
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={isAr ? '8 أحرف على الأقل' : 'At least 8 characters'}
+                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {isAr ? 'تأكيد كلمة المرور' : 'Confirm Password'} *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      dir="ltr"
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder={isAr ? 'أعد إدخال كلمة المرور' : 'Re-enter password'}
+                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
+                    />
+                  </div>
+
+                  <p className="sm:col-span-2 text-[11px] font-semibold text-slate-500 leading-relaxed">
+                    {isAr
+                      ? 'تُحفظ كلمة مرورك بشكل مشفّر وآمن في خدمة المصادقة فقط ولا تُخزَّن في قاعدة البيانات أو تُرسل عبر البريد الإلكتروني. إذا كان بريدك مسجلاً مسبقاً، يرجى تسجيل الدخول أولاً.'
+                      : 'Your password is stored strictly in Firebase Authentication (never in our database or emails). If your email already has an account, please sign in first to link your new company.'}
+                  </p>
+                </>
+              )}
             </div>
 
             {/* Plan & Interval selector */}

@@ -125,16 +125,28 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
   }
 
   if (error) {
+    const needsSignIn =
+      /session has expired|authentication required|token|sign in again/i.test(error);
     return (
-      <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 text-rose-800 text-sm font-bold flex items-center justify-between gap-4">
+      <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 text-rose-800 text-sm font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <span>{error}</span>
-        <button
-          type="button"
-          onClick={load}
-          className="px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-bold"
-        >
-          {isAr ? 'إعادة المحاولة' : 'Retry'}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {needsSignIn && (
+            <a
+              href="#/login"
+              className="px-4 py-2 rounded-xl bg-[#142D4E] text-white text-xs font-bold hover:bg-[#1e3e69]"
+            >
+              {isAr ? 'تسجيل الدخول' : 'Sign In Again'}
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={load}
+            className="px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-bold hover:bg-rose-800"
+          >
+            {isAr ? 'إعادة المحاولة' : 'Retry'}
+          </button>
+        </div>
       </div>
     );
   }

@@ -70,23 +70,59 @@ service cloud.firestore {
         ('purchase_representative' in u.workflowRoles || 'procurement_officer' in u.workflowRoles);
     }
 
+    function membershipDocPath(cid) {
+      return /databases/$(database)/documents/company_memberships/$(cid + '_' + request.auth.uid);
+    }
+
+    function isNotDisabledCaller() {
+      return !callerExists() || isActiveData(callerData());
+    }
+
+    function hasActiveMembership(cid) {
+      return request.auth != null &&
+        cid is string &&
+        cid.size() > 0 &&
+        exists(membershipDocPath(cid)) &&
+        get(membershipDocPath(cid)).data.status == 'active' &&
+        get(membershipDocPath(cid)).data.userId == request.auth.uid &&
+        get(membershipDocPath(cid)).data.companyId == cid;
+    }
+
+    function isActiveMembershipAdmin(cid) {
+      return hasActiveMembership(cid) &&
+        get(membershipDocPath(cid)).data.role == 'admin';
+    }
+
     function isActiveCompanyMember(cid) {
       return isAuthenticated() && (
         isSuperAdmin() ||
-        (callerExists() && isActiveMemberData(callerData(), cid))
+        (callerExists() && isActiveMemberData(callerData(), cid)) ||
+        (isNotDisabledCaller() && (hasActiveMembership(cid) || ownsCompany(cid)))
       );
     }
 
     function isCompanyAdmin(cid) {
       return isAuthenticated() && (
         isSuperAdmin() ||
-        (callerExists() && isActiveAdminData(callerData(), cid))
+        (callerExists() && isActiveAdminData(callerData(), cid)) ||
+        (isNotDisabledCaller() && (isActiveMembershipAdmin(cid) || ownsCompany(cid)))
       );
     }
 
     function targetUserBelongsToCompany(uid, cid) {
-      return exists(/databases/$(database)/documents/users/$(uid)) &&
-        hasSameCompany(get(/databases/$(database)/documents/users/$(uid)).data, cid);
+      return (
+        exists(/databases/$(database)/documents/users/$(uid)) &&
+        hasSameCompany(get(/databases/$(database)/documents/users/$(uid)).data, cid)
+      ) || (
+        exists(/databases/$(database)/documents/company_memberships/$(cid + '_' + uid)) &&
+        get(/databases/$(database)/documents/company_memberships/$(cid + '_' + uid)).data.status == 'active' &&
+        get(/databases/$(database)/documents/company_memberships/$(cid + '_' + uid)).data.companyId == cid
+      ) || (
+        cid is string &&
+        cid.size() > 0 &&
+        exists(/databases/$(database)/documents/companies/$(cid)) &&
+        get(/databases/$(database)/documents/companies/$(cid)).data.ownerId == uid
+      );
     }
 
     function ownsCompany(cid) {
@@ -228,7 +264,7 @@ service cloud.firestore {
     }
 
     function isOwnerMigration(newData, oldData, u) {
-      return isActiveAdminData(u, oldData.companyId) &&
+      return isCompanyAdmin(oldData.companyId) &&
         ownsCompany(oldData.companyId) &&
         ownsCompany(newData.companyId) &&
         newData.diff(oldData).affectedKeys().hasOnly(['companyId']);
@@ -268,17 +304,26 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isEffectiveAdminInCompany(cid, u) {
+      return (u != null && isActiveAdminData(u, cid)) ||
+        (isNotDisabledCaller() && (isActiveMembershipAdmin(cid) || ownsCompany(cid)));
+    }
+
     function canActData(reqData, u) {
-      return (reqData.currentStepAllowAdminOverride == true && u.role == 'admin') ||
+      let cid = reqData.companyId;
+      let isAdminHere = isEffectiveAdminInCompany(cid, u);
+      return (reqData.currentStepAllowAdminOverride == true && isAdminHere) ||
         ('currentStepSpecificUserId' in reqData &&
          reqData.currentStepSpecificUserId is string &&
          reqData.currentStepSpecificUserId == request.auth.uid) ||
-        (reqData.currentStepRole == 'admin' && u.role == 'admin') ||
-        ('workflowRoles' in u && u.workflowRoles is list && reqData.currentStepRole in u.workflowRoles);
+        (reqData.currentStepRole == 'admin' && isAdminHere) ||
+        (u != null && hasSameCompany(u, cid) && 'workflowRoles' in u && u.workflowRoles is list && reqData.currentStepRole in u.workflowRoles) ||
+        (hasActiveMembership(cid) && 'workflowRoles' in get(membershipDocPath(cid)).data && get(membershipDocPath(cid)).data.workflowRoles is list && reqData.currentStepRole in get(membershipDocPath(cid)).data.workflowRoles);
     }
 
     function isValidRequestDecision(newData, oldData, u) {
       let keys = newData.diff(oldData).affectedKeys();
+      let isAdminHere = isEffectiveAdminInCompany(oldData.companyId, u);
       return keys.hasOnly([
           'status', 'currentStepIndex', 'currentStepTitle', 'currentStepRole',
           'currentStepSpecificUserId', 'currentStepAllowAdminOverride', 'steps',
@@ -288,7 +333,7 @@ service cloud.firestore {
           (
             newData.status == 'cancelled' &&
             newData.currentStepIndex == -1 &&
-            (oldData.requesterId == request.auth.uid || u.role == 'admin')
+            (oldData.requesterId == request.auth.uid || isAdminHere)
           ) ||
           (
             oldData.status == 'pending' &&
@@ -353,7 +398,8 @@ service cloud.firestore {
     }
 
     function isValidRequestUpdateForUser(newData, oldData, u) {
-      return isActiveMemberData(u, oldData.companyId) && (
+      let isAdminHere = isEffectiveAdminInCompany(oldData.companyId, u);
+      return isActiveCompanyMember(oldData.companyId) && (
         isOwnerMigration(newData, oldData, u) ||
         (
           oldData.status in ['pending', 'returned'] &&
@@ -370,7 +416,7 @@ service cloud.firestore {
           (
             (
               oldData.status == 'pending' &&
-              u.role == 'admin' &&
+              isAdminHere &&
               newData.status == oldData.status &&
               newData.currentStepIndex == oldData.currentStepIndex &&
               newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'steps', 'currentStepSpecificUserId', 'updatedAt']) &&
@@ -385,7 +431,8 @@ service cloud.firestore {
 
     function isValidMaterialExtrasForUser(newData, oldData, u) {
       let keys = newData.diff(oldData).affectedKeys();
-      return isActiveMemberData(u, oldData.companyId) &&
+      let isAdminHere = isEffectiveAdminInCompany(oldData.companyId, u);
+      return isActiveCompanyMember(oldData.companyId) &&
         newData.companyId == oldData.companyId &&
         newData.requesterId == oldData.requesterId &&
         newData.category == oldData.category &&
@@ -401,14 +448,14 @@ service cloud.firestore {
           ) ||
           (
             oldData.status in ['pending', 'approved'] &&
-            u.role == 'admin' &&
+            isAdminHere &&
             keys.hasOnly(['isSingleSource', 'singleSourceReason', 'singleSourceByUid', 'singleSourceByName', 'singleSourceAt', 'updatedAt']) &&
             newData.isSingleSource is bool &&
             (!('singleSourceReason' in newData) || (newData.singleSourceReason is string && newData.singleSourceReason.size() <= 500))
           ) ||
           (
             oldData.status == 'approved' &&
-            (u.role == 'admin' || isActivePurchaseRepData(u, oldData.companyId)) &&
+            (isAdminHere || isActivePurchaseRepData(u, oldData.companyId)) &&
             keys.hasOnly(['invoice', 'updatedAt']) &&
             newData.invoice is map
           )
@@ -524,31 +571,23 @@ service cloud.firestore {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         request.auth.uid == id ||
+        isActiveCompanyMember(resource.data.companyId) ||
         (
           callerExists() &&
-          (
-            isActiveMemberData(callerData(), resource.data.companyId) ||
-            (
-              isPendingData(callerData()) &&
-              hasSameCompany(callerData(), resource.data.companyId) &&
-              resource.data.role == 'admin'
-            )
-          )
+          isPendingData(callerData()) &&
+          hasSameCompany(callerData(), resource.data.companyId) &&
+          resource.data.role == 'admin'
         )
       );
 
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
+        isActiveCompanyMember(resource.data.companyId) ||
         (
           callerExists() &&
-          (
-            isActiveMemberData(callerData(), resource.data.companyId) ||
-            (
-              isPendingData(callerData()) &&
-              hasSameCompany(callerData(), resource.data.companyId) &&
-              resource.data.role == 'admin'
-            )
-          )
+          isPendingData(callerData()) &&
+          hasSameCompany(callerData(), resource.data.companyId) &&
+          resource.data.role == 'admin'
         )
       );
 
@@ -712,18 +751,16 @@ service cloud.firestore {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         (
-          callerExists() &&
-          isActiveMemberData(callerData(), resource.data.companyId) &&
-          (resource.data.userId == request.auth.uid || callerData().role == 'admin')
+          isActiveCompanyMember(resource.data.companyId) &&
+          (resource.data.userId == request.auth.uid || isCompanyAdmin(resource.data.companyId))
         )
       );
 
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
         (
-          callerExists() &&
-          isActiveMemberData(callerData(), resource.data.companyId) &&
-          (resource.data.userId == request.auth.uid || callerData().role == 'admin')
+          isActiveCompanyMember(resource.data.companyId) &&
+          (resource.data.userId == request.auth.uid || isCompanyAdmin(resource.data.companyId))
         )
       );
 
@@ -744,8 +781,7 @@ service cloud.firestore {
       allow update: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         (
-          callerExists() &&
-          isActiveMemberData(callerData(), resource.data.companyId) &&
+          isActiveCompanyMember(resource.data.companyId) &&
           (
             (
               resource.data.userId == request.auth.uid &&
@@ -773,7 +809,7 @@ service cloud.firestore {
               )
             ) ||
             (
-              callerData().role == 'admin' &&
+              isCompanyAdmin(resource.data.companyId) &&
               (
                 (
                   request.resource.data.userId == resource.data.userId &&
@@ -781,7 +817,7 @@ service cloud.firestore {
                   request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkIn', 'checkOut', 'duration', 'needsReview', 'autoClosed', 'checkOutLocation']) &&
                   (!('duration' in request.resource.data) || (request.resource.data.duration is number && request.resource.data.duration >= 0))
                 ) ||
-                isOwnerMigration(request.resource.data, resource.data, callerData())
+                (callerExists() && isOwnerMigration(request.resource.data, resource.data, callerData()))
               )
             )
           )
@@ -833,7 +869,7 @@ service cloud.firestore {
     match /settings/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
-        (resource == null && callerExists() && isActiveData(callerData()) && 'companyId' in callerData() && id == 'config_' + callerData().companyId) ||
+        (resource == null && id.size() > 7 && id[0:7] == 'config_' && isActiveCompanyMember(id[7:id.size()])) ||
         (resource != null && isActiveCompanyMember(resource.data.companyId))
       );
       allow list: if isActiveCompanyMember(resource.data.companyId);
@@ -916,7 +952,8 @@ service cloud.firestore {
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
         resource.data.ownerId == request.auth.uid ||
-        (callerExists() && hasSameCompany(callerData(), id))
+        (callerExists() && hasSameCompany(callerData(), id)) ||
+        hasActiveMembership(id)
       );
 
       // Commercial company creation is restricted exclusively to server-side Admin SDK
@@ -964,8 +1001,7 @@ service cloud.firestore {
       allow update: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         (
-          callerExists() &&
-          isActiveAdminData(callerData(), resource.data.companyId) &&
+          isCompanyAdmin(resource.data.companyId) &&
           (
             (
               isValidWorkflowDoc(request.resource.data) &&
@@ -973,7 +1009,7 @@ service cloud.firestore {
               request.resource.data.createdAt == resource.data.createdAt &&
               request.resource.data.updatedAt == request.time
             ) ||
-            isOwnerMigration(request.resource.data, resource.data, callerData())
+            (callerExists() && isOwnerMigration(request.resource.data, resource.data, callerData()))
           )
         )
       );
@@ -985,24 +1021,22 @@ service cloud.firestore {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         (
-          callerExists() &&
-          isActiveMemberData(callerData(), resource.data.companyId) &&
+          isActiveCompanyMember(resource.data.companyId) &&
           (
             resource.data.requesterId == request.auth.uid ||
             request.auth.uid in resource.data.viewerUids ||
-            callerData().role == 'admin'
+            isCompanyAdmin(resource.data.companyId)
           )
         )
       );
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
         (
-          callerExists() &&
-          isActiveMemberData(callerData(), resource.data.companyId) &&
+          isActiveCompanyMember(resource.data.companyId) &&
           (
             resource.data.requesterId == request.auth.uid ||
             request.auth.uid in resource.data.viewerUids ||
-            callerData().role == 'admin'
+            isCompanyAdmin(resource.data.companyId)
           )
         )
       );
@@ -1036,26 +1070,24 @@ service cloud.firestore {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         (
-          callerExists() &&
-          isActiveMemberData(callerData(), resource.data.companyId) &&
+          isActiveCompanyMember(resource.data.companyId) &&
           (
             resource.data.requesterId == request.auth.uid ||
             request.auth.uid in resource.data.viewerUids ||
-            callerData().role == 'admin' ||
-            isActivePurchaseRepData(callerData(), resource.data.companyId)
+            isCompanyAdmin(resource.data.companyId) ||
+            (callerExists() && isActivePurchaseRepData(callerData(), resource.data.companyId))
           )
         )
       );
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
         (
-          callerExists() &&
-          isActiveMemberData(callerData(), resource.data.companyId) &&
+          isActiveCompanyMember(resource.data.companyId) &&
           (
             resource.data.requesterId == request.auth.uid ||
             request.auth.uid in resource.data.viewerUids ||
-            callerData().role == 'admin' ||
-            isActivePurchaseRepData(callerData(), resource.data.companyId)
+            isCompanyAdmin(resource.data.companyId) ||
+            (callerExists() && isActivePurchaseRepData(callerData(), resource.data.companyId))
           )
         )
       );
@@ -1105,39 +1137,38 @@ service cloud.firestore {
     match /notifications/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
-        (resource.data.recipientUid == request.auth.uid && callerExists() && hasSameCompany(callerData(), resource.data.companyId))
+        (resource.data.recipientUid == request.auth.uid && isActiveCompanyMember(resource.data.companyId))
       );
       allow list: if isAuthenticated() && (
         isSuperAdmin() ||
-        (resource.data.recipientUid == request.auth.uid && callerExists() && hasSameCompany(callerData(), resource.data.companyId))
+        (resource.data.recipientUid == request.auth.uid && isActiveCompanyMember(resource.data.companyId))
       );
       allow create: if isValidId(id) &&
         isAuthenticated() &&
         isValidNotificationCreate(request.resource.data) &&
-        callerExists() &&
-        hasSameCompany(callerData(), request.resource.data.companyId) &&
-        exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid)) &&
-        get(/databases/$(database)/documents/users/$(request.resource.data.recipientUid)).data.companyId == request.resource.data.companyId &&
+        targetUserBelongsToCompany(request.resource.data.recipientUid, request.resource.data.companyId) &&
         (
-          isActiveData(callerData()) ||
+          isActiveCompanyMember(request.resource.data.companyId) ||
           (
+            callerExists() &&
+            hasSameCompany(callerData(), request.resource.data.companyId) &&
             isPendingData(callerData()) &&
             request.resource.data.type == 'account_activation_needed' &&
             request.resource.data.requestId == request.auth.uid &&
+            exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid)) &&
             get(/databases/$(database)/documents/users/$(request.resource.data.recipientUid)).data.role == 'admin'
           )
         );
       allow update: if isValidId(id) &&
         isAuthenticated() &&
         resource.data.recipientUid == request.auth.uid &&
-        callerExists() &&
-        hasSameCompany(callerData(), resource.data.companyId) &&
+        isActiveCompanyMember(resource.data.companyId) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']) &&
         request.resource.data.read is bool &&
         (!('readAt' in request.resource.data) || request.resource.data.readAt == request.time);
       allow delete: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
-        (resource.data.recipientUid == request.auth.uid && callerExists() && hasSameCompany(callerData(), resource.data.companyId))
+        (resource.data.recipientUid == request.auth.uid && isActiveCompanyMember(resource.data.companyId))
       );
     }
 
@@ -1176,10 +1207,7 @@ service cloud.firestore {
     match /request_sequences/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
-        (resource == null && callerExists() && isActiveData(callerData()) && 'companyId' in callerData() && (
-          id == callerData().companyId + '_employee' ||
-          id == callerData().companyId + '_material'
-        )) ||
+        (resource == null && id.size() > 9 && (id[id.size()-9:id.size()] == '_employee' || id[id.size()-9:id.size()] == '_material') && isActiveCompanyMember(id[0:id.size()-9])) ||
         (resource != null && isActiveCompanyMember(resource.data.companyId))
       );
       allow list: if isActiveCompanyMember(resource.data.companyId);
@@ -1272,6 +1300,24 @@ service cloud.firestore {
 
     match /billing_audit_logs/{id} {
       allow read, write: if false;
+    }
+
+    // Company-scoped multi-tenant memberships (server Admin SDK writes only)
+    match /company_memberships/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource == null && id.matches('^.+_' + request.auth.uid + '$')) ||
+        (resource != null && (
+          resource.data.userId == request.auth.uid ||
+          isCompanyAdmin(resource.data.companyId)
+        ))
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        isCompanyAdmin(resource.data.companyId)
+      );
+      allow write: if false;
     }
 
     match /config/{docId} {

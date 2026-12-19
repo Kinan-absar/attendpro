@@ -88,10 +88,52 @@ export interface PlatformOverviewResponse {
 }
 
 class SaasApiClient {
+  private async waitForAuthToken(forceRefresh = false): Promise<{ token: string | null; reason?: 'signed_out' | 'token_error'; errorMessage?: string }> {
+    try {
+      if (typeof (auth as any).authStateReady === 'function') {
+        await (auth as any).authStateReady();
+      }
+    } catch {
+      // Proceed to inspect auth.currentUser directly
+    }
+
+    const user = auth.currentUser;
+    if (!user) {
+      return { token: null, reason: 'signed_out' };
+    }
+
+    try {
+      const token = await user.getIdToken(forceRefresh);
+      if (!token) {
+        return { token: null, reason: 'token_error', errorMessage: 'Unable to obtain a valid session token.' };
+      }
+      return { token };
+    } catch (err: any) {
+      if (!forceRefresh) {
+        try {
+          const retryToken = await user.getIdToken(true);
+          if (retryToken) return { token: retryToken };
+        } catch (retryErr: any) {
+          return {
+            token: null,
+            reason: 'token_error',
+            errorMessage: retryErr?.message || err?.message || 'Session token refresh failed.',
+          };
+        }
+      }
+      return {
+        token: null,
+        reason: 'token_error',
+        errorMessage: err?.message || 'Session token refresh failed.',
+      };
+    }
+  }
+
   private async request<T>(
     path: string,
     init: RequestInit = {},
-    opts?: { authRequired?: boolean; includeOptionalAuth?: boolean }
+    opts?: { authRequired?: boolean; includeOptionalAuth?: boolean },
+    isRetry = false
   ): Promise<T> {
     const headers = new Headers(init.headers || {});
     if (init.body && !headers.has('Content-Type')) {
@@ -99,12 +141,19 @@ class SaasApiClient {
     }
 
     if (opts?.authRequired || opts?.includeOptionalAuth) {
-      const token = await auth.currentUser?.getIdToken().catch(() => null);
-      if (token) {
-        headers.set('X-Firebase-Auth', token);
-        headers.set('Authorization', `Bearer ${token}`);
+      const tokenResult = await this.waitForAuthToken(isRetry);
+      if (tokenResult.token) {
+        headers.set('X-Firebase-Auth', tokenResult.token);
+        headers.set('Authorization', `Bearer ${tokenResult.token}`);
       } else if (opts?.authRequired) {
-        throw new Error('Authentication required.');
+        const err: any = new Error(
+          tokenResult.reason === 'token_error'
+            ? `Your login session could not be refreshed (${tokenResult.errorMessage}). Please sign in again.`
+            : 'Your session has expired. Please sign in again to access billing.'
+        );
+        err.status = 401;
+        err.code = tokenResult.reason === 'token_error' ? 'TOKEN_REFRESH_FAILED' : 'AUTH_REQUIRED';
+        throw err;
       }
     }
 
@@ -117,6 +166,11 @@ class SaasApiClient {
       } catch {
         data = null;
       }
+    }
+
+    // Retry once on HTTP 401 with a freshly refreshed Firebase ID token
+    if (resp.status === 401 && opts?.authRequired && !isRetry && auth.currentUser) {
+      return this.request<T>(path, init, opts, true);
     }
 
     if (!resp.ok) {
@@ -138,6 +192,7 @@ class SaasApiClient {
     companyName: string;
     ownerName: string;
     ownerEmail: string;
+    password?: string;
     country: string;
     preferredLanguage: 'en' | 'ar';
     planId: PlanId;
@@ -155,8 +210,25 @@ class SaasApiClient {
       companyName: string;
       ownerEmail: string;
       existingAccountFound: boolean;
+      authAccountCreated: boolean;
       requiresLoginToLink: boolean;
-    }>('/api/billing/checkout-intent', {
+    }>(
+      '/api/billing/checkout-intent',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      { includeOptionalAuth: true }
+    );
+  }
+
+  requestActivation(payload: { email: string; companyId?: string }) {
+    return this.request<{
+      ok: boolean;
+      message: string;
+      emailDelivered: boolean;
+      useClientResetFallback: boolean;
+    }>('/api/billing/request-activation', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -373,6 +445,25 @@ class SaasApiClient {
     return this.request<{ ok: boolean; subscription: SubscriptionRecord }>(
       '/api/platform/seed-absar-internal',
       { method: 'POST' },
+      { authRequired: true }
+    );
+  }
+
+  repairCompany(companyId: string, apply = false) {
+    return this.request<{
+      companyId: string;
+      dryRun: boolean;
+      applied: boolean;
+      checks: Record<string, boolean>;
+      plannedFixes: string[];
+      appliedFixes: string[];
+      warnings: string[];
+    }>(
+      '/api/platform/repair-company',
+      {
+        method: 'POST',
+        body: JSON.stringify({ companyId, apply }),
+      },
       { authRequired: true }
     );
   }

@@ -352,7 +352,7 @@ const App: React.FC = () => {
   }, [user]);
 
   useEffect(() => {
-    dataService.initAuth((u) => {
+    return dataService.initAuth((u) => {
       setUser(u);
       setStatusFeedback(null);
       setLoading(false);

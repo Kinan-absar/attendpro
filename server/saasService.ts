@@ -21,7 +21,9 @@ import {
   buildAbsarInternalSubscription,
   calculateGracePeriodEnd,
   calculatePaidThrough,
+  canonicalCompanyCodeKey,
   generateCompanyCode,
+  getCompanyMembershipDocId,
   getPlan,
   getPlanMonthlyEquivalentUsd,
   getPlanPriceUsd,
@@ -33,6 +35,7 @@ import {
   isValidBillingInterval,
   isValidPlanId,
   normalizeCompanyCode,
+  resolveMatchingCompanyId,
   sanitizeStatus,
   seatLimitErrorMessage,
 } from '../utils/saasPlans.js';
@@ -40,6 +43,7 @@ import {
   renderBillingLifecycleEmail,
   renderWelcomeActivationEmail,
 } from '../utils/saasEmails.js';
+import { buildDefaultWorkflowSeeds } from '../utils/workflowEngine.js';
 import type { PayPalClientLike } from './paypalClient.js';
 
 export interface AuthAdminLike {
@@ -618,6 +622,9 @@ export class SaasService {
       const compRef = this.db.collection('companies').doc(cid);
       const userRef = this.db.collection('users').doc(createdAuthUid);
       const privRef = this.db.collection('employee_private').doc(createdAuthUid);
+      const membershipRef = this.db
+        .collection('company_memberships')
+        .doc(getCompanyMembershipDocId(cid, createdAuthUid));
       const usersQuery = this.db.collection('users').where('companyId', '==', cid);
 
       const finalActiveCount = await this.db.runTransaction(async (tx) => {
@@ -635,6 +642,17 @@ export class SaasService {
 
         tx.set(userRef, publicProfile);
         tx.set(privRef, privateProfile);
+        tx.set(membershipRef, {
+          id: getCompanyMembershipDocId(cid, createdAuthUid),
+          companyId: cid,
+          userId: createdAuthUid,
+          role: publicProfile.role,
+          status: resolvedActivation,
+          isOwner: false,
+          workflowRoles: publicProfile.workflowRoles,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
 
         if (compSnap.exists) {
           tx.update(compRef, {
@@ -871,19 +889,23 @@ export class SaasService {
     companyName: unknown;
     ownerName: unknown;
     ownerEmail: unknown;
+    password?: unknown;
     country: unknown;
     preferredLanguage?: unknown;
     planId: unknown;
     billingInterval: unknown;
     acceptedTerms: unknown;
     acceptedPrivacy: unknown;
+    authenticatedUid?: string | null;
+    authenticatedEmail?: string | null;
     // Intentionally ignore any client-supplied price/limit/status/companyId!
-  }): Promise<{ intent: CheckoutIntent; existingAccountFound: boolean }> {
+  }): Promise<{ intent: CheckoutIntent; existingAccountFound: boolean; authAccountCreated: boolean }> {
     const companyName = String(input.companyName || '').trim().slice(0, 120);
     const ownerName = String(input.ownerName || '').trim().slice(0, 120);
     const ownerEmail = String(input.ownerEmail || '').trim().toLowerCase().slice(0, 200);
     const country = String(input.country || '').trim().slice(0, 80);
     const preferredLanguage: 'en' | 'ar' = input.preferredLanguage === 'ar' ? 'ar' : 'en';
+    const rawPassword = typeof input.password === 'string' ? input.password : '';
 
     if (companyName.length < 2) {
       throw new SaasServiceError('Company name must be at least 2 characters.', 400, 'INVALID_COMPANY_NAME');
@@ -915,7 +937,7 @@ export class SaasService {
     const plan = getPlan(input.planId);
     const amountUsd = getPlanPriceUsd(input.planId, input.billingInterval);
 
-    // Check existing Firebase Auth account safely so we never duplicate accounts
+    // Check existing Firebase Auth account safely so we never duplicate accounts or overwrite passwords
     let existingAuthUid: string | null = null;
     if (this.auth) {
       try {
@@ -926,6 +948,60 @@ export class SaasService {
       } catch (err: any) {
         if (!mapAuthNotFound(err)) {
           console.warn('[SaaS] Auth lookup warning during checkout intent:', err?.message || err);
+        }
+      }
+    }
+
+    const isCallerSameExistingUser = Boolean(
+      existingAuthUid && input.authenticatedUid && input.authenticatedUid === existingAuthUid
+    );
+
+    // For brand-new emails with a chosen password, create the Auth account directly in Firebase Auth.
+    // Passwords are NEVER persisted in Firestore, checkout_intents, logs, or emails.
+    let pendingOwnerUid: string | null = null;
+    let authAccountCreated = false;
+    if (!existingAuthUid && rawPassword) {
+      if (rawPassword.length < 8) {
+        throw new SaasServiceError(
+          'Password must be at least 8 characters long.',
+          400,
+          'WEAK_PASSWORD'
+        );
+      }
+      if (rawPassword.length > 128) {
+        throw new SaasServiceError(
+          'Password must be 128 characters or fewer.',
+          400,
+          'INVALID_PASSWORD'
+        );
+      }
+      if (!this.auth) {
+        throw new SaasServiceError(
+          'Account registration service is temporarily unavailable.',
+          503,
+          'ADMIN_AUTH_UNAVAILABLE'
+        );
+      }
+      try {
+        const created = await this.auth.createUser({
+          email: ownerEmail,
+          password: rawPassword,
+          displayName: ownerName,
+          emailVerified: false,
+        });
+        pendingOwnerUid = created.uid;
+        authAccountCreated = true;
+      } catch (createErr: any) {
+        const code = String(createErr?.code || createErr?.errorInfo?.code || '');
+        if (code.includes('email-already-exists')) {
+          const existing = await this.auth.getUserByEmail(ownerEmail);
+          existingAuthUid = existing.uid;
+        } else {
+          throw new SaasServiceError(
+            createErr?.message || 'Unable to create your login account. Please try again.',
+            400,
+            'AUTH_CREATE_FAILED'
+          );
         }
       }
     }
@@ -942,6 +1018,8 @@ export class SaasService {
     const nowIso = now.toISOString();
     const expiresAt = new Date(now.getTime() + CHECKOUT_INTENT_TTL_HOURS * 3_600_000).toISOString();
     const id = makeIntentId();
+
+    const requiresLoginToLink = Boolean(existingAuthUid && !isCallerSameExistingUser);
 
     const intent: CheckoutIntent = {
       id,
@@ -960,7 +1038,9 @@ export class SaasService {
       acceptedTermsAt: nowIso,
       acceptedPrivacy: true,
       existingAuthUid,
-      requiresLoginToLink: Boolean(existingAuthUid),
+      pendingOwnerUid,
+      authAccountCreated,
+      requiresLoginToLink,
       paypalSubscriptionId: null,
       paypalPlanId: null,
       approvalUrl: null,
@@ -982,7 +1062,7 @@ export class SaasService {
       intentId: id,
       companyId: null,
       action: 'checkout_intent_created',
-      actorUid: existingAuthUid || 'anonymous_prospect',
+      actorUid: pendingOwnerUid || existingAuthUid || 'anonymous_prospect',
       actorEmail: ownerEmail,
       actorType: 'system',
       details: {
@@ -991,12 +1071,14 @@ export class SaasService {
         amountUsd,
         maxActiveUsers: plan.maxActiveUsers,
         existingAccountFound: Boolean(existingAuthUid),
+        authAccountCreated,
       },
     });
 
     return {
       intent,
       existingAccountFound: Boolean(existingAuthUid),
+      authAccountCreated,
     };
   }
 
@@ -1447,8 +1529,8 @@ export class SaasService {
 
     try {
       // 1. Resolve or create owner Firebase Auth user (never store or email plaintext password!)
-      let ownerUid = intent.provisionedOwnerUid || intent.existingAuthUid || '';
-      let isNewAuthUser = false;
+      let ownerUid = intent.provisionedOwnerUid || intent.pendingOwnerUid || intent.existingAuthUid || '';
+      let isNewAuthUser = Boolean(intent.authAccountCreated);
 
       if (!ownerUid) {
         if (!this.auth) {
@@ -1482,7 +1564,7 @@ export class SaasService {
         }
       }
 
-      // 2. Create/update Company, Subscription, Owner Profile, Employee Private, and Transaction
+      // 2. Create/update Company, Subscription, Owner Profile, Membership, Private Profile, Settings, Default Workflows, and Transaction
       const subRecord: SubscriptionRecord = {
         companyId,
         companyName: intent.companyName,
@@ -1563,6 +1645,30 @@ export class SaasService {
       await this.db.collection('subscriptions').doc(companyId).set(subRecord);
       await this.db.collection('billing_transactions').doc(txDocId).set(billingTx);
 
+      const ownerWorkflowRoles: Array<'admin' | 'hr_manager' | 'finance_manager' | 'ceo'> = [
+        'admin',
+        'hr_manager',
+        'finance_manager',
+        'ceo',
+      ];
+
+      // Always create deterministic company-scoped admin membership for the owner
+      const membershipId = getCompanyMembershipDocId(companyId, ownerUid);
+      await this.db.collection('company_memberships').doc(membershipId).set(
+        {
+          id: membershipId,
+          companyId,
+          userId: ownerUid,
+          role: 'admin',
+          status: 'active',
+          isOwner: true,
+          workflowRoles: ownerWorkflowRoles,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+
       const userRef = this.db.collection('users').doc(ownerUid);
       const existingUserSnap = await userRef.get();
       if (!existingUserSnap.exists) {
@@ -1572,7 +1678,7 @@ export class SaasService {
           employeeId: 'OWN-001',
           department: 'Management',
           role: 'admin',
-          workflowRoles: ['admin', 'hr_manager', 'finance_manager', 'ceo'],
+          workflowRoles: ownerWorkflowRoles,
           disabled: false,
           activationStatus: 'active',
           company: intent.companyName,
@@ -1581,7 +1687,8 @@ export class SaasService {
           avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(intent.ownerName)}&background=142D4E&color=ffffff`,
         });
       } else {
-        // Multi-company support: grant authorized access to the newly purchased company without erasing existing company
+        // Multi-company isolation: NEVER overwrite existing Company A role/companyId;
+        // only fill primary companyId if empty, and grant authorized access to the new company.
         const existingUserData = existingUserSnap.data() || {};
         const prevAllowed = Array.isArray(existingUserData.allowedCompanies)
           ? existingUserData.allowedCompanies
@@ -1589,12 +1696,18 @@ export class SaasService {
             ? [existingUserData.companyId]
             : [];
         const nextAllowed = Array.from(new Set([...prevAllowed, companyId]));
-        await userRef.set(
-          {
-            allowedCompanies: nextAllowed,
-          },
-          { merge: true }
-        );
+        const patch: Record<string, any> = {
+          allowedCompanies: nextAllowed,
+        };
+        if (!existingUserData.companyId) {
+          patch.companyId = companyId;
+          patch.company = intent.companyName;
+          patch.role = 'admin';
+          patch.workflowRoles = ownerWorkflowRoles;
+          patch.disabled = false;
+          patch.activationStatus = 'active';
+        }
+        await userRef.set(patch, { merge: true });
       }
 
       const privRef = this.db.collection('employee_private').doc(ownerUid);
@@ -1612,12 +1725,43 @@ export class SaasService {
         });
       }
 
+      // Initialize default company settings if missing (idempotent)
+      const settingsRef = this.db.collection('settings').doc(`config_${companyId}`);
+      const settingsSnap = await settingsRef.get();
+      if (!settingsSnap.exists) {
+        await settingsRef.set({
+          companyId,
+          standardHours: 240,
+          reportFromDate: '',
+          reportToDate: '',
+        });
+      }
+
+      // Initialize default approval workflows if company has none (idempotent deterministic IDs)
+      const wfExistingSnap = await this.db
+        .collection('approval_workflows')
+        .where('companyId', '==', companyId)
+        .get();
+      if (wfExistingSnap.empty) {
+        const seeds = buildDefaultWorkflowSeeds(companyId, ownerUid);
+        const seedTs = Timestamp.fromDate(this.now());
+        for (let i = 0; i < seeds.length; i++) {
+          const wfId = `wf_default_${companyId}_${i + 1}`;
+          await this.db.collection('approval_workflows').doc(wfId).set({
+            ...seeds[i],
+            createdAt: seedTs,
+            updatedAt: seedTs,
+          });
+        }
+      }
+
       // 3. Send password-setup / welcome activation email (NEVER plaintext passwords!)
       let activationEmailSent = false;
       let activationEmailError: string | null = null;
       try {
         let setupLink: string | null = null;
-        if (isNewAuthUser && this.auth) {
+        // Skip reset link if buyer already set their password during checkout
+        if (isNewAuthUser && !intent.authAccountCreated && this.auth) {
           setupLink = await this.auth.generatePasswordResetLink(intent.ownerEmail, {
             url: `${params.appOrigin}/#/login`,
           });
@@ -2848,5 +2992,448 @@ export class SaasService {
     });
 
     return updated;
+  }
+
+  /**
+   * Sends a secure TeamFlow password-setup link to an already-paid (or existing) account.
+   * Always returns a generic success message to prevent email enumeration.
+   */
+  async requestAccountActivation(params: {
+    email: string;
+    companyId?: string;
+    appOrigin: string;
+  }): Promise<{ ok: true; message: string; emailDelivered: boolean; useClientResetFallback: boolean }> {
+    const email = String(params.email || '').trim().toLowerCase();
+    const genericMessage =
+      'If an account exists for that email address, a secure password-setup link has been sent. Please check your inbox and spam folder.';
+
+    if (!EMAIL_REGEX.test(email)) {
+      throw new SaasServiceError('Please enter a valid email address.', 400, 'INVALID_EMAIL');
+    }
+
+    if (!this.auth) {
+      return {
+        ok: true,
+        message: genericMessage,
+        emailDelivered: false,
+        useClientResetFallback: true,
+      };
+    }
+
+    try {
+      const authUser = await this.auth.getUserByEmail(email);
+      if (!authUser?.uid) {
+        return {
+          ok: true,
+          message: genericMessage,
+          emailDelivered: false,
+          useClientResetFallback: false,
+        };
+      }
+
+      // Resolve company context without disclosing existence if mismatched
+      const userSnap = await this.db.collection('users').doc(authUser.uid).get();
+      const userData = userSnap.exists ? userSnap.data() || {} : {};
+      let resolvedCompanyId = normalizeCompanyCode(userData.companyId || '');
+      let companyName = String(userData.company || resolvedCompanyId || 'TeamFlow Workspace');
+      let lang: 'en' | 'ar' = 'en';
+
+      if (params.companyId) {
+        const ownedSnap = await this.db
+          .collection('companies')
+          .where('ownerId', '==', authUser.uid)
+          .get();
+        const candidateIds = [
+          resolvedCompanyId,
+          ...(Array.isArray(userData.allowedCompanies) ? userData.allowedCompanies : []),
+          ...ownedSnap.docs.map((d) => d.id),
+        ];
+        const matched = resolveMatchingCompanyId(params.companyId, candidateIds);
+        if (matched) {
+          resolvedCompanyId = matched;
+        }
+      }
+
+      if (resolvedCompanyId) {
+        const compSnap = await this.db.collection('companies').doc(resolvedCompanyId).get();
+        if (compSnap.exists) {
+          const cd = compSnap.data() || {};
+          companyName = String(cd.name || cd.companyName || companyName);
+          if (cd.preferredLanguage === 'ar') lang = 'ar';
+        }
+      }
+
+      const setupLink = await this.auth.generatePasswordResetLink(email, {
+        url: `${params.appOrigin}/#/login`,
+      });
+
+      const subSnap = resolvedCompanyId
+        ? await this.db.collection('subscriptions').doc(resolvedCompanyId).get()
+        : null;
+      const subData = subSnap?.exists ? (subSnap.data() as SubscriptionRecord) : null;
+
+      const rendered = renderWelcomeActivationEmail({
+        lang,
+        ownerName: String(userData.name || authUser.email || email),
+        companyName,
+        companyId: resolvedCompanyId || 'TEAMFLOW',
+        planId: subData && subData.planId !== 'internal' ? subData.planId : 'starter',
+        billingInterval:
+          subData && subData.billingInterval !== 'internal' ? subData.billingInterval : 'monthly',
+        maxActiveUsers: Number(subData?.maxActiveUsers || 20),
+        loginUrl: `${params.appOrigin}/#/login`,
+        passwordSetupLink: setupLink,
+      });
+
+      const emailResult = await this.sendEmails({
+        recipients: [{ email, name: String(userData.name || '') || undefined }],
+        subject:
+          lang === 'ar'
+            ? `تعيين كلمة المرور لحسابك في تيم فلو — ${companyName}`
+            : `Set your TeamFlow password — ${companyName}`,
+        html: rendered.html,
+        text: rendered.text,
+      });
+
+      const delivered = emailResult.sent > 0;
+      await this.writeAuditLog({
+        companyId: resolvedCompanyId || null,
+        action: 'account_activation_link_requested',
+        actorUid: authUser.uid,
+        actorEmail: email,
+        actorType: 'system',
+        details: {
+          emailDelivered: delivered,
+          provider: emailResult.provider,
+        },
+      });
+
+      return {
+        ok: true,
+        message: genericMessage,
+        emailDelivered: delivered,
+        useClientResetFallback: !delivered,
+      };
+    } catch (err: any) {
+      if (mapAuthNotFound(err)) {
+        return {
+          ok: true,
+          message: genericMessage,
+          emailDelivered: false,
+          useClientResetFallback: false,
+        };
+      }
+      console.warn('[SaaS] Account activation email warning:', err?.message || err);
+      return {
+        ok: true,
+        message: genericMessage,
+        emailDelivered: false,
+        useClientResetFallback: true,
+      };
+    }
+  }
+
+  /**
+   * Idempotent, dry-run-by-default repair and verification for provisioned SaaS companies.
+   * Checks owner association, users/{uid}, allowedCompanies, company_memberships,
+   * employee_private, settings/config_{cid}, and default approval_workflows.
+   * NEVER deletes data or modifies financial records, subscriptions, or existing employees.
+   */
+  async repairCompanyWorkspace(params: {
+    companyId: string;
+    apply?: boolean;
+    actorUid?: string;
+    actorEmail?: string;
+  }): Promise<{
+    companyId: string;
+    dryRun: boolean;
+    applied: boolean;
+    checks: Record<string, boolean>;
+    plannedFixes: string[];
+    appliedFixes: string[];
+    warnings: string[];
+  }> {
+    const rawInput = String(params.companyId || '').trim();
+    if (!rawInput) {
+      throw new SaasServiceError('Missing companyId.', 400, 'INVALID_COMPANY');
+    }
+
+    const dryRun = params.apply !== true;
+    const nowIso = this.nowIso();
+    const plannedFixes: string[] = [];
+    const appliedFixes: string[] = [];
+    const warnings: string[] = [];
+
+    // Resolve exact stored company ID (handles hyphenless input like TFCODH06UW -> TFCO-DH06UW)
+    let resolvedCompanyId = normalizeCompanyCode(rawInput);
+    let compRef = this.db.collection('companies').doc(resolvedCompanyId);
+    let compSnap = await compRef.get();
+
+    if (!compSnap.exists) {
+      const targetKey = canonicalCompanyCodeKey(rawInput);
+      const allCompaniesSnap = await this.db.collection('companies').get();
+      const matchedDoc = allCompaniesSnap.docs.find(
+        (d) => canonicalCompanyCodeKey(d.id) === targetKey
+      );
+      if (matchedDoc) {
+        resolvedCompanyId = matchedDoc.id;
+        compRef = this.db.collection('companies').doc(resolvedCompanyId);
+        compSnap = matchedDoc;
+      }
+    }
+
+    if (!compSnap.exists) {
+      throw new SaasServiceError(`Company "${rawInput}" was not found.`, 404, 'COMPANY_NOT_FOUND');
+    }
+
+    const compData = compSnap.data() || {};
+    const companyName = String(compData.name || compData.companyName || resolvedCompanyId);
+    const ownerEmail = String(compData.ownerEmail || '').trim().toLowerCase();
+    let ownerUid = String(compData.ownerId || '').trim();
+
+    const subSnap = await this.db.collection('subscriptions').doc(resolvedCompanyId).get();
+    const subData = subSnap.exists ? (subSnap.data() as SubscriptionRecord) : null;
+
+    if (!ownerUid && subData?.ownerUid) {
+      ownerUid = String(subData.ownerUid).trim();
+    }
+    if (!ownerUid && ownerEmail && this.auth) {
+      try {
+        const authUser = await this.auth.getUserByEmail(ownerEmail);
+        ownerUid = authUser.uid;
+      } catch (err: any) {
+        if (!mapAuthNotFound(err)) {
+          warnings.push(`Auth lookup warning for ${ownerEmail}: ${err?.message || err}`);
+        }
+      }
+    }
+
+    const checks: Record<string, boolean> = {
+      companyExists: compSnap.exists,
+      hasOwnerId: Boolean(ownerUid),
+      subscriptionExists: subSnap.exists,
+      ownerUserExists: false,
+      ownerAllowedCompanyLinked: false,
+      ownerMembershipValid: false,
+      ownerPrivateProfileExists: false,
+      settingsDocExists: false,
+      workflowsExist: false,
+    };
+
+    if (!subSnap.exists) {
+      warnings.push(
+        `No subscriptions/${resolvedCompanyId} record exists. Financial/subscription records are not auto-invented by repair.`
+      );
+    }
+
+    if (!ownerUid) {
+      warnings.push(
+        `Unable to resolve owner UID for ${resolvedCompanyId}. Check companies/${resolvedCompanyId}.ownerId and ownerEmail.`
+      );
+      return {
+        companyId: resolvedCompanyId,
+        dryRun,
+        applied: false,
+        checks,
+        plannedFixes,
+        appliedFixes,
+        warnings,
+      };
+    }
+
+    const ownerWorkflowRoles: Array<'admin' | 'hr_manager' | 'finance_manager' | 'ceo'> = [
+      'admin',
+      'hr_manager',
+      'finance_manager',
+      'ceo',
+    ];
+
+    if (compData.ownerId !== ownerUid) {
+      plannedFixes.push(`Set companies/${resolvedCompanyId}.ownerId = "${ownerUid}"`);
+      if (!dryRun) {
+        await compRef.set({ ownerId: ownerUid, updatedAt: nowIso }, { merge: true });
+        appliedFixes.push(`Updated companies/${resolvedCompanyId}.ownerId`);
+      }
+    }
+
+    // 1. Check users/{ownerUid}
+    const userRef = this.db.collection('users').doc(ownerUid);
+    const userSnap = await userRef.get();
+    if (userSnap.exists) {
+      checks.ownerUserExists = true;
+      const uData = userSnap.data() || {};
+      const prevAllowed: string[] = Array.isArray(uData.allowedCompanies)
+        ? uData.allowedCompanies.map((c: any) => String(c))
+        : uData.companyId
+          ? [String(uData.companyId)]
+          : [];
+      const hasLinked = prevAllowed.some(
+        (c) => canonicalCompanyCodeKey(c) === canonicalCompanyCodeKey(resolvedCompanyId)
+      );
+      const needsExactId = !prevAllowed.includes(resolvedCompanyId);
+      checks.ownerAllowedCompanyLinked = hasLinked && !needsExactId;
+
+      const patch: Record<string, any> = {};
+      if (!uData.companyId) {
+        patch.companyId = resolvedCompanyId;
+        patch.company = companyName;
+        patch.role = 'admin';
+        patch.workflowRoles = ownerWorkflowRoles;
+        patch.disabled = false;
+        patch.activationStatus = 'active';
+      }
+      if (!hasLinked || needsExactId) {
+        patch.allowedCompanies = Array.from(new Set([...prevAllowed, resolvedCompanyId]));
+      }
+      if (Object.keys(patch).length > 0) {
+        plannedFixes.push(
+          `Merge users/${ownerUid} fields (${Object.keys(patch).join(', ')}) without altering any other company's role`
+        );
+        if (!dryRun) {
+          await userRef.set(patch, { merge: true });
+          appliedFixes.push(`Updated users/${ownerUid} (${Object.keys(patch).join(', ')})`);
+        }
+      }
+    } else {
+      plannedFixes.push(`Create active admin profile users/${ownerUid} for ${resolvedCompanyId}`);
+      if (!dryRun) {
+        await userRef.set({
+          email: ownerEmail || subData?.ownerEmail || '',
+          name: String(compData.ownerName || ownerEmail || 'Company Admin'),
+          employeeId: 'OWN-001',
+          department: 'Management',
+          role: 'admin',
+          workflowRoles: ownerWorkflowRoles,
+          disabled: false,
+          activationStatus: 'active',
+          company: companyName,
+          companyId: resolvedCompanyId,
+          allowedCompanies: [resolvedCompanyId],
+          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(String(compData.ownerName || 'Admin'))}&background=142D4E&color=ffffff`,
+        });
+        appliedFixes.push(`Created users/${ownerUid}`);
+      }
+    }
+
+    // 2. Check company_memberships/{companyId}_{ownerUid}
+    const membershipId = getCompanyMembershipDocId(resolvedCompanyId, ownerUid);
+    const membershipRef = this.db.collection('company_memberships').doc(membershipId);
+    const membershipSnap = await membershipRef.get();
+    const mData = membershipSnap.exists ? membershipSnap.data() || {} : null;
+    const isMembershipValid = Boolean(
+      mData &&
+        mData.companyId === resolvedCompanyId &&
+        mData.userId === ownerUid &&
+        mData.role === 'admin' &&
+        mData.status === 'active'
+    );
+    checks.ownerMembershipValid = isMembershipValid;
+    if (!isMembershipValid) {
+      plannedFixes.push(
+        `${membershipSnap.exists ? 'Update' : 'Create'} company_memberships/${membershipId} (role=admin, status=active, isOwner=true)`
+      );
+      if (!dryRun) {
+        await membershipRef.set(
+          {
+            id: membershipId,
+            companyId: resolvedCompanyId,
+            userId: ownerUid,
+            role: 'admin',
+            status: 'active',
+            isOwner: true,
+            workflowRoles: ownerWorkflowRoles,
+            createdAt: mData?.createdAt || nowIso,
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+        appliedFixes.push(`Ensured company_memberships/${membershipId}`);
+      }
+    }
+
+    // 3. Check employee_private/{ownerUid} (never overwrite existing payroll!)
+    const privRef = this.db.collection('employee_private').doc(ownerUid);
+    const privSnap = await privRef.get();
+    checks.ownerPrivateProfileExists = privSnap.exists;
+    if (!privSnap.exists) {
+      plannedFixes.push(`Create default employee_private/${ownerUid} for ${resolvedCompanyId}`);
+      if (!dryRun) {
+        await privRef.set({
+          userId: ownerUid,
+          companyId: resolvedCompanyId,
+          grossSalary: 0,
+          standardHours: 8,
+          disableOvertime: true,
+          disableDeductions: false,
+          isOnLeave: false,
+          updatedAt: nowIso,
+        });
+        appliedFixes.push(`Created employee_private/${ownerUid}`);
+      }
+    }
+
+    // 4. Check settings/config_{companyId}
+    const settingsRef = this.db.collection('settings').doc(`config_${resolvedCompanyId}`);
+    const settingsSnap = await settingsRef.get();
+    checks.settingsDocExists = settingsSnap.exists;
+    if (!settingsSnap.exists) {
+      plannedFixes.push(`Create default settings/config_${resolvedCompanyId}`);
+      if (!dryRun) {
+        await settingsRef.set({
+          companyId: resolvedCompanyId,
+          standardHours: 240,
+          reportFromDate: '',
+          reportToDate: '',
+        });
+        appliedFixes.push(`Created settings/config_${resolvedCompanyId}`);
+      }
+    }
+
+    // 5. Check default approval_workflows
+    const wfSnap = await this.db
+      .collection('approval_workflows')
+      .where('companyId', '==', resolvedCompanyId)
+      .get();
+    checks.workflowsExist = !wfSnap.empty;
+    if (wfSnap.empty) {
+      const seeds = buildDefaultWorkflowSeeds(resolvedCompanyId, ownerUid);
+      plannedFixes.push(`Seed ${seeds.length} default approval_workflows for ${resolvedCompanyId}`);
+      if (!dryRun) {
+        const seedTs = Timestamp.fromDate(this.now());
+        for (let i = 0; i < seeds.length; i++) {
+          const wfId = `wf_default_${resolvedCompanyId}_${i + 1}`;
+          await this.db.collection('approval_workflows').doc(wfId).set({
+            ...seeds[i],
+            createdAt: seedTs,
+            updatedAt: seedTs,
+          });
+        }
+        appliedFixes.push(`Seeded ${seeds.length} default approval_workflows`);
+      }
+    }
+
+    if (!dryRun && appliedFixes.length > 0) {
+      await this.writeAuditLog({
+        companyId: resolvedCompanyId,
+        action: 'company_workspace_repaired',
+        actorUid: params.actorUid || 'admin_script',
+        actorEmail: params.actorEmail || null,
+        actorType: params.actorUid ? 'platform_owner' : 'system',
+        details: {
+          appliedFixes,
+          warnings,
+        },
+      });
+    }
+
+    return {
+      companyId: resolvedCompanyId,
+      dryRun,
+      applied: !dryRun && appliedFixes.length > 0,
+      checks,
+      plannedFixes,
+      appliedFixes,
+      warnings,
+    };
   }
 }

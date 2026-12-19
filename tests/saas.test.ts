@@ -9,10 +9,13 @@ import {
   buildAbsarInternalSubscription,
   calculateGracePeriodEnd,
   calculatePaidThrough,
+  canonicalCompanyCodeKey,
+  getCompanyMembershipDocId,
   getPlan,
   getPlanPriceUsd,
   isSeatWithinLimit,
   isSubscriptionOperational,
+  resolveMatchingCompanyId,
 } from '../utils/saasPlans.js';
 import { SaasService, type AuthAdminLike } from '../server/saasService.js';
 import type { PayPalClientLike, PayPalSubscriptionDetails, PayPalTransactionItem } from '../server/paypalClient.js';
@@ -1207,4 +1210,386 @@ test('Strict initial payment verification rejects missing/bad custom_id, plan mi
   const ok = await svc.verifyCheckoutAndProvision({ intentId: intent.id, appOrigin: 'https://teamflow-absar.vercel.app', source: 'checkout_return' });
   assert.equal(ok.status, 'provisioned');
   assert.equal(db.countDocs('companies'), 1);
+});
+
+test('Company ID normalization resolves hyphenless input without renaming stored IDs', () => {
+  assert.equal(canonicalCompanyCodeKey('TFCO-DH06UW'), 'TFCODH06UW');
+  assert.equal(canonicalCompanyCodeKey('tfco-dh06uw'), 'TFCODH06UW');
+  assert.equal(canonicalCompanyCodeKey('TFCODH06UW'), 'TFCODH06UW');
+  assert.equal(
+    resolveMatchingCompanyId('TFCODH06UW', ['ABSAR', 'TFCO-DH06UW']),
+    'TFCO-DH06UW'
+  );
+  assert.equal(
+    resolveMatchingCompanyId('tfco_dh06uw', ['TFCO-DH06UW']),
+    'TFCO-DH06UW'
+  );
+  assert.equal(resolveMatchingCompanyId('OTHER-9999', ['ABSAR', 'TFCO-DH06UW']), null);
+});
+
+test('provisionVerifiedIntent creates complete isolated workspace including membership, settings, and default workflows', async () => {
+  const db = new InMemoryFirestore();
+  const pp = createMockPayPalClient();
+  const mockAuth = createMockAuth();
+  const sentEmails: any[] = [];
+  const svc = new SaasService({
+    db: db as any,
+    paypal: pp.client,
+    auth: mockAuth,
+    sendEmails: async (p) => {
+      sentEmails.push(p);
+      return { provider: 'resend', sent: p.recipients.length, failed: 0 };
+    },
+  });
+
+  // Track password passed to Auth.createUser (MUST never appear in Firestore!)
+  let receivedAuthPassword: string | undefined;
+  const origCreate = mockAuth.createUser;
+  mockAuth.createUser = async (props) => {
+    receivedAuthPassword = props.password;
+    return origCreate(props);
+  };
+
+  const created = await svc.createCheckoutIntent({
+    companyName: 'Alpha Build Co',
+    ownerName: 'Omar Owner',
+    ownerEmail: 'omar@alphabuild.test',
+    password: 'StrongPassword!123',
+    country: 'Saudi Arabia',
+    preferredLanguage: 'en',
+    planId: 'starter',
+    billingInterval: 'monthly',
+    acceptedTerms: true,
+    acceptedPrivacy: true,
+  });
+
+  assert.equal(created.authAccountCreated, true);
+  assert.equal(created.existingAccountFound, false);
+  assert.equal(receivedAuthPassword, 'StrongPassword!123');
+
+  // Verify NO plaintext password exists anywhere in checkout_intents or audit logs
+  const storedIntentJson = JSON.stringify(db.getDocData('checkout_intents', created.intent.id));
+  assert.equal(storedIntentJson.includes('StrongPassword!123'), false);
+  assert.equal(storedIntentJson.includes('"password"'), false);
+
+  const started = await svc.startPayPalCheckout({
+    intentId: created.intent.id,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+  });
+  const sub = pp.subs.get(started.paypalSubscriptionId)!;
+  sub.status = 'ACTIVE';
+  pp.txs.set(started.paypalSubscriptionId, [
+    {
+      id: 'TX-ALPHA-1',
+      status: 'COMPLETED',
+      time: new Date().toISOString(),
+      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '49.00' } },
+    },
+  ]);
+
+  const prov = await svc.verifyCheckoutAndProvision({
+    intentId: created.intent.id,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+    source: 'checkout_return',
+  });
+  assert.equal(prov.status, 'provisioned');
+  const cid = prov.companyId!;
+  const ownerUid = db.getDocData('companies', cid)!.ownerId;
+
+  // Verify EVERY required collection was provisioned
+  const membership = db.getDocData('company_memberships', getCompanyMembershipDocId(cid, ownerUid));
+  assert.equal(membership?.companyId, cid);
+  assert.equal(membership?.userId, ownerUid);
+  assert.equal(membership?.role, 'admin');
+  assert.equal(membership?.status, 'active');
+  assert.equal(membership?.isOwner, true);
+
+  const settings = db.getDocData('settings', `config_${cid}`);
+  assert.equal(settings?.companyId, cid);
+  assert.equal(settings?.standardHours, 240);
+
+  const wfSnap = await (db as any).collection('approval_workflows').where('companyId', '==', cid).get();
+  assert.equal(wfSnap.size, 4);
+
+  const priv = db.getDocData('employee_private', ownerUid);
+  assert.equal(priv?.companyId, cid);
+  assert.equal(priv?.userId, ownerUid);
+
+  // Welcome email sent, NO password-reset link needed because password was set during checkout
+  assert.equal(sentEmails.length, 1);
+  assert.equal(mockAuth.resetLinks.length, 0);
+});
+
+test('Existing Company A employee buying Company B gets admin ONLY in Company B (no privilege escalation)', async () => {
+  const db = new InMemoryFirestore();
+  const pp = createMockPayPalClient();
+  const mockAuth = createMockAuth();
+  mockAuth.usersByEmail.set('emp-a@company-a.test', 'uid_emp_a');
+  db.seed('companies', 'COMPA', { id: 'COMPA', name: 'Company A', ownerId: 'uid_owner_a' });
+  db.seed('users', 'uid_emp_a', {
+    email: 'emp-a@company-a.test',
+    name: 'Employee A',
+    companyId: 'COMPA',
+    company: 'Company A',
+    role: 'employee',
+    disabled: false,
+    activationStatus: 'active',
+    allowedCompanies: ['COMPA'],
+  });
+  db.seed('employee_private', 'uid_emp_a', {
+    userId: 'uid_emp_a',
+    companyId: 'COMPA',
+    grossSalary: 12000,
+  });
+
+  const svc = new SaasService({
+    db: db as any,
+    paypal: pp.client,
+    auth: mockAuth,
+    sendEmails: async () => ({ provider: 'resend', sent: 1, failed: 0 }),
+  });
+
+  // Unauthenticated signup with existing email must require login to link and NOT touch password
+  const unauthAttempt = await svc.createCheckoutIntent({
+    companyName: 'Second Venture',
+    ownerName: 'Employee A',
+    ownerEmail: 'emp-a@company-a.test',
+    password: 'AttemptedOverwritePassword!',
+    country: 'UAE',
+    planId: 'growth',
+    billingInterval: 'monthly',
+    acceptedTerms: true,
+    acceptedPrivacy: true,
+  });
+  assert.equal(unauthAttempt.existingAccountFound, true);
+  assert.equal(unauthAttempt.authAccountCreated, false);
+  assert.equal(unauthAttempt.intent.requiresLoginToLink, true);
+
+  // Authenticated caller can proceed to link Company B
+  const authAttempt = await svc.createCheckoutIntent({
+    companyName: 'Second Venture',
+    ownerName: 'Employee A',
+    ownerEmail: 'emp-a@company-a.test',
+    country: 'UAE',
+    planId: 'growth',
+    billingInterval: 'monthly',
+    acceptedTerms: true,
+    acceptedPrivacy: true,
+    authenticatedUid: 'uid_emp_a',
+    authenticatedEmail: 'emp-a@company-a.test',
+  });
+  assert.equal(authAttempt.intent.requiresLoginToLink, false);
+
+  const started = await svc.startPayPalCheckout({
+    intentId: authAttempt.intent.id,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+    authenticatedUid: 'uid_emp_a',
+    authenticatedEmail: 'emp-a@company-a.test',
+  });
+  pp.subs.get(started.paypalSubscriptionId)!.status = 'ACTIVE';
+  pp.txs.set(started.paypalSubscriptionId, [
+    {
+      id: 'TX-VENTURE-1',
+      status: 'COMPLETED',
+      time: new Date().toISOString(),
+      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '89.00' } },
+    },
+  ]);
+
+  const prov = await svc.verifyCheckoutAndProvision({
+    intentId: authAttempt.intent.id,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+    source: 'checkout_return',
+  });
+  assert.equal(prov.status, 'provisioned');
+  const compB = prov.companyId!;
+
+  // Primary Company A profile MUST remain employee on COMPA, private salary untouched!
+  const userDoc = db.getDocData('users', 'uid_emp_a')!;
+  assert.equal(userDoc.companyId, 'COMPA');
+  assert.equal(userDoc.role, 'employee');
+  assert.deepEqual(userDoc.allowedCompanies, ['COMPA', compB]);
+  assert.equal(db.getDocData('employee_private', 'uid_emp_a')!.grossSalary, 12000);
+
+  // Membership for Company B grants admin ONLY inside Company B!
+  const memB = db.getDocData('company_memberships', getCompanyMembershipDocId(compB, 'uid_emp_a'))!;
+  assert.equal(memB.role, 'admin');
+  assert.equal(memB.status, 'active');
+  assert.equal(memB.isOwner, true);
+  assert.equal(db.getDocData('company_memberships', getCompanyMembershipDocId('COMPA', 'uid_emp_a')), undefined);
+});
+
+test('repairCompanyWorkspace dry-run detects missing records and apply repairs TFCO-DH06UW idempotently', async () => {
+  const db = new InMemoryFirestore();
+  const pp = createMockPayPalClient();
+  const mockAuth = createMockAuth();
+  mockAuth.usersByEmail.set('buyer@tfco.test', 'uid_tfco_owner');
+  db.seed('companies', 'TFCO-DH06UW', {
+    id: 'TFCO-DH06UW',
+    name: 'TFCO Test Co',
+    ownerId: 'uid_tfco_owner',
+    ownerEmail: 'buyer@tfco.test',
+    ownerName: 'TFCO Buyer',
+  });
+  db.seed('subscriptions', 'TFCO-DH06UW', {
+    companyId: 'TFCO-DH06UW',
+    ownerUid: 'uid_tfco_owner',
+    ownerEmail: 'buyer@tfco.test',
+    status: 'active',
+    planId: 'starter',
+    billingInterval: 'monthly',
+    maxActiveUsers: 20,
+    priceUsd: 49,
+  });
+  db.seed('users', 'uid_tfco_owner', {
+    email: 'buyer@tfco.test',
+    name: 'TFCO Buyer',
+    companyId: 'TFCO-DH06UW',
+    role: 'admin',
+    disabled: false,
+    activationStatus: 'active',
+    allowedCompanies: [],
+  });
+
+  const svc = new SaasService({
+    db: db as any,
+    paypal: pp.client,
+    auth: mockAuth,
+    sendEmails: async () => ({ provider: 'resend', sent: 1, failed: 0 }),
+  });
+
+  // Dry-run via hyphenless ID resolves stored TFCO-DH06UW and mutates NOTHING
+  const dry = await svc.repairCompanyWorkspace({ companyId: 'TFCODH06UW', apply: false });
+  assert.equal(dry.companyId, 'TFCO-DH06UW');
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.applied, false);
+  assert.equal(dry.checks.ownerMembershipValid, false);
+  assert.equal(dry.checks.settingsDocExists, false);
+  assert.equal(dry.checks.workflowsExist, false);
+  assert.equal(db.countDocs('company_memberships'), 0);
+
+  // Apply repairs missing docs cleanly without touching subscriptions
+  const applied = await svc.repairCompanyWorkspace({ companyId: 'TFCODH06UW', apply: true });
+  assert.equal(applied.applied, true);
+  assert.equal(db.getDocData('company_memberships', 'TFCO-DH06UW_uid_tfco_owner')?.role, 'admin');
+  assert.equal(db.getDocData('settings', 'config_TFCO-DH06UW')?.companyId, 'TFCO-DH06UW');
+  assert.equal((await (db as any).collection('approval_workflows').where('companyId', '==', 'TFCO-DH06UW').get()).size, 4);
+  assert.equal(db.getDocData('subscriptions', 'TFCO-DH06UW')?.priceUsd, 49);
+
+  // Second apply is a pure no-op (idempotent)
+  const second = await svc.repairCompanyWorkspace({ companyId: 'TFCO-DH06UW', apply: true });
+  assert.equal(second.applied, false);
+  assert.equal(second.plannedFixes.length, 0);
+});
+
+test('requestAccountActivation sends password-setup link without leaking email existence', async () => {
+  const db = new InMemoryFirestore();
+  const pp = createMockPayPalClient();
+  const mockAuth = createMockAuth();
+  mockAuth.usersByEmail.set('paid@tfco.test', 'uid_paid');
+  db.seed('companies', 'TFCO-DH06UW', { id: 'TFCO-DH06UW', name: 'TFCO Co', ownerId: 'uid_paid' });
+  db.seed('users', 'uid_paid', { email: 'paid@tfco.test', name: 'Paid User', companyId: 'TFCO-DH06UW', role: 'admin' });
+  const sent: any[] = [];
+  const svc = new SaasService({
+    db: db as any,
+    paypal: pp.client,
+    auth: mockAuth,
+    sendEmails: async (p) => {
+      sent.push(p);
+      return { provider: 'resend', sent: 1, failed: 0 };
+    },
+  });
+
+  const ok = await svc.requestAccountActivation({
+    email: 'paid@tfco.test',
+    companyId: 'TFCODH06UW',
+    appOrigin: 'https://teamflow-absar.vercel.app',
+  });
+  const missing = await svc.requestAccountActivation({
+    email: 'nobody@unknown.test',
+    appOrigin: 'https://teamflow-absar.vercel.app',
+  });
+  assert.equal(ok.message, missing.message);
+  assert.equal(sent.length, 1);
+  assert.equal(mockAuth.resetLinks.length, 1);
+});
+
+test('HTTP /api/billing/subscription authorizes new owner (hyphenless ID) & multi-company owner, rejects employee & unauth', async () => {
+  const db = new InMemoryFirestore();
+  db.seed('companies', 'COMPA', { id: 'COMPA', name: 'Company A', ownerId: 'uid_owner_a' });
+  db.seed('companies', 'TFCO-DH06UW', { id: 'TFCO-DH06UW', name: 'TFCO Co', ownerId: 'uid_multi' });
+  db.seed('subscriptions', 'TFCO-DH06UW', {
+    companyId: 'TFCO-DH06UW',
+    companyName: 'TFCO Co',
+    ownerUid: 'uid_multi',
+    ownerEmail: 'multi@test.com',
+    status: 'active',
+    planId: 'starter',
+    billingInterval: 'monthly',
+    maxActiveUsers: 20,
+    priceUsd: 49,
+    isInternal: false,
+  });
+  db.seed('users', 'uid_multi', {
+    email: 'multi@test.com',
+    name: 'Multi Owner',
+    companyId: 'COMPA',
+    role: 'employee',
+    disabled: false,
+    activationStatus: 'active',
+    allowedCompanies: ['COMPA', 'TFCO-DH06UW'],
+  });
+  db.seed('company_memberships', 'TFCO-DH06UW_uid_multi', {
+    id: 'TFCO-DH06UW_uid_multi',
+    companyId: 'TFCO-DH06UW',
+    userId: 'uid_multi',
+    role: 'admin',
+    status: 'active',
+    isOwner: true,
+  });
+  db.seed('users', 'uid_emp_only', {
+    email: 'emp@tfco.test',
+    name: 'Regular Employee',
+    companyId: 'TFCO-DH06UW',
+    role: 'employee',
+    disabled: false,
+    activationStatus: 'active',
+  });
+
+  const pp = createMockPayPalClient();
+  const mockAuth = createMockAuth();
+  const app = await createApp({
+    includeFrontend: false,
+    firestoreDb: db as any,
+    paypalClient: pp.client,
+    authAdmin: mockAuth,
+    tokenVerifier: async (token: string) => {
+      if (token === 'tok_multi') return { uid: 'uid_multi', email: 'multi@test.com', email_verified: true } as any;
+      if (token === 'tok_emp') return { uid: 'uid_emp_only', email: 'emp@tfco.test', email_verified: true } as any;
+      throw new Error('Invalid token');
+    },
+  });
+
+  const srv = await startTestServer(app);
+  try {
+    // Unauthenticated -> 401
+    const rUnauth = await fetch(`${srv.url}/api/billing/subscription?companyId=TFCO-DH06UW`);
+    assert.equal(rUnauth.status, 401);
+
+    // Ordinary employee -> 403
+    const rEmp = await fetch(`${srv.url}/api/billing/subscription?companyId=TFCO-DH06UW`, {
+      headers: { Authorization: 'Bearer tok_emp' },
+    });
+    assert.equal(rEmp.status, 403);
+
+    // Multi-company owner querying with hyphenless ID TFCODH06UW -> 200 OK!
+    const rOwner = await fetch(`${srv.url}/api/billing/subscription?companyId=TFCODH06UW`, {
+      headers: { Authorization: 'Bearer tok_multi' },
+    });
+    assert.equal(rOwner.status, 200);
+    const body = await rOwner.json();
+    assert.equal(body.subscription.companyId, 'TFCO-DH06UW');
+  } finally {
+    await srv.close();
+  }
 });

@@ -284,6 +284,20 @@ export interface User {
   fixedDeductions?: number;
 }
 
+export type CompanyMembershipStatus = 'active' | 'pending' | 'suspended';
+
+export interface CompanyMembership {
+  id: string; // Deterministic doc ID: `${companyId}_${userId}`
+  companyId: string;
+  userId: string;
+  role: UserRole;
+  status: CompanyMembershipStatus;
+  isOwner?: boolean;
+  workflowRoles?: ApprovalRole[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface EmployeeImportAudit {
   id: string;
   companyId: string;
@@ -373,6 +387,8 @@ export interface CheckoutIntent {
   acceptedTermsAt: string;
   acceptedPrivacy: boolean;
   existingAuthUid?: string | null;
+  pendingOwnerUid?: string | null;
+  authAccountCreated?: boolean;
   requiresLoginToLink?: boolean;
   paypalSubscriptionId?: string | null;
   paypalPlanId?: string | null;

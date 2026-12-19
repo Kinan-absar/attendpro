@@ -260,6 +260,48 @@ export function normalizeCompanyCode(raw: string): string {
 }
 
 /**
+ * Canonical comparison key for Company IDs that ignores separators (-, _, spaces)
+ * and casing so user-typed "TFCODH06UW" matches stored "TFCO-DH06UW" without
+ * ever mutating or renaming stored Firestore document IDs.
+ */
+export function canonicalCompanyCodeKey(raw: string | null | undefined): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 48);
+}
+
+/**
+ * Resolves a user-entered Company ID (e.g. "TFCODH06UW" or "tfco-dh06uw")
+ * against a list of authoritative stored company IDs (e.g. ["TFCO-DH06UW"]).
+ * Returns the exact stored document ID if matched, otherwise null.
+ */
+export function resolveMatchingCompanyId(
+  input: string | null | undefined,
+  candidates: Array<string | null | undefined>
+): string | null {
+  const normalizedInput = normalizeCompanyCode(input || '');
+  const canonicalInput = canonicalCompanyCodeKey(input || '');
+  if (!canonicalInput) return null;
+
+  const cleanCandidates = candidates
+    .map((c) => normalizeCompanyCode(c || ''))
+    .filter(Boolean);
+
+  // Prefer exact normalized match first
+  const exact = cleanCandidates.find((c) => c === normalizedInput);
+  if (exact) return exact;
+
+  // Fallback to separator-insensitive match
+  return cleanCandidates.find((c) => canonicalCompanyCodeKey(c) === canonicalInput) || null;
+}
+
+export function getCompanyMembershipDocId(companyId: string, userId: string): string {
+  return `${normalizeCompanyCode(companyId)}_${String(userId || '').trim()}`;
+}
+
+/**
  * Generates a clean, URL-safe, human-friendly unique company code from company name.
  * Example: "Demo Trading Company" -> "DEMOTRADING-4F9A"
  */

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { dataService } from '../services/dataService';
 import { User } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
@@ -11,20 +12,50 @@ interface Props {
 
 const Login: React.FC<Props> = ({ onLogin }) => {
   const { t, isRtl } = useLanguage();
+  const [searchParams] = useSearchParams();
   
   // Navigation tabs: 'signin' | 'signup'
   const [activeTab, setActiveTab] = useState<'signin' | 'signup'>('signin');
   
   // Form fields
-  const [companyId, setCompanyId] = useState('');
-  const [email, setEmail] = useState('');
+  const [companyId, setCompanyId] = useState(() => (searchParams.get('companyId') || '').toUpperCase());
+  const [email, setEmail] = useState(() => searchParams.get('email') || '');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
 
   // States
   const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [showFixModal, setShowFixModal] = useState(false);
+  const [showResetMode, setShowResetMode] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+
+  const handlePasswordActivationRequest = async () => {
+    setError('');
+    setInfoMessage('');
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setError(
+        isRtl
+          ? 'يرجى إدخال بريدك الإلكتروني أولاً لإرسال رابط تعيين كلمة المرور.'
+          : 'Please enter your email address first to receive a password-setup link.'
+      );
+      return;
+    }
+    setResetLoading(true);
+    try {
+      const msg = await dataService.requestPasswordResetOrActivation(
+        normalizedEmail,
+        companyId.trim().toUpperCase() || undefined
+      );
+      setInfoMessage(msg);
+    } catch (err: any) {
+      setError(err?.message || t('unexpectedError'));
+    } finally {
+      setResetLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,6 +182,13 @@ const Login: React.FC<Props> = ({ onLogin }) => {
             </div>
           )}
 
+          {infoMessage && (
+            <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-bold flex items-start gap-3 animate-fadeIn">
+              <i className="fa-solid fa-circle-check mt-0.5 text-base flex-shrink-0"></i>
+              <span className="text-start">{infoMessage}</span>
+            </div>
+          )}
+
           <div className="space-y-4">
             {/* COMPANY ID (Required for both sign-in and sign-up) */}
             <div>
@@ -164,7 +202,7 @@ const Login: React.FC<Props> = ({ onLogin }) => {
                   className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-bold text-slate-700 uppercase text-start"
                   placeholder={t('enterCompanyCode')}
                   value={companyId}
-                  onChange={e => setCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                  onChange={e => setCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
                 />
               </div>
               <p className="mt-1.5 text-[9px] font-black text-indigo-500 uppercase tracking-wide ms-1 leading-normal text-start">
@@ -219,14 +257,29 @@ const Login: React.FC<Props> = ({ onLogin }) => {
 
             {/* PASSWORD / SECURITY KEY */}
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ms-1 text-start">
-                {t('securityKeyPassword')}
-              </label>
+              <div className="flex items-center justify-between mb-1 ms-1">
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest text-start">
+                  {t('securityKeyPassword')}
+                </label>
+                {activeTab === 'signin' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowResetMode((prev) => !prev);
+                      setError('');
+                      setInfoMessage('');
+                    }}
+                    className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
+                  >
+                    {isRtl ? 'نسيت كلمة المرور / تفعيل الحساب؟' : 'Forgot password / Set password?'}
+                  </button>
+                )}
+              </div>
               <div className="relative group">
                 <i className="fa-solid fa-lock absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-500 transition-colors"></i>
                 <input
                   type="password"
-                  required
+                  required={!showResetMode}
                   dir="ltr"
                   className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-bold text-slate-700 text-start"
                   placeholder="••••••••"
@@ -234,6 +287,29 @@ const Login: React.FC<Props> = ({ onLogin }) => {
                   onChange={e => setPassword(e.target.value)}
                 />
               </div>
+              {activeTab === 'signin' && showResetMode && (
+                <div className="mt-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-start">
+                  <p className="text-[11px] font-semibold text-slate-600 leading-relaxed">
+                    {isRtl
+                      ? 'أدخل بريدك الإلكتروني أعلاه (ورمز الشركة اختيارياً)، ثم اضغط أدناه لإرسال رابط آمن لتعيين أو إعادة تعيين كلمة المرور لحسابك في TeamFlow.'
+                      : 'Enter your email address above (and optional Company ID), then click below to receive a secure link to set or reset your TeamFlow password.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={resetLoading}
+                    onClick={handlePasswordActivationRequest}
+                    className="w-full py-2.5 rounded-xl bg-[#142D4E] text-white text-[11px] font-black uppercase tracking-wider hover:bg-[#1e3e69] disabled:opacity-50"
+                  >
+                    {resetLoading ? (
+                      <i className="fa-solid fa-circle-notch fa-spin"></i>
+                    ) : isRtl ? (
+                      'إرسال رابط تعيين كلمة المرور'
+                    ) : (
+                      'Send Password Setup Link'
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

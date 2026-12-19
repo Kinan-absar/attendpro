@@ -128,14 +128,14 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
               <p className="text-xs text-slate-600 leading-relaxed">
                 {result.activationEmailSent
                   ? isAr
-                    ? 'تم إرسال رابط تعيين كلمة المرور الآمن إلى بريدك الإلكتروني.'
-                    : 'A secure password-setup link has been sent to your email address.'
+                    ? 'تم إرسال تفاصيل حسابك ورمز الشركة إلى بريدك الإلكتروني. إذا اخترت كلمة مرور أثناء التسجيل، يمكنك تسجيل الدخول مباشرة.'
+                    : 'Your workspace details and Company ID have been sent to your email. If you created a password during registration, you can sign in right away.'
                   : isAr
-                    ? 'يمكنك استخدام خيار "نسيت كلمة المرور" في صفحة الدخول لتعيين كلمة المرور الآمنة لحسابك.'
-                    : 'Use the "Forgot password" link on the Login page to set your secure account password (or check your inbox shortly).'}
+                    ? 'سجّل الدخول باستخدام رمز الشركة أعلاه وكلمة المرور التي اخترتها، أو اضغط "نسيت كلمة المرور / تفعيل الحساب" في صفحة الدخول لتعيين كلمة مرور جديدة.'
+                    : 'Sign in using the Company ID above and the password you created during registration, or click "Forgot password / Set password?" on the Login page if you need to set one.'}
               </p>
               <Link
-                to="/login"
+                to={`/login?companyId=${encodeURIComponent(result.companyId || '')}&email=${encodeURIComponent(result.ownerEmail || '')}`}
                 className="w-full py-3.5 rounded-2xl bg-[#142D4E] text-white text-sm font-black inline-flex items-center justify-center gap-2 hover:bg-[#1e3e69]"
               >
                 <span>{isAr ? 'تسجيل الدخول إلى مساحة العمل' : 'Sign In to Workspace'}</span>

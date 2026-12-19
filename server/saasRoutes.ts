@@ -2,7 +2,11 @@ import express from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { SaasService, SaasServiceError, isActiveCompanyUserDoc } from './saasService.js';
-import { normalizeCompanyCode } from '../utils/saasPlans.js';
+import {
+  getCompanyMembershipDocId,
+  normalizeCompanyCode,
+  resolveMatchingCompanyId,
+} from '../utils/saasPlans.js';
 
 export interface SaasRouterDeps {
   getService: () => SaasService | null;
@@ -130,27 +134,59 @@ export function createSaasRouter(deps: SaasRouterDeps): express.Router {
     }
 
     const userCompanyId = normalizeCompanyCode(userData.companyId);
-    const targetCompanyId = normalizeCompanyCode(requestedCompanyId || userCompanyId);
+    const allowedCompanies = Array.isArray(userData.allowedCompanies)
+      ? userData.allowedCompanies.map((c: any) => normalizeCompanyCode(c)).filter(Boolean)
+      : [];
+
+    // Resolve separator-insensitive Company ID (e.g. TFCODH06UW -> TFCO-DH06UW) against authorized docs
+    let targetCompanyId = normalizeCompanyCode(requestedCompanyId || userCompanyId);
     if (!targetCompanyId) {
       res.status(400).json({ error: 'Missing companyId.' });
       return null;
+    }
+
+    let compSnap = await deps.db.collection('companies').doc(targetCompanyId).get();
+    if (!compSnap.exists) {
+      const ownedSnap = await deps.db
+        .collection('companies')
+        .where('ownerId', '==', decoded.uid)
+        .get();
+      const matched = resolveMatchingCompanyId(targetCompanyId, [
+        userCompanyId,
+        ...allowedCompanies,
+        ...ownedSnap.docs.map((d) => d.id),
+      ]);
+      if (matched) {
+        targetCompanyId = matched;
+        compSnap = await deps.db.collection('companies').doc(targetCompanyId).get();
+      }
     }
 
     const isPlatform = isPlatformOwnerToken(decoded, {
       uids: deps.platformOwnerUids,
       email: deps.platformOwnerEmail,
     });
-    const compSnap = await deps.db.collection('companies').doc(targetCompanyId).get();
     const isOwner = Boolean(compSnap.exists && compSnap.data()?.ownerId === decoded.uid);
     const isSameCompanyAdmin =
       targetCompanyId === userCompanyId && userData.role === 'admin';
-    const allowedCompanies = Array.isArray(userData.allowedCompanies)
-      ? userData.allowedCompanies.map((c: any) => normalizeCompanyCode(c))
-      : [];
+
+    const membershipSnap = await deps.db
+      .collection('company_memberships')
+      .doc(getCompanyMembershipDocId(targetCompanyId, decoded.uid))
+      .get();
+    const membershipData = membershipSnap.exists ? membershipSnap.data() || {} : null;
+    const isMembershipAdmin = Boolean(
+      membershipData &&
+        membershipData.companyId === targetCompanyId &&
+        membershipData.userId === decoded.uid &&
+        membershipData.status === 'active' &&
+        membershipData.role === 'admin'
+    );
+
     const isAuthorizedMultiCompanyAdmin =
       userData.role === 'admin' && allowedCompanies.includes(targetCompanyId);
 
-    if (!isPlatform && !isOwner && !isSameCompanyAdmin && !isAuthorizedMultiCompanyAdmin) {
+    if (!isPlatform && !isOwner && !isSameCompanyAdmin && !isMembershipAdmin && !isAuthorizedMultiCompanyAdmin) {
       res.status(403).json({
         error: 'Forbidden: Only the company owner or authorized billing admin can access billing for this company.',
       });
@@ -199,16 +235,20 @@ export function createSaasRouter(deps: SaasRouterDeps): express.Router {
     const svc = requireService(res);
     if (!svc) return;
     try {
-      const { intent, existingAccountFound } = await svc.createCheckoutIntent({
+      const maybeUser = await deps.tryVerifyBearerUser(req);
+      const { intent, existingAccountFound, authAccountCreated } = await svc.createCheckoutIntent({
         companyName: req.body?.companyName,
         ownerName: req.body?.ownerName,
         ownerEmail: req.body?.ownerEmail,
+        password: req.body?.password,
         country: req.body?.country,
         preferredLanguage: req.body?.preferredLanguage,
         planId: req.body?.planId,
         billingInterval: req.body?.billingInterval,
         acceptedTerms: req.body?.acceptedTerms,
         acceptedPrivacy: req.body?.acceptedPrivacy,
+        authenticatedUid: maybeUser?.uid || null,
+        authenticatedEmail: maybeUser?.email || null,
       });
       return res.status(201).json({
         intentId: intent.id,
@@ -220,8 +260,25 @@ export function createSaasRouter(deps: SaasRouterDeps): express.Router {
         companyName: intent.companyName,
         ownerEmail: intent.ownerEmail,
         existingAccountFound,
+        authAccountCreated,
         requiresLoginToLink: Boolean(intent.requiresLoginToLink),
       });
+    } catch (err) {
+      return handleSaasError(res, err);
+    }
+  });
+
+  router.post('/billing/request-activation', async (req, res) => {
+    if (!checkPublicRateLimit(req, res)) return;
+    const svc = requireService(res);
+    if (!svc) return;
+    try {
+      const result = await svc.requestAccountActivation({
+        email: String(req.body?.email || ''),
+        companyId: typeof req.body?.companyId === 'string' ? req.body.companyId : undefined,
+        appOrigin: deps.resolveOrigin(req),
+      });
+      return res.json(result);
     } catch (err) {
       return handleSaasError(res, err);
     }
@@ -547,6 +604,24 @@ export function createSaasRouter(deps: SaasRouterDeps): express.Router {
     try {
       const record = await svc.ensureAbsarInternalEntitlement(decoded.uid, decoded.email);
       return res.json({ ok: true, subscription: record });
+    } catch (err) {
+      return handleSaasError(res, err);
+    }
+  });
+
+  router.post('/platform/repair-company', async (req, res) => {
+    const decoded = await requirePlatformOwner(req, res);
+    if (!decoded) return;
+    const svc = requireService(res);
+    if (!svc) return;
+    try {
+      const report = await svc.repairCompanyWorkspace({
+        companyId: String(req.body?.companyId || ''),
+        apply: req.body?.apply === true,
+        actorUid: decoded.uid,
+        actorEmail: decoded.email,
+      });
+      return res.json(report);
     } catch (err) {
       return handleSaasError(res, err);
     }
