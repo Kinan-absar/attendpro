@@ -144,7 +144,7 @@ const Login: React.FC<Props> = ({ onLogin }) => {
             }}
             className={`flex-1 py-4 text-xs font-black uppercase tracking-wider text-center border-b-2 transition-all ${
               activeTab === 'signin'
-                ? 'border-indigo-600 text-indigo-600'
+                ? 'border-brand text-brand'
                 : 'border-transparent text-slate-400 hover:text-slate-600'
             }`}
           >
@@ -158,7 +158,7 @@ const Login: React.FC<Props> = ({ onLogin }) => {
             }}
             className={`flex-1 py-4 text-xs font-black uppercase tracking-wider text-center border-b-2 transition-all ${
               activeTab === 'signup'
-                ? 'border-indigo-600 text-indigo-600'
+                ? 'border-brand text-brand'
                 : 'border-transparent text-slate-400 hover:text-slate-600'
             }`}
           >
@@ -194,18 +194,18 @@ const Login: React.FC<Props> = ({ onLogin }) => {
             <div>
               <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('companyIdLabel')}</label>
               <div className="relative group">
-                <i className="fa-solid fa-building absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-500 transition-colors"></i>
+                <i className="fa-solid fa-building absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-brand-accent-text transition-colors"></i>
                 <input
                   type="text"
                   required
                   dir="ltr"
-                  className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-bold text-slate-700 uppercase text-start"
+                  className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand/25 focus:border-brand outline-none transition-all font-bold text-slate-700 uppercase text-start"
                   placeholder={t('enterCompanyCode')}
                   value={companyId}
                   onChange={e => setCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
                 />
               </div>
-              <p className="mt-1.5 text-[9px] font-black text-indigo-500 uppercase tracking-wide ms-1 leading-normal text-start">
+              <p className="mt-1.5 text-[9px] font-bold text-brand-accent-text uppercase tracking-wide ms-1 leading-normal text-start">
                 {activeTab === 'signin' ? t('loginInfoSub') : t('joinExistingCompanySub')}
               </p>
             </div>
@@ -217,11 +217,11 @@ const Login: React.FC<Props> = ({ onLogin }) => {
                 <div>
                   <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ms-1 text-start">{t('fullNameLabel')}</label>
                   <div className="relative group">
-                    <i className="fa-solid fa-user absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-500 transition-colors"></i>
+                    <i className="fa-solid fa-user absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-brand-accent-text transition-colors"></i>
                     <input
                       type="text"
                       required
-                      className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-bold text-slate-700 text-start"
+                      className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand/25 focus:border-brand outline-none transition-all font-bold text-slate-700 text-start"
                       placeholder={t('enterFullName')}
                       value={name}
                       onChange={e => setName(e.target.value)}
@@ -242,12 +242,12 @@ const Login: React.FC<Props> = ({ onLogin }) => {
             <div>
               <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ms-1 text-start">{t('emailLabel')}</label>
               <div className="relative group">
-                <i className="fa-solid fa-envelope absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-500 transition-colors"></i>
+                <i className="fa-solid fa-envelope absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-brand-accent-text transition-colors"></i>
                 <input
                   type="email"
                   required
                   dir="ltr"
-                  className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-bold text-slate-700 text-start"
+                  className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand/25 focus:border-brand outline-none transition-all font-bold text-slate-700 text-start"
                   placeholder="name@company.com"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
@@ -269,19 +269,19 @@ const Login: React.FC<Props> = ({ onLogin }) => {
                       setError('');
                       setInfoMessage('');
                     }}
-                    className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
+                    className="text-[10px] font-bold text-brand-accent-text hover:text-brand transition-colors"
                   >
                     {isRtl ? 'نسيت كلمة المرور / تفعيل الحساب؟' : 'Forgot password / Set password?'}
                   </button>
                 )}
               </div>
               <div className="relative group">
-                <i className="fa-solid fa-lock absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-500 transition-colors"></i>
+                <i className="fa-solid fa-lock absolute start-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-brand-accent-text transition-colors"></i>
                 <input
                   type="password"
                   required={!showResetMode}
                   dir="ltr"
-                  className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-bold text-slate-700 text-start"
+                  className="w-full ps-12 pe-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand/25 focus:border-brand outline-none transition-all font-bold text-slate-700 text-start"
                   placeholder="••••••••"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
@@ -316,7 +316,7 @@ const Login: React.FC<Props> = ({ onLogin }) => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-indigo-600 text-white font-black py-4 rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-200 active:scale-[0.98] disabled:opacity-50 mt-4 text-xs uppercase tracking-wider"
+            className="w-full bg-brand text-white font-black py-4 rounded-2xl hover:bg-brand-hover transition-colors shadow-sm active:scale-[0.98] disabled:opacity-50 mt-4 text-xs uppercase tracking-wider"
           >
             {loading ? (
               <i className="fa-solid fa-circle-notch fa-spin"></i>
@@ -372,7 +372,7 @@ const Login: React.FC<Props> = ({ onLogin }) => {
                 {dataService.getRecommendedRules()}
               </pre>
               <div className="flex justify-end pt-4 border-t border-slate-100">
-                <button onClick={() => setShowFixModal(false)} className="px-8 py-3 bg-indigo-600 text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg">
+                <button onClick={() => setShowFixModal(false)} className="px-8 py-3 bg-brand text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-brand-hover transition-colors shadow-sm">
                   {t('publishedRulesBtn')}
                 </button>
               </div>

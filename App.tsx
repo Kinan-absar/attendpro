@@ -52,20 +52,20 @@ const PendingApprovalsBanner = ({ count }: { count: number }) => {
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="mb-6 bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden animate-fadeIn"
+      className="mb-6 bg-brand-soft border border-brand/20 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden animate-fadeIn"
     >
       <div className="flex items-center gap-3 min-w-0 text-start">
-        <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-black text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm animate-statusPulse">
+        <div className="w-9 h-9 rounded-xl bg-brand text-white font-black text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm animate-statusPulse">
           {count}
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-black text-indigo-950 truncate">{t('pendingApprovalsAlertTitle')}</p>
-          <p className="text-xs text-indigo-700 truncate">{t('pendingApprovalsBannerSub')}</p>
+          <p className="text-sm font-black text-brand truncate">{t('pendingApprovalsAlertTitle')}</p>
+          <p className="text-xs text-brand truncate">{t('pendingApprovalsBannerSub')}</p>
         </div>
       </div>
       <Link
         to="/requests?tab=approvals"
-        className="h-9 px-4 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
+        className="h-9 px-4 bg-brand text-white rounded-xl text-xs font-bold hover:bg-brand-hover transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
       >
         <span>{t('reviewPendingBtn')}</span>
         <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-[11px]`}></i>
@@ -228,7 +228,7 @@ const Navigation = ({
                 <img src={user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'User')}`} className="w-9 h-9 rounded-full border-2 border-white shadow-sm object-cover shrink-0" alt="U" />
                 <div className="flex-1 min-w-0 text-start">
                   <p className="text-xs font-black text-slate-900 truncate">{user.name || 'User'}</p>
-                  <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest">{user.role === 'admin' ? t('admin') : t('employee')}</p>
+                  <p className="text-[10px] font-bold text-brand-accent-text uppercase tracking-widest">{user.role === 'admin' ? t('admin') : t('employee')}</p>
                 </div>
               </div>
               {user.role === 'admin' && (
@@ -266,7 +266,7 @@ const Navigation = ({
                 className={`relative flex flex-col md:flex-row items-center ${
                   collapsed ? 'justify-center md:px-0' : 'justify-center md:justify-start md:px-5 md:gap-4'
                 } space-y-1 md:space-y-0 px-4 py-2.5 md:py-3.5 rounded-2xl transition-all duration-300 flex-shrink-0 md:flex-shrink-1 min-w-[80px] md:min-w-0 md:w-full ${
-                  location.pathname === link.path ? 'text-indigo-600 md:bg-indigo-50/80 font-bold scale-105 md:scale-100' : 'text-slate-400 hover:text-indigo-600 hover:bg-slate-50'
+                  location.pathname === link.path ? 'text-brand md:bg-brand-soft font-bold scale-105 md:scale-100' : 'text-slate-400 hover:text-brand hover:bg-slate-50'
                 }`}
               >
                 <i className={`fa-solid ${link.icon} text-lg md:text-xl`}></i>
@@ -274,7 +274,7 @@ const Navigation = ({
                   {link.label}
                 </span>
                 {showPendingBadge && (
-                  <span className={`absolute top-1.5 end-3 ${collapsed ? 'md:top-1.5 md:end-2' : 'md:static'} px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black leading-none tabular-nums animate-badgeIn animate-statusPulse`}>
+                  <span className={`absolute top-1.5 end-3 ${collapsed ? 'md:top-1.5 md:end-2' : 'md:static'} px-1.5 py-0.5 rounded-full bg-brand text-white text-[10px] font-black leading-none tabular-nums animate-badgeIn animate-statusPulse`}>
                     {pendingApprovalsCount > 99 ? '99+' : pendingApprovalsCount}
                   </span>
                 )}
@@ -697,7 +697,7 @@ const App: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs font-medium text-slate-500 truncate" dir="ltr">{user.email}</p>
-              <p className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">
+              <p className="text-[11px] font-bold text-brand uppercase tracking-wider">
                 {user.company || user.companyId} ({user.companyId})
               </p>
             </div>
@@ -714,7 +714,7 @@ const App: React.FC = () => {
                 type="button"
                 onClick={handleCheckActivationStatus}
                 disabled={checkingStatus}
-                className="w-full py-3.5 bg-indigo-600 text-white rounded-2xl font-black text-xs uppercase tracking-wider hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                className="w-full py-3.5 bg-brand text-white rounded-2xl font-black text-xs uppercase tracking-wider hover:bg-brand-hover transition-all shadow-lg shadow-brand/15 disabled:opacity-50 inline-flex items-center justify-center gap-2"
               >
                 {checkingStatus ? (
                   <>
@@ -788,7 +788,7 @@ const App: React.FC = () => {
         >
           <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4 animate-fadeIn">
             <div className="flex items-start gap-3 text-start">
-              <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <div className="w-11 h-11 rounded-2xl bg-brand text-white flex items-center justify-center shrink-0 shadow-sm">
                 <i className="fa-solid fa-bell text-lg"></i>
               </div>
               <div className="min-w-0 flex-1">
@@ -799,11 +799,11 @@ const App: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-2.5">
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start">
-                <i className="fa-solid fa-location-dot text-indigo-600 text-sm shrink-0"></i>
+                <i className="fa-solid fa-location-dot text-brand text-sm shrink-0"></i>
                 <span className="text-xs font-bold text-slate-800">{t('pwaFirstOpenLocation')}</span>
               </div>
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start">
-                <i className="fa-solid fa-mobile-screen-button text-indigo-600 text-sm shrink-0"></i>
+                <i className="fa-solid fa-mobile-screen-button text-brand text-sm shrink-0"></i>
                 <span className="text-xs font-bold text-slate-800">{t('pwaFirstOpenPush')}</span>
               </div>
             </div>
@@ -821,7 +821,7 @@ const App: React.FC = () => {
                 type="button"
                 onClick={handleAllowPwaPermissions}
                 disabled={pwaPromptBusy}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 inline-flex items-center gap-2 shadow-sm"
+                className="px-5 py-2.5 rounded-xl bg-brand text-white text-xs font-bold hover:bg-brand-hover disabled:opacity-50 inline-flex items-center gap-2 shadow-sm"
               >
                 {pwaPromptBusy ? (
                   <i className="fa-solid fa-circle-notch fa-spin"></i>

@@ -80,7 +80,7 @@ export const LanguageSelector: React.FC<{
               }}
               className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-bold transition-colors ${
                 language === lang.code
-                  ? 'bg-indigo-50 text-indigo-600'
+                  ? 'bg-brand-soft text-brand'
                   : 'text-slate-600 hover:bg-slate-50'
               }`}
               dir={lang.code === 'ar' ? 'rtl' : 'ltr'}
@@ -92,7 +92,7 @@ export const LanguageSelector: React.FC<{
                 <span>{lang.name}</span>
               </div>
               {language === lang.code && (
-                <i className="fa-solid fa-check text-[10px] text-indigo-600"></i>
+                <i className="fa-solid fa-check text-[10px] text-brand"></i>
               )}
             </button>
           ))}

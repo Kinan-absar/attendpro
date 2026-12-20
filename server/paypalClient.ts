@@ -1,6 +1,9 @@
-import type { BillingInterval, PlanId } from '../types.js';
+import type { BillingInterval, PaidPlanId, PlanId } from '../types.js';
+import { LEGACY_PAYPAL_PLAN_SPECS, isPaidPlanId } from '../utils/saasPlans.js';
 
 export type PayPalEnv = 'sandbox' | 'live';
+
+export type LegacyPayPalPlanKey = `${'starter' | 'growth' | 'business'}_${BillingInterval}`;
 
 export interface PayPalConfig {
   env: PayPalEnv;
@@ -8,7 +11,8 @@ export interface PayPalConfig {
   clientId: string;
   clientSecret: string;
   webhookId: string;
-  planIds: Record<`${PlanId}_${BillingInterval}`, string>;
+  planIds: Record<`${PaidPlanId}_${BillingInterval}`, string>;
+  legacyPlanIds: Partial<Record<LegacyPayPalPlanKey, string>>;
   configured: boolean;
   missingVars: string[];
 }
@@ -61,10 +65,16 @@ export interface PayPalCreateSubscriptionInput {
 export interface PayPalClientLike {
   getConfig(): PayPalConfig;
   isConfigured(): boolean;
-  getPayPalPlanId(planId: PlanId, interval: BillingInterval): string;
+  getPayPalPlanId(planId: PaidPlanId | PlanId, interval: BillingInterval): string;
   resolveTeamFlowPlanFromPayPalPlanId(
     paypalPlanId: string
-  ): { planId: PlanId; billingInterval: BillingInterval } | null;
+  ): {
+    planId: PlanId;
+    billingInterval: BillingInterval;
+    isLegacy?: boolean;
+    maxActiveUsers?: number;
+    priceUsd?: number;
+  } | null;
   createSubscription(input: PayPalCreateSubscriptionInput): Promise<{
     id: string;
     status: string;
@@ -100,14 +110,31 @@ export function loadPayPalConfig(envSource: NodeJS.ProcessEnv = process.env): Pa
   const clientSecret = String(envSource.PAYPAL_CLIENT_SECRET || '').trim();
   const webhookId = String(envSource.PAYPAL_WEBHOOK_ID || '').trim();
 
-  const planIds: Record<`${PlanId}_${BillingInterval}`, string> = {
+  const planIds: Record<`${PaidPlanId}_${BillingInterval}`, string> = {
     starter_monthly: String(envSource.PAYPAL_PLAN_STARTER_MONTHLY || '').trim(),
     starter_yearly: String(envSource.PAYPAL_PLAN_STARTER_YEARLY || '').trim(),
-    growth_monthly: String(envSource.PAYPAL_PLAN_GROWTH_MONTHLY || '').trim(),
-    growth_yearly: String(envSource.PAYPAL_PLAN_GROWTH_YEARLY || '').trim(),
+    basic_monthly: String(envSource.PAYPAL_PLAN_BASIC_MONTHLY || '').trim(),
+    basic_yearly: String(envSource.PAYPAL_PLAN_BASIC_YEARLY || '').trim(),
+    standard_monthly: String(envSource.PAYPAL_PLAN_STANDARD_MONTHLY || '').trim(),
+    standard_yearly: String(envSource.PAYPAL_PLAN_STANDARD_YEARLY || '').trim(),
+    pro_monthly: String(envSource.PAYPAL_PLAN_PRO_MONTHLY || '').trim(),
+    pro_yearly: String(envSource.PAYPAL_PLAN_PRO_YEARLY || '').trim(),
     business_monthly: String(envSource.PAYPAL_PLAN_BUSINESS_MONTHLY || '').trim(),
     business_yearly: String(envSource.PAYPAL_PLAN_BUSINESS_YEARLY || '').trim(),
   };
+
+  // Optional legacy plan IDs strictly for reconciling existing live subscribers
+  const legacyPlanIds: Partial<Record<LegacyPayPalPlanKey, string>> = {};
+  const addLegacy = (key: LegacyPayPalPlanKey, raw: string | undefined) => {
+    const val = String(raw || '').trim();
+    if (val) legacyPlanIds[key] = val;
+  };
+  addLegacy('growth_monthly', envSource.PAYPAL_PLAN_GROWTH_MONTHLY);
+  addLegacy('growth_yearly', envSource.PAYPAL_PLAN_GROWTH_YEARLY);
+  addLegacy('starter_monthly', envSource.PAYPAL_PLAN_LEGACY_STARTER_MONTHLY);
+  addLegacy('starter_yearly', envSource.PAYPAL_PLAN_LEGACY_STARTER_YEARLY);
+  addLegacy('business_monthly', envSource.PAYPAL_PLAN_LEGACY_BUSINESS_MONTHLY);
+  addLegacy('business_yearly', envSource.PAYPAL_PLAN_LEGACY_BUSINESS_YEARLY);
 
   const missingVars: string[] = [];
   if (!clientId) missingVars.push('PAYPAL_CLIENT_ID');
@@ -124,6 +151,7 @@ export function loadPayPalConfig(envSource: NodeJS.ProcessEnv = process.env): Pa
     clientSecret,
     webhookId,
     planIds,
+    legacyPlanIds,
     configured: Boolean(clientId && clientSecret),
     missingVars,
   };
@@ -177,9 +205,12 @@ export class PayPalRestClient implements PayPalClientLike {
     return this.getConfig().configured;
   }
 
-  getPayPalPlanId(planId: PlanId, interval: BillingInterval): string {
+  getPayPalPlanId(planId: PaidPlanId | PlanId, interval: BillingInterval): string {
+    if (!isPaidPlanId(planId)) {
+      throw new Error(`Plan "${String(planId)}" does not map to an active PayPal checkout plan.`);
+    }
     const cfg = this.getConfig();
-    const key = `${planId}_${interval}` as `${PlanId}_${BillingInterval}`;
+    const key = `${planId}_${interval}` as `${PaidPlanId}_${BillingInterval}`;
     const value = cfg.planIds[key] || '';
     if (!value) {
       throw new Error(
@@ -191,14 +222,34 @@ export class PayPalRestClient implements PayPalClientLike {
 
   resolveTeamFlowPlanFromPayPalPlanId(
     paypalPlanId: string
-  ): { planId: PlanId; billingInterval: BillingInterval } | null {
+  ): {
+    planId: PlanId;
+    billingInterval: BillingInterval;
+    isLegacy?: boolean;
+    maxActiveUsers?: number;
+    priceUsd?: number;
+  } | null {
     const target = String(paypalPlanId || '').trim();
     if (!target) return null;
     const cfg = this.getConfig();
     for (const [key, val] of Object.entries(cfg.planIds)) {
       if (val && val === target) {
-        const [planId, billingInterval] = key.split('_') as [PlanId, BillingInterval];
-        return { planId, billingInterval };
+        const [planId, billingInterval] = key.split('_') as [PaidPlanId, BillingInterval];
+        return { planId, billingInterval, isLegacy: false };
+      }
+    }
+    for (const [key, val] of Object.entries(cfg.legacyPlanIds || {})) {
+      if (val && val === target) {
+        const legacyKey = key as LegacyPayPalPlanKey;
+        const spec = LEGACY_PAYPAL_PLAN_SPECS[legacyKey];
+        const billingInterval: BillingInterval = legacyKey.endsWith('_yearly') ? 'yearly' : 'monthly';
+        return {
+          planId: spec.planId,
+          billingInterval,
+          isLegacy: true,
+          maxActiveUsers: spec.maxActiveUsers,
+          priceUsd: billingInterval === 'yearly' ? spec.yearlyPriceUsd : spec.monthlyPriceUsd,
+        };
       }
     }
     return null;

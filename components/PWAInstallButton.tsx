@@ -80,7 +80,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
         type="button"
         onClick={installApp}
         title={label}
-        className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-black text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all"
+        className="px-2.5 py-1.5 rounded-xl bg-brand-soft hover:bg-brand-soft text-brand font-black text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all"
       >
         <i className="fa-solid fa-download"></i>
         <span>{label}</span>
@@ -92,7 +92,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
     <button
       type="button"
       onClick={installApp}
-      className="w-full flex items-center gap-4 px-5 py-3 rounded-2xl text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-all font-bold mb-2"
+      className="w-full flex items-center gap-4 px-5 py-3 rounded-2xl text-brand bg-brand-soft hover:bg-brand-soft transition-all font-bold mb-2"
     >
       <i className="fa-solid fa-download text-lg"></i>
       <span className="text-[14px] tracking-tight">{label}</span>

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -81,11 +82,36 @@ export function createSaasRouter(deps: SaasRouterDeps): express.Router {
   const PUBLIC_WINDOW_MS = 60_000;
   const PUBLIC_MAX_HITS = 25;
 
+  // Dedicated stricter limiter for permanent Free workspace signups (abuse protection)
+  const freeHits = new Map<string, number[]>();
+  const FREE_WINDOW_MS = 15 * 60_000;
+  const FREE_MAX_HITS = 5;
+
+  const getClientIp = (req: express.Request): string =>
+    String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+    req.socket.remoteAddress ||
+    'unknown';
+
+  const checkFreeRateLimit = (req: express.Request, res: express.Response): string | null => {
+    const rawIp = getClientIp(req);
+    const now = Date.now();
+    const hits = (freeHits.get(rawIp) || []).filter((t) => now - t < FREE_WINDOW_MS);
+    if (hits.length >= FREE_MAX_HITS) {
+      res.status(429).json({
+        error: 'Too many Free workspace registration attempts from this network. Please wait a few minutes and try again.',
+        code: 'FREE_RATE_LIMITED',
+      });
+      return null;
+    }
+    hits.push(now);
+    if (freeHits.size > 5000) freeHits.clear();
+    freeHits.set(rawIp, hits);
+    const dayBucket = new Date(now).toISOString().slice(0, 10);
+    return crypto.createHash('sha256').update(`${rawIp}:${dayBucket}`).digest('hex').slice(0, 16);
+  };
+
   const checkPublicRateLimit = (req: express.Request, res: express.Response): boolean => {
-    const rawIp =
-      String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
-      req.socket.remoteAddress ||
-      'unknown';
+    const rawIp = getClientIp(req);
     const now = Date.now();
     const hits = (publicHits.get(rawIp) || []).filter((t) => now - t < PUBLIC_WINDOW_MS);
     if (hits.length >= PUBLIC_MAX_HITS) {
@@ -263,6 +289,34 @@ export function createSaasRouter(deps: SaasRouterDeps): express.Router {
         authAccountCreated,
         requiresLoginToLink: Boolean(intent.requiresLoginToLink),
       });
+    } catch (err) {
+      return handleSaasError(res, err);
+    }
+  });
+
+  // Server-authoritative permanent Free workspace signup (no PayPal, max 5 active users)
+  router.post('/billing/register-free', async (req, res) => {
+    const ipHash = checkFreeRateLimit(req, res);
+    if (!ipHash) return;
+    const svc = requireService(res);
+    if (!svc) return;
+    try {
+      const maybeUser = await deps.tryVerifyBearerUser(req);
+      const result = await svc.registerFreeCompany({
+        companyName: req.body?.companyName,
+        ownerName: req.body?.ownerName,
+        ownerEmail: req.body?.ownerEmail,
+        password: req.body?.password,
+        country: req.body?.country,
+        preferredLanguage: req.body?.preferredLanguage,
+        acceptedTerms: req.body?.acceptedTerms,
+        acceptedPrivacy: req.body?.acceptedPrivacy,
+        authenticatedUid: maybeUser?.uid || null,
+        authenticatedEmail: maybeUser?.email || null,
+        ipHash,
+        appOrigin: deps.resolveOrigin(req),
+      });
+      return res.status(201).json(result);
     } catch (err) {
       return handleSaasError(res, err);
     }
@@ -465,6 +519,27 @@ export function createSaasRouter(deps: SaasRouterDeps): express.Router {
     if (!ctx) return;
     try {
       const result = await svc.changeCompanyPlan({
+        companyId: ctx.companyId,
+        newPlanId: req.body?.planId,
+        newBillingInterval: req.body?.billingInterval,
+        appOrigin: deps.resolveOrigin(req),
+        actorUid: ctx.decoded.uid,
+        actorEmail: ctx.decoded.email,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleSaasError(res, err);
+    }
+  });
+
+  router.post('/billing/upgrade-from-free', async (req, res) => {
+    const svc = requireService(res);
+    if (!svc) return;
+    const requested = typeof req.body?.companyId === 'string' ? req.body.companyId : undefined;
+    const ctx = await requireCompanyAdminOrOwner(req, res, requested);
+    if (!ctx) return;
+    try {
+      const result = await svc.startUpgradeFromFree({
         companyId: ctx.companyId,
         newPlanId: req.body?.planId,
         newBillingInterval: req.body?.billingInterval,

@@ -103,7 +103,7 @@ const AdminShiftManagement: React.FC = () => {
 
   if (loading) return (
     <div className="p-20 text-center">
-      <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+      <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
       <p className="text-slate-400 font-black text-xs uppercase tracking-widest">{t('loadingSchedules')}</p>
     </div>
   );
@@ -122,7 +122,7 @@ const AdminShiftManagement: React.FC = () => {
               setEditingShift({ name: '', startTime: '08:00', endTime: '17:00', workingDays: ["Mon", "Tue", "Wed", "Thu", "Fri"], assignedUserIds: [], disableAutoClose: false });
               setUserSearch('');
             }}
-            className="h-11 px-6 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-lg hover:bg-indigo-700 transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+            className="h-11 px-6 bg-brand text-white rounded-2xl font-black text-sm shadow-lg hover:bg-brand-hover transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0"
           >
             <i className="fa-solid fa-calendar-plus"></i>
             <span>{t('createShift')}</span>
@@ -148,7 +148,7 @@ const AdminShiftManagement: React.FC = () => {
                   value={editingShift.name || ''}
                   onChange={(e) => setEditingShift({ ...editingShift, name: e.target.value })}
                   placeholder={t('shiftNamePlaceholder')}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm text-start"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none shadow-sm text-start"
                 />
               </div>
 
@@ -200,7 +200,7 @@ const AdminShiftManagement: React.FC = () => {
                         key={day}
                         onClick={() => toggleDay(day)}
                         className={`px-3 py-2 rounded-lg text-xs font-bold transition-all border ${
-                          active ? 'bg-indigo-600 border-indigo-600 text-white shadow-md' : 'bg-white border-slate-200 text-slate-500'
+                          active ? 'bg-brand border-brand text-white shadow-md' : 'bg-white border-slate-200 text-slate-500'
                         }`}
                       >
                         {dayLabel(day)}
@@ -215,13 +215,13 @@ const AdminShiftManagement: React.FC = () => {
               <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 ms-1 text-start">{t('assignedPersonnel')}</label>
               
               <div className="mb-3 relative group">
-                <i className="fa-solid fa-magnifying-glass absolute start-3 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-500 transition-colors"></i>
+                <i className="fa-solid fa-magnifying-glass absolute start-3 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-brand-accent-text transition-colors"></i>
                 <input 
                   type="text" 
                   placeholder={t('findStaffPlaceholder')} 
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full ps-9 pe-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none text-start"
+                  className="w-full ps-9 pe-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none text-start"
                 />
               </div>
 
@@ -238,14 +238,14 @@ const AdminShiftManagement: React.FC = () => {
                       key={user.id}
                       onClick={() => toggleUser(user.id)}
                       className={`w-full flex items-center justify-between p-3 rounded-xl transition-all ${
-                        isAssigned ? 'bg-indigo-600 text-white shadow-lg' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-100'
+                        isAssigned ? 'bg-brand text-white shadow-lg' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-100'
                       }`}
                     >
                       <div className="flex items-center gap-3 text-start min-w-0">
                         <img src={user.avatar || `https://ui-avatars.com/api/?name=${user.name}`} className="w-6 h-6 rounded-full border border-white/20 shrink-0" alt="" />
                         <div className="text-start min-w-0">
                           <p className="text-xs font-bold leading-none truncate">{user.name}</p>
-                          <p className={`text-[9px] font-bold mt-1 ${isAssigned ? 'text-indigo-200' : 'text-slate-400'}`}>{user.employeeId}</p>
+                          <p className={`text-[9px] font-bold mt-1 ${isAssigned ? 'text-slate-200' : 'text-slate-400'}`}>{user.employeeId}</p>
                         </div>
                       </div>
                       {isAssigned && <i className="fa-solid fa-check text-[10px] shrink-0"></i>}
@@ -262,7 +262,7 @@ const AdminShiftManagement: React.FC = () => {
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all disabled:opacity-50"
+              className="flex-[2] py-4 bg-brand text-white rounded-2xl font-black text-sm shadow-xl shadow-brand/10 hover:bg-brand-hover transition-all disabled:opacity-50"
             >
               {saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : t('applyScheduleConfig')}
             </button>
@@ -273,11 +273,11 @@ const AdminShiftManagement: React.FC = () => {
           {shifts.map(shift => (
             <div key={shift.id} className="bg-white rounded-3xl border border-slate-100 p-6 shadow-sm hover:shadow-md transition-all flex flex-col group text-start">
               <div className="flex justify-between items-start mb-4">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${shift.disableAutoClose ? 'bg-rose-50 text-rose-500 ring-2 ring-rose-100' : 'bg-indigo-50 text-indigo-600'}`}>
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${shift.disableAutoClose ? 'bg-rose-50 text-rose-500 ring-2 ring-rose-100' : 'bg-brand-soft text-brand'}`}>
                   <i className={`fa-solid ${shift.disableAutoClose ? 'fa-moon' : 'fa-business-time'} text-xl`}></i>
                 </div>
                 <div className="flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all">
-                  <button type="button" onClick={() => { setEditingShift(shift); setUserSearch(''); }} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-indigo-600">
+                  <button type="button" onClick={() => { setEditingShift(shift); setUserSearch(''); }} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-brand">
                     <i className="fa-solid fa-pen-to-square text-xs"></i>
                   </button>
                   <button type="button" onClick={() => handleDelete(shift.id)} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-rose-600">
@@ -287,7 +287,7 @@ const AdminShiftManagement: React.FC = () => {
               </div>
 
               <h3 className="text-xl font-black text-slate-900 mb-1 text-start">{shift.name}</h3>
-              <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 mb-2 tabular-nums">
+              <div className="flex items-center gap-2 text-xs font-bold text-brand-accent-text mb-2 tabular-nums">
                 <i className="fa-solid fa-clock"></i>
                 <span dir="ltr">{shift.startTime} — {shift.endTime}</span>
               </div>

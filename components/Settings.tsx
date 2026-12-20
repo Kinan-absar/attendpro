@@ -362,16 +362,16 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">{t('settingsHeader')}</h1>
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">{t('settingsSub')}</p>
         </div>
-        <div className="px-6 py-4 bg-indigo-50/60 rounded-3xl border border-indigo-100/50 flex items-center gap-4 self-start md:self-auto">
-          <div className="w-10 h-10 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shrink-0">
+        <div className="px-6 py-4 bg-brand-soft/60 rounded-3xl border border-brand/10 flex items-center gap-4 self-start md:self-auto">
+          <div className="w-10 h-10 bg-brand rounded-2xl flex items-center justify-center text-white shrink-0">
             <i className="fa-solid fa-building text-lg"></i>
           </div>
           <div className="text-start">
-            <p className="text-[9px] font-black text-indigo-500 uppercase tracking-widest">{t('activeCompany')}</p>
+            <p className="text-[9px] font-black text-brand-accent-text uppercase tracking-widest">{t('activeCompany')}</p>
             <p className="text-sm font-black text-slate-800 tracking-tight">{user.company || 'Absar Alomran Co.'}</p>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
               {t('companyIdFieldLabel')}{' '}
-              <span className="font-black text-indigo-600 select-all bg-indigo-100/50 px-1.5 py-0.5 rounded" dir="ltr">{user.companyId || 'ABSAR'}</span>
+              <span className="font-black text-brand select-all bg-brand-soft/60 px-1.5 py-0.5 rounded" dir="ltr">{user.companyId || 'ABSAR'}</span>
             </p>
           </div>
         </div>
@@ -397,7 +397,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
             </div>
             <div>
               <h2 className="text-lg font-black text-slate-800 tracking-tight">{user.name}</h2>
-              <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mt-0.5">{user.role === 'admin' ? t('admin') : t('employee')}</p>
+              <p className="text-[10px] font-black text-brand-accent-text uppercase tracking-widest mt-0.5">{user.role === 'admin' ? t('admin') : t('employee')}</p>
               <p className="text-xs font-bold font-mono text-slate-400 mt-1 select-all" dir="ltr">{user.email}</p>
             </div>
           </div>
@@ -411,12 +411,12 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   type="button"
                   onClick={() => setAvatar(url)}
                   className={`relative p-1 rounded-2xl border transition-all duration-300 hover:scale-110 overflow-hidden ${
-                    avatar === url ? 'border-indigo-600 bg-indigo-50/50 shadow-md shadow-indigo-100' : 'border-slate-100 hover:border-slate-200 bg-slate-50'
+                    avatar === url ? 'border-brand bg-brand-soft/50 shadow-md shadow-brand/10' : 'border-slate-100 hover:border-slate-200 bg-slate-50'
                   }`}
                 >
                   <img src={url} className="w-full h-10 rounded-xl object-contain" alt={`preset-${i}`} referrerPolicy="no-referrer" />
                   {avatar === url && (
-                    <div className="absolute top-0 end-0 w-3.5 h-3.5 bg-indigo-600 text-white flex items-center justify-center rounded-es-lg text-[7px]">
+                    <div className="absolute top-0 end-0 w-3.5 h-3.5 bg-brand text-white flex items-center justify-center rounded-es-lg text-[7px]">
                       <i className="fa-solid fa-check"></i>
                     </div>
                   )}
@@ -432,7 +432,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                 placeholder="https://example.com/avatar.jpg"
                 value={avatar.startsWith('http') && !presetAvatars.includes(avatar) ? avatar : ''}
                 onChange={(e) => setAvatar(e.target.value)}
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start"
               />
             </div>
           </div>
@@ -444,7 +444,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
           {/* PROFILE FORM */}
           <form onSubmit={handleUpdateProfile} className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 text-start">
             <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-              <i className="fa-solid fa-circle-user text-indigo-600"></i>
+              <i className="fa-solid fa-circle-user text-brand"></i>
               <span>{t('personalInfoTitle')}</span>
             </h2>
 
@@ -464,7 +464,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   type="text" 
                   value={name} 
                   onChange={(e) => setName(e.target.value)} 
-                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start" 
+                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start" 
                 />
               </div>
               <div>
@@ -536,7 +536,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="px-8 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-50 flex items-center gap-2"
+                className="px-8 py-3.5 bg-brand text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-brand-hover transition-all shadow-xl shadow-brand/10 disabled:opacity-50 flex items-center gap-2"
               >
                 {savingProfile ? (
                   <>
@@ -557,7 +557,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
           {user.role === 'admin' && (
             <form onSubmit={handleUpdateCompany} className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
               <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-                <i className="fa-solid fa-building text-indigo-600"></i>
+                <i className="fa-solid fa-building text-brand"></i>
                 <span>{t('companyProfileTitle')}</span>
               </h2>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">
@@ -580,7 +580,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     type="text" 
                     value={companyName} 
                     onChange={(e) => setCompanyName(e.target.value)} 
-                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start" 
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start" 
                   />
                 </div>
                 <div>
@@ -590,7 +590,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     dir="ltr"
                     value={companyId} 
                     onChange={(e) => setCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} 
-                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start" 
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start" 
                   />
                   <p className="text-[9px] text-slate-400 mt-1.5 ms-1 leading-relaxed text-start">
                     <span className="font-bold text-amber-500">{t('warning')}:</span> {t('companyWarning')}
@@ -602,7 +602,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                 <button
                   type="submit"
                   disabled={savingCompany}
-                  className="px-8 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-50 flex items-center gap-2"
+                  className="px-8 py-3.5 bg-brand text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-brand-hover transition-all shadow-xl shadow-brand/10 disabled:opacity-50 flex items-center gap-2"
                 >
                   {savingCompany ? (
                     <>
@@ -669,7 +669,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                           type="button"
                           onClick={() => handleSwitchCompanyContext(cid)}
                           title={t('clickToSwitch')}
-                          className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-indigo-50 flex items-center justify-center text-slate-400 hover:text-indigo-600 transition-all"
+                          className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-brand-soft flex items-center justify-center text-slate-400 hover:text-brand transition-all"
                         >
                           <i className="fa-solid fa-right-left text-xs"></i>
                         </button>
@@ -689,7 +689,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
               {/* Form to link a new company */}
               <form onSubmit={handleLinkCompany} className="border-t border-slate-100 pt-6 space-y-4">
-                <h3 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest flex items-center gap-2">
+                <h3 className="text-[10px] font-black text-brand uppercase tracking-widest flex items-center gap-2">
                   <i className="fa-solid fa-circle-plus"></i>
                   <span>{t('linkAnotherCompany')}</span>
                 </h3>
@@ -712,13 +712,13 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                       placeholder="COMPANY2"
                       value={linkCompanyId}
                       onChange={(e) => setLinkCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                      className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono text-xs focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-700 text-start"
+                      className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={linkingCompany || !linkCompanyId.trim()}
-                    className="w-full px-6 py-3.5 bg-indigo-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 disabled:opacity-40 flex items-center justify-center gap-2"
+                    className="w-full px-6 py-3.5 bg-brand text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-brand-hover transition-all shadow-xl shadow-brand/10 disabled:opacity-40 flex items-center justify-center gap-2"
                   >
                     {linkingCompany ? (
                       <>
@@ -740,7 +740,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
           {/* NOTIFICATIONS & ALERT PREFERENCES */}
           <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
             <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-              <i className="fa-solid fa-bell text-indigo-600"></i>
+              <i className="fa-solid fa-bell text-brand"></i>
               <span>{t('notificationSettingsTitle')}</span>
             </h2>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">
@@ -770,7 +770,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-black text-slate-900 flex items-center gap-2">
-                      <i className="fa-solid fa-envelope text-indigo-600"></i>
+                      <i className="fa-solid fa-envelope text-brand"></i>
                       <span>{t('emailPrimaryTitle')}</span>
                     </span>
                     <span
@@ -796,7 +796,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   type="button"
                   onClick={handleSendTestEmail}
                   disabled={sendingTestEmail || loadingNotifs}
-                  className="h-9 px-4 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 self-start"
+                  className="h-9 px-4 bg-brand text-white rounded-xl font-bold text-xs hover:bg-brand-hover transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 self-start"
                 >
                   <i className={`fa-solid ${sendingTestEmail ? 'fa-circle-notch fa-spin' : 'fa-paper-plane'}`}></i>
                   <span>{t('sendTestEmailBtn')}</span>
@@ -878,7 +878,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                         type="button"
                         onClick={handleSendTestPush}
                         disabled={sendingTestPush || togglingPush || loadingNotifs}
-                        className="h-9 px-4 rounded-xl font-bold text-xs bg-indigo-600 text-white hover:bg-indigo-700 transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                        className="h-9 px-4 rounded-xl font-bold text-xs bg-brand text-white hover:bg-brand-hover transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
                       >
                         <i className={`fa-solid ${sendingTestPush ? 'fa-circle-notch fa-spin' : 'fa-paper-plane'}`}></i>
                         <span>{sendingTestPush ? t('testingPushBtn') : t('sendTestPushBtn')}</span>

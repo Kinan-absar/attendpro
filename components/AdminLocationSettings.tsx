@@ -138,7 +138,7 @@ const AdminLocationSettings: React.FC = () => {
 
   if (loading) return (
     <div className="p-20 text-center">
-      <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+      <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
       <p className="text-slate-400 font-black text-xs uppercase tracking-widest">{t('syncingWorksites')}</p>
     </div>
   );
@@ -155,7 +155,7 @@ const AdminLocationSettings: React.FC = () => {
             to="/admin/workflows"
             className="h-11 px-4 bg-white border border-slate-200 text-slate-700 rounded-2xl font-bold text-xs hover:bg-slate-50 transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0"
           >
-            <i className="fa-solid fa-diagram-project text-indigo-600"></i>
+            <i className="fa-solid fa-diagram-project text-brand"></i>
             <span>{t('manageWorkflowsBtn')}</span>
           </Link>
           <button 
@@ -170,7 +170,7 @@ const AdminLocationSettings: React.FC = () => {
               });
               setUserSearch('');
             }}
-            className="h-11 px-6 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-lg hover:bg-indigo-700 transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+            className="h-11 px-6 bg-brand text-white rounded-2xl font-black text-sm shadow-lg hover:bg-brand-hover transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0"
           >
             <i className="fa-solid fa-map-location-dot"></i>
             <span>{t('addNewSite')}</span>
@@ -196,7 +196,7 @@ const AdminLocationSettings: React.FC = () => {
                   value={editingProject.name || ''}
                   onChange={(e) => setEditingProject({ ...editingProject, name: e.target.value })}
                   placeholder={t('worksiteNamePlaceholder')}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:ring-2 focus:ring-indigo-500 text-start"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:ring-2 focus:ring-brand/25 text-start"
                 />
               </div>
 
@@ -204,7 +204,7 @@ const AdminLocationSettings: React.FC = () => {
               <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-slate-900 text-sm text-start flex items-center gap-2">
-                    <i className="fa-solid fa-diagram-project text-indigo-600 text-xs"></i>
+                    <i className="fa-solid fa-diagram-project text-brand text-xs"></i>
                     <span>{t('projectWorkflowsTitle')}</span>
                   </span>
                 </div>
@@ -216,7 +216,7 @@ const AdminLocationSettings: React.FC = () => {
                   <select
                     value={editingProject.employeeWorkflowId || ''}
                     onChange={(e) => setEditingProject({ ...editingProject, employeeWorkflowId: e.target.value })}
-                    className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500 text-start"
+                    className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-brand/25 text-start"
                   >
                     <option value="">
                       {t('useCompanyDefaultWorkflow')}{defaultEmpWorkflow ? ` (${defaultEmpWorkflow.name})` : ''}
@@ -236,7 +236,7 @@ const AdminLocationSettings: React.FC = () => {
                   <select
                     value={editingProject.materialWorkflowId || ''}
                     onChange={(e) => setEditingProject({ ...editingProject, materialWorkflowId: e.target.value })}
-                    className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500 text-start"
+                    className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-brand/25 text-start"
                   >
                     <option value="">
                       {t('useCompanyDefaultWorkflow')}{defaultMatWorkflow ? ` (${defaultMatWorkflow.name})` : ''}
@@ -250,7 +250,7 @@ const AdminLocationSettings: React.FC = () => {
                 </div>
               </div>
 
-              <div className={`p-4 rounded-2xl border ${editingProject.geofence?.enabled ? 'bg-indigo-50 border-indigo-100' : 'bg-slate-50 border-slate-200 opacity-70'}`}>
+              <div className={`p-4 rounded-2xl border ${editingProject.geofence?.enabled ? 'bg-brand-soft border-brand/15' : 'bg-slate-50 border-slate-200 opacity-70'}`}>
                 <div className="flex items-center justify-between gap-3 mb-4">
                   <span className="font-bold text-slate-900 text-sm text-start">{t('geofenceBoundary')}</span>
                   <button 
@@ -259,7 +259,7 @@ const AdminLocationSettings: React.FC = () => {
                       ...editingProject,
                       geofence: { ...editingProject.geofence!, enabled: !editingProject.geofence?.enabled }
                     })}
-                    className={`w-12 h-6 rounded-full relative transition-all shrink-0 ${editingProject.geofence?.enabled ? 'bg-indigo-600' : 'bg-slate-300'}`}
+                    className={`w-12 h-6 rounded-full relative transition-all shrink-0 ${editingProject.geofence?.enabled ? 'bg-brand' : 'bg-slate-300'}`}
                   >
                     <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${editingProject.geofence?.enabled ? 'start-7' : 'start-1'}`}></div>
                   </button>
@@ -280,7 +280,7 @@ const AdminLocationSettings: React.FC = () => {
                     <button type="button" onClick={captureLocation} className="w-full py-2.5 bg-white border border-slate-200 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-slate-50">{t('captureMyGps')}</button>
                     <div>
                       <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 text-start">{t('radius')}: {editingProject.geofence?.radius}m</label>
-                      <input type="range" min="10" max="1000" step="10" value={editingProject.geofence?.radius ?? 100} onChange={(e) => setEditingProject({...editingProject, geofence: {...editingProject.geofence!, radius: parseInt(e.target.value)}})} className="w-full h-2 bg-indigo-200 rounded-lg appearance-none cursor-pointer accent-indigo-600" />
+                      <input type="range" min="10" max="1000" step="10" value={editingProject.geofence?.radius ?? 100} onChange={(e) => setEditingProject({...editingProject, geofence: {...editingProject.geofence!, radius: parseInt(e.target.value)}})} className="w-full h-2 bg-brand-soft rounded-lg appearance-none cursor-pointer accent-[#142D4E]" />
                     </div>
                   </div>
                 )}
@@ -291,13 +291,13 @@ const AdminLocationSettings: React.FC = () => {
               <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('assignStaff')}</label>
               
               <div className="mb-3 relative group">
-                 <i className="fa-solid fa-magnifying-glass absolute start-3 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-500 transition-colors"></i>
+                 <i className="fa-solid fa-magnifying-glass absolute start-3 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-brand-accent-text transition-colors"></i>
                  <input 
                   type="text" 
                   placeholder={t('findStaffPlaceholder')} 
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full ps-9 pe-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none text-start"
+                  className="w-full ps-9 pe-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none text-start"
                  />
               </div>
 
@@ -314,14 +314,14 @@ const AdminLocationSettings: React.FC = () => {
                       key={user.id}
                       onClick={() => toggleUserAssignment(user.id)}
                       className={`w-full flex items-center justify-between p-3 rounded-xl transition-all ${
-                        isAssigned ? 'bg-indigo-600 text-white shadow-lg' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-100'
+                        isAssigned ? 'bg-brand text-white shadow-lg' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-100'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <img src={user.avatar || `https://ui-avatars.com/api/?name=${user.name}`} className="w-6 h-6 rounded-full border border-white/20 shrink-0" alt="" />
                         <div className="text-start min-w-0">
                           <p className="text-xs font-bold leading-none truncate">{user.name}</p>
-                          <p className={`text-[9px] font-bold mt-1 ${isAssigned ? 'text-indigo-200' : 'text-slate-400'}`}>{user.employeeId}</p>
+                          <p className={`text-[9px] font-bold mt-1 ${isAssigned ? 'text-slate-200' : 'text-slate-400'}`}>{user.employeeId}</p>
                         </div>
                       </div>
                       {isAssigned && <i className="fa-solid fa-check text-[10px] shrink-0"></i>}
@@ -334,7 +334,7 @@ const AdminLocationSettings: React.FC = () => {
 
           <div className="pt-6 border-t border-slate-100 flex gap-4">
             <button type="button" onClick={() => setEditingProject(null)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-200 transition-all">{t('cancel')}</button>
-            <button type="button" onClick={handleSave} disabled={saving} className="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-xl shadow-indigo-100 hover:bg-indigo-700 disabled:opacity-50 transition-all">
+            <button type="button" onClick={handleSave} disabled={saving} className="flex-[2] py-4 bg-brand text-white rounded-2xl font-black text-sm shadow-xl shadow-brand/10 hover:bg-brand-hover disabled:opacity-50 transition-all">
               {saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : t('applyChanges')}
             </button>
           </div>
@@ -344,14 +344,14 @@ const AdminLocationSettings: React.FC = () => {
           {projects.map(project => (
             <div key={project.id} className="bg-white rounded-[2rem] border border-slate-100 p-6 shadow-sm hover:shadow-md transition-all group relative overflow-hidden flex flex-col text-start">
               <div className="flex justify-between items-start mb-4">
-                <div className={`relative w-12 h-12 rounded-2xl flex items-center justify-center ${project.geofence.enabled ? 'bg-indigo-50 text-indigo-600' : 'bg-emerald-50 text-emerald-600'}`}>
+                <div className={`relative w-12 h-12 rounded-2xl flex items-center justify-center ${project.geofence.enabled ? 'bg-brand-soft text-brand' : 'bg-emerald-50 text-emerald-600'}`}>
                   <i className={`fa-solid ${project.geofence.enabled ? 'fa-building-shield' : 'fa-globe'} text-xl`}></i>
                   {project.geofence.enabled && (
                     <span className="status-dot-live w-2.5 h-2.5 text-emerald-500 ring-2 ring-white absolute -top-0.5 -end-0.5" aria-hidden="true"></span>
                   )}
                 </div>
                 <div className="flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all">
-                  <button type="button" onClick={() => setEditingProject(project)} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors">
+                  <button type="button" onClick={() => setEditingProject(project)} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-brand transition-colors">
                     <i className="fa-solid fa-pen-to-square text-xs"></i>
                   </button>
                   <button type="button" onClick={() => handleDelete(project.id)} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-rose-600 transition-colors">
@@ -367,13 +367,13 @@ const AdminLocationSettings: React.FC = () => {
               <div className="space-y-1.5 mb-5 p-3 rounded-xl bg-slate-50 border border-slate-100 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-slate-400 shrink-0">{t('employeeRequestBadge')}:</span>
-                  <span className={`font-bold truncate ${project.employeeWorkflowId ? 'text-indigo-700' : 'text-slate-500'}`}>
+                  <span className={`font-bold truncate ${project.employeeWorkflowId ? 'text-brand' : 'text-slate-500'}`}>
                     {resolveWorkflowName(project.employeeWorkflowId, 'employee')}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-slate-400 shrink-0">{t('materialRequestBadge')}:</span>
-                  <span className={`font-bold truncate ${project.materialWorkflowId ? 'text-indigo-700' : 'text-slate-500'}`}>
+                  <span className={`font-bold truncate ${project.materialWorkflowId ? 'text-brand' : 'text-slate-500'}`}>
                     {resolveWorkflowName(project.materialWorkflowId, 'material')}
                   </span>
                 </div>

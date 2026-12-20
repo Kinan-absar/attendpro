@@ -36,9 +36,10 @@ export interface PlatformOverviewResponse {
     ownerEmail: string;
     country: string;
     isInternal: boolean;
+    isFree?: boolean;
     status: SubscriptionStatus;
     planId: PlanId | 'internal';
-    billingInterval: BillingInterval | 'internal';
+    billingInterval: BillingInterval | 'free' | 'internal';
     maxActiveUsers: number;
     activeUserCount: number;
     paypalSubscriptionId: string | null;
@@ -222,6 +223,37 @@ class SaasApiClient {
     );
   }
 
+  registerFreeCompany(payload: {
+    companyName: string;
+    ownerName: string;
+    ownerEmail: string;
+    password?: string;
+    country: string;
+    preferredLanguage: 'en' | 'ar';
+    acceptedTerms: boolean;
+    acceptedPrivacy: boolean;
+  }) {
+    return this.request<{
+      companyId: string;
+      companyName: string;
+      ownerEmail: string;
+      planId: 'free';
+      billingInterval: 'free';
+      maxActiveUsers: number;
+      isFree: true;
+      authAccountCreated: boolean;
+      activationEmailSent: boolean;
+      message: string;
+    }>(
+      '/api/billing/register-free',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      { includeOptionalAuth: true }
+    );
+  }
+
   requestActivation(payload: { email: string; companyId?: string }) {
     return this.request<{
       ok: boolean;
@@ -355,10 +387,27 @@ class SaasApiClient {
     return this.request<{
       requiresApproval: boolean;
       approvalUrl?: string;
+      intentId?: string;
       subscription?: SubscriptionRecord;
       message: string;
     }>(
       '/api/billing/change-plan',
+      {
+        method: 'POST',
+        body: JSON.stringify(params),
+      },
+      { authRequired: true }
+    );
+  }
+
+  upgradeFromFree(params: { companyId?: string; planId: PlanId; billingInterval: BillingInterval }) {
+    return this.request<{
+      intentId: string;
+      paypalSubscriptionId: string;
+      approvalUrl: string;
+      env: 'sandbox' | 'live';
+    }>(
+      '/api/billing/upgrade-from-free',
       {
         method: 'POST',
         body: JSON.stringify(params),

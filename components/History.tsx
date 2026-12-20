@@ -136,16 +136,16 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 no-print">
         <div className="text-start">
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">{t('myLogsHeader')}</h1>
-          <p className="text-slate-500 font-medium">{t('myLogsSub')} <span className="text-indigo-600 font-bold">{user.name}</span></p>
+          <p className="text-slate-500 font-medium">{t('myLogsSub')} <span className="text-brand font-bold">{user.name}</span></p>
         </div>
         <div className="flex flex-wrap items-end gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
           <div className="flex flex-col">
             <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('fromDate')}</label>
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none" />
+            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none" />
           </div>
           <div className="flex flex-col">
             <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('toDate')}</label>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none" />
+            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none" />
           </div>
           <div className="flex gap-2">
             {(startDate || endDate) && <button onClick={() => { setStartDate(''); setEndDate(''); }} className="h-10 px-4 bg-slate-100 text-slate-500 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center hover:bg-slate-200 transition-all">{t('clear')}</button>}
@@ -153,7 +153,7 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
               <i className="fa-solid fa-file-excel"></i>
               <span>{t('excel')}</span>
             </button>
-            <button onClick={() => window.print()} className="h-10 px-5 bg-indigo-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 active:scale-95 hover:bg-indigo-700 transition-all">
+            <button onClick={() => window.print()} className="h-10 px-5 bg-brand text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 active:scale-95 hover:bg-brand-hover transition-all">
               <i className="fa-solid fa-print"></i>
               <span>{t('print')}</span>
             </button>
@@ -231,12 +231,12 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
                           {isStale && <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-rose-500 text-white text-[8px] font-black uppercase rounded border border-rose-600 animate-badgeIn animate-statusPulse"><span className="status-dot-live w-1.5 h-1.5 text-white" aria-hidden="true"></span>{t('pendingTermination')}</span>}
                           {record.needsReview && !record.autoClosed && <span className="inline-flex items-center px-2 py-0.5 bg-orange-100 text-orange-700 text-[8px] font-black uppercase rounded border border-orange-200 animate-badgeIn">{t('flagged')}</span>}
                           {!record.needsReview && coutDate && <span className="inline-flex items-center px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase rounded border border-emerald-200 animate-badgeIn">{t('verified')}</span>}
-                          {!coutDate && !isStale && <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase rounded border border-indigo-200 animate-badgeIn animate-statusPulse"><span className="status-dot-live w-1.5 h-1.5 text-indigo-600" aria-hidden="true"></span>{t('active')}</span>}
+                          {!coutDate && !isStale && <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-soft text-brand text-[8px] font-black uppercase rounded border border-brand/20 animate-badgeIn animate-statusPulse"><span className="status-dot-live w-1.5 h-1.5 text-brand" aria-hidden="true"></span>{t('active')}</span>}
                         </div>
                       </td>
                       <td className="px-6 py-4 text-end no-print">
                         {dataService.getCurrentUser()?.role === 'admin' && (
-                          <button onClick={() => setEditingRecord(record)} className="w-8 h-8 rounded-lg bg-slate-50 text-slate-400 hover:text-indigo-600 shadow-sm"><i className="fa-solid fa-pen-to-square text-xs"></i></button>
+                          <button onClick={() => setEditingRecord(record)} className="w-8 h-8 rounded-lg bg-slate-50 text-slate-400 hover:text-brand shadow-sm"><i className="fa-solid fa-pen-to-square text-xs"></i></button>
                         )}
                       </td>
                     </tr>
@@ -246,7 +246,7 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
               <tfoot className="bg-slate-900 text-white font-black">
                 <tr>
                   <td colSpan={3} className="px-6 py-4 uppercase text-[10px] tracking-widest text-start">{t('totalBillableHours')}</td>
-                  <td className="px-6 py-4 text-end font-mono text-indigo-200 tabular-nums" dir="ltr">{formatMinutesToHHMM(totalHours * 60)}</td>
+                  <td className="px-6 py-4 text-end font-mono text-slate-200 tabular-nums" dir="ltr">{formatMinutesToHHMM(totalHours * 60)}</td>
                   <td className="px-6 py-4"></td>
                   <td className="px-6 py-4 no-print"></td>
                 </tr>
@@ -265,7 +265,7 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
       {editingRecord && (
         <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
           <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
-            <div className="bg-indigo-600 p-8 text-white flex justify-between items-center">
+            <div className="bg-brand p-8 text-white flex justify-between items-center">
               <div className="text-start"><h2 className="text-xl font-black">{t('correctShiftData')}</h2><p className="text-[10px] font-black uppercase opacity-70">{t('adminAuditOverride')}</p></div>
               <button onClick={() => setEditingRecord(null)} className="text-white/60 hover:text-white"><i className="fa-solid fa-circle-xmark text-2xl"></i></button>
             </div>
@@ -274,7 +274,7 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
               <div><label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('checkOutCol')}</label><input name="checkOut" type="datetime-local" defaultValue={editingRecord.checkOut ? formatDateForInput(new Date(editingRecord.checkOut)) : ''} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold" /></div>
               <div className="pt-4 flex gap-4">
                 <button type="button" onClick={() => setEditingRecord(null)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black text-xs uppercase">{t('cancel')}</button>
-                <button disabled={saving} className="flex-1 py-4 bg-indigo-600 text-white rounded-2xl font-black text-xs uppercase shadow-xl shadow-indigo-100">{saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : t('publishCorrection')}</button>
+                <button disabled={saving} className="flex-1 py-4 bg-brand text-white rounded-2xl font-black text-xs uppercase shadow-xl shadow-brand/10">{saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : t('publishCorrection')}</button>
               </div>
             </form>
           </div>

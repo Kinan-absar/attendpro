@@ -95,11 +95,11 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4 no-print" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[88vh] overflow-hidden animate-fadeIn flex flex-col">
         {/* HEADER */}
-        <div className="bg-indigo-600 p-6 text-white shrink-0">
+        <div className="bg-brand p-6 text-white shrink-0">
           <div className="flex justify-between items-center gap-4">
             <div className="text-start">
               <h2 className="text-xl font-black">{editingUser.id ? t('editProfileTitle') : t('addNewStaff')}</h2>
-              <p className="text-[10px] font-bold text-indigo-100 uppercase tracking-wider mt-0.5">{t('personnelInfoPolicies')}</p>
+              <p className="text-[10px] font-bold text-slate-100 uppercase tracking-wider mt-0.5">{t('personnelInfoPolicies')}</p>
             </div>
             <button type="button" onClick={onClose} className="text-white/70 hover:text-white transition-colors">
               <i className="fa-solid fa-circle-xmark text-xl"></i>
@@ -133,15 +133,15 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
 
           {/* SECTION 1: IDENTITY & ACCESS */}
           <div className="space-y-3">
-            <h3 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest border-b border-indigo-50 pb-2 text-start">{t('identityAccess')}</h3>
+            <h3 className="text-[10px] font-black text-brand uppercase tracking-widest border-b border-brand/10 pb-2 text-start">{t('identityAccess')}</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('fullLegalName')}</label>
-                <input type="text" value={editingUser.name || ''} onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-xs text-start" />
+                <input type="text" value={editingUser.name || ''} onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-xs text-start" />
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('corporateEmail')}</label>
-                <input type="email" dir="ltr" value={editingUser.email || ''} onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-xs text-start" />
+                <input type="email" dir="ltr" value={editingUser.email || ''} onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-xs text-start" />
               </div>
               {!editingUser.id && (
                 <div>
@@ -154,27 +154,27 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
 
           {/* SECTION 2: EMPLOYMENT & WORKFLOW APPROVAL ROLES */}
           <div className="space-y-3">
-            <h3 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest border-b border-indigo-50 pb-2 text-start">{t('employmentDetails')}</h3>
+            <h3 className="text-[10px] font-black text-brand uppercase tracking-widest border-b border-brand/10 pb-2 text-start">{t('employmentDetails')}</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('staffId')}</label>
-                <input type="text" value={editingUser.employeeId || ''} onChange={(e) => setEditingUser({ ...editingUser, employeeId: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+                <input type="text" value={editingUser.employeeId || ''} onChange={(e) => setEditingUser({ ...editingUser, employeeId: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('department')}</label>
-                <input type="text" value={editingUser.department || ''} onChange={(e) => setEditingUser({ ...editingUser, department: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+                <input type="text" value={editingUser.department || ''} onChange={(e) => setEditingUser({ ...editingUser, department: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('jobTitleLabel')}</label>
-                <input type="text" value={editingUser.jobTitle || ''} onChange={(e) => setEditingUser({ ...editingUser, jobTitle: e.target.value })} placeholder={t('jobTitlePlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+                <input type="text" value={editingUser.jobTitle || ''} onChange={(e) => setEditingUser({ ...editingUser, jobTitle: e.target.value })} placeholder={t('jobTitlePlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('mobileNumberLabel')}</label>
-                <input type="text" dir="ltr" value={editingUser.mobileNumber || ''} onChange={(e) => setEditingUser({ ...editingUser, mobileNumber: e.target.value })} placeholder="+966501234567" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+                <input type="text" dir="ltr" value={editingUser.mobileNumber || ''} onChange={(e) => setEditingUser({ ...editingUser, mobileNumber: e.target.value })} placeholder="+966501234567" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('joiningDateLabel')}</label>
-                <input type="date" value={editingUser.joiningDate || ''} onChange={(e) => setEditingUser({ ...editingUser, joiningDate: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+                <input type="date" value={editingUser.joiningDate || ''} onChange={(e) => setEditingUser({ ...editingUser, joiningDate: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('employeeManagerLabel')}</label>
@@ -189,7 +189,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                       managerName: mgr ? mgr.name : '',
                     });
                   }}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-indigo-500 text-start"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-brand/25 text-start"
                 >
                   <option value="">{t('noManagerAssignedOption')}</option>
                   {allUsers
@@ -212,7 +212,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('systemRole')}</label>
-                <select value={editingUser.role || 'employee'} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as any })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-indigo-500 text-start">
+                <select value={editingUser.role || 'employee'} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as any })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-brand/25 text-start">
                   <option value="employee">{t('employee')}</option>
                   <option value="admin">{t('admin')}</option>
                 </select>
@@ -234,8 +234,8 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                       onClick={() => toggleWorkflowRole(roleOpt.value)}
                       className={`px-3 py-2.5 rounded-xl border text-start text-xs font-bold flex items-center justify-between gap-2 transition-all ${
                         selected
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+                          ? 'bg-brand text-white border-brand shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-brand/35'
                       }`}
                     >
                       <span>{t(roleOpt.labelKey) || roleOpt.defaultLabel}</span>
@@ -245,7 +245,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                 })}
               </div>
               {editingUser.role === 'admin' && (
-                <p className="text-[11px] text-indigo-600 font-semibold">{t('adminImplicitApprovalRole')}</p>
+                <p className="text-[11px] text-brand font-semibold">{t('adminImplicitApprovalRole')}</p>
               )}
             </div>
 
@@ -265,8 +265,8 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                         onClick={() => toggleProjectAssignment(p.id)}
                         className={`px-3 py-2.5 rounded-xl border text-start text-xs font-bold flex items-center justify-between gap-2 transition-all ${
                           selected
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                            : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+                            ? 'bg-brand text-white border-brand shadow-sm'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-brand/35'
                         }`}
                       >
                         <span className="truncate">{p.name}</span>
@@ -281,15 +281,15 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
 
           {/* SECTION 3: PAYROLL & POLICY */}
           <div className="space-y-3">
-            <h3 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest border-b border-indigo-50 pb-2 text-start">{t('payrollAttendancePolicy')}</h3>
+            <h3 className="text-[10px] font-black text-brand uppercase tracking-widest border-b border-brand/10 pb-2 text-start">{t('payrollAttendancePolicy')}</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('grossSalarySR')}</label>
-                <input type="number" value={editingUser.grossSalary || ''} onChange={(e) => setEditingUser({ ...editingUser, grossSalary: parseFloat(e.target.value) || 0 })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+                <input type="number" value={editingUser.grossSalary || ''} onChange={(e) => setEditingUser({ ...editingUser, grossSalary: parseFloat(e.target.value) || 0 })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('targetMonthlyHours')}</label>
-                <input type="number" value={editingUser.standardHours || ''} onChange={(e) => setEditingUser({ ...editingUser, standardHours: parseFloat(e.target.value) || 0 })} placeholder={t('globalDefaultPlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none text-start" />
+                <input type="number" value={editingUser.standardHours || ''} onChange={(e) => setEditingUser({ ...editingUser, standardHours: parseFloat(e.target.value) || 0 })} placeholder={t('globalDefaultPlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
             </div>
 
@@ -345,10 +345,10 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
             </div>
 
             {/* LEAVE STATUS */}
-            <div className="p-4 bg-indigo-50/50 rounded-2xl border border-indigo-100 space-y-4">
+            <div className="p-4 bg-brand-soft/50 rounded-2xl border border-brand/15 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${editingUser.isOnLeave ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-400'}`}>
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${editingUser.isOnLeave ? 'bg-brand text-white' : 'bg-slate-200 text-slate-400'}`}>
                     <i className="fa-solid fa-plane-departure text-xs"></i>
                   </div>
                   <div className="text-start">
@@ -359,7 +359,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                 <button 
                   type="button"
                   onClick={() => setEditingUser({ ...editingUser, isOnLeave: !editingUser.isOnLeave })}
-                  className={`w-12 h-6 rounded-full relative transition-all duration-300 shrink-0 ${editingUser.isOnLeave ? 'bg-indigo-600' : 'bg-slate-300'}`}
+                  className={`w-12 h-6 rounded-full relative transition-all duration-300 shrink-0 ${editingUser.isOnLeave ? 'bg-brand' : 'bg-slate-300'}`}
                 >
                   <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all duration-300 shadow-md ${editingUser.isOnLeave ? 'start-7' : 'start-1'}`}></div>
                 </button>
@@ -368,21 +368,21 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
               {editingUser.isOnLeave && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fadeIn">
                   <div>
-                    <label className="block text-[10px] font-black text-indigo-600 uppercase tracking-wider mb-1.5 ms-1 text-start">{t('leaveStartDate')}</label>
+                    <label className="block text-[10px] font-black text-brand uppercase tracking-wider mb-1.5 ms-1 text-start">{t('leaveStartDate')}</label>
                     <input 
                       type="date" 
                       value={editingUser.leaveStartDate || ''} 
                       onChange={(e) => setEditingUser({ ...editingUser, leaveStartDate: e.target.value })} 
-                      className="w-full px-3 py-2 bg-white border border-indigo-100 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-start" 
+                      className="w-full px-3 py-2 bg-white border border-brand/15 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start" 
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-indigo-600 uppercase tracking-wider mb-1.5 ms-1 text-start">{t('leaveEndDate')}</label>
+                    <label className="block text-[10px] font-black text-brand uppercase tracking-wider mb-1.5 ms-1 text-start">{t('leaveEndDate')}</label>
                     <input 
                       type="date" 
                       value={editingUser.leaveEndDate || ''} 
                       onChange={(e) => setEditingUser({ ...editingUser, leaveEndDate: e.target.value })} 
-                      className="w-full px-3 py-2 bg-white border border-indigo-100 rounded-xl font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-start" 
+                      className="w-full px-3 py-2 bg-white border border-brand/15 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start" 
                     />
                   </div>
                 </div>
@@ -502,7 +502,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
         {/* FOOTER */}
         <div className="p-6 bg-slate-50 border-t border-slate-100 flex gap-4 shrink-0">
           <button type="button" onClick={onClose} className="flex-1 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-slate-100 transition-all">{t('cancel')}</button>
-          <button type="button" onClick={handleSave} disabled={saving} className="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg hover:bg-indigo-700 transition-all disabled:opacity-50">
+          <button type="button" onClick={handleSave} disabled={saving} className="flex-1 py-3 bg-brand text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg hover:bg-brand-hover transition-all disabled:opacity-50">
             {saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : (editingUser.id ? t('applyChangesBtn') : t('createStaffProfileBtn'))}
           </button>
         </div>

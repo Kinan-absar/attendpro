@@ -104,7 +104,7 @@ const NotificationBell: React.FC<Props> = ({
       case 'account_activation_needed':
         return { icon: 'fa-user-clock', cls: 'bg-amber-100 text-amber-700' };
       case 'approval_needed':
-        return { icon: 'fa-bell', cls: 'bg-indigo-100 text-indigo-600' };
+        return { icon: 'fa-bell', cls: 'bg-brand-soft text-brand' };
       case 'step_approved':
         return { icon: 'fa-forward-step', cls: 'bg-sky-100 text-sky-600' };
       case 'request_returned':
@@ -200,15 +200,15 @@ const NotificationBell: React.FC<Props> = ({
         aria-expanded={open}
         className={`relative inline-flex items-center justify-center rounded-xl border transition-all ${
           compact
-            ? 'w-9 h-9 bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-indigo-600 hover:border-indigo-200 shadow-sm'
-            : 'w-10 h-10 bg-white border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 shadow-sm'
+            ? 'w-9 h-9 bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand hover:border-brand/25 shadow-sm'
+            : 'w-10 h-10 bg-white border-slate-200 text-slate-700 hover:bg-brand-soft hover:text-brand hover:border-brand/25 shadow-sm'
         }`}
       >
         <i className="fa-solid fa-bell text-sm"></i>
         {badgeCount > 0 && (
           <span
             className={`absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums shadow-sm animate-badgeIn animate-statusPulse ${
-              unreadCount > 0 ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white'
+              unreadCount > 0 ? 'bg-rose-600 text-white' : 'bg-brand text-white'
             }`}
           >
             {badgeCount > 99 ? '99+' : badgeCount}
@@ -237,7 +237,7 @@ const NotificationBell: React.FC<Props> = ({
                 type="button"
                 onClick={handleMarkAllRead}
                 disabled={markingAll}
-                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-brand hover:bg-brand-soft disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 {t('markAllReadBtn')}
               </button>
@@ -246,16 +246,16 @@ const NotificationBell: React.FC<Props> = ({
 
           {/* Pending Approvals Summary */}
           {pendingApprovalsCount > 0 && (
-            <div className="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between gap-3">
+            <div className="px-4 py-2.5 bg-brand-soft border-b border-brand/15 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 text-start">
-                <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0 tabular-nums animate-badgeIn animate-statusPulse">
+                <span className="w-7 h-7 rounded-lg bg-brand text-white text-xs font-black flex items-center justify-center shrink-0 tabular-nums animate-badgeIn animate-statusPulse">
                   {pendingApprovalsCount}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-indigo-950 truncate">
+                  <p className="text-xs font-bold text-brand truncate">
                     {t('pendingApprovalsAlertTitle')}
                   </p>
-                  <p className="text-[11px] text-indigo-700 truncate">
+                  <p className="text-[11px] text-brand truncate">
                     {t('pendingApprovalsActionHint')}
                   </p>
                 </div>
@@ -263,7 +263,7 @@ const NotificationBell: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleReviewPending}
-                className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 whitespace-nowrap shrink-0"
+                className="px-2.5 py-1.5 rounded-lg bg-brand text-white text-[11px] font-bold hover:bg-brand-hover whitespace-nowrap shrink-0"
               >
                 {t('reviewBtn')}
               </button>
@@ -289,7 +289,7 @@ const NotificationBell: React.FC<Props> = ({
                     type="button"
                     onClick={() => handleOpenNotification(notif)}
                     className={`w-full px-4 py-3 text-start flex items-start gap-3 hover:bg-slate-50 transition-colors ${
-                      !notif.read ? 'bg-indigo-50/35' : 'bg-white'
+                      !notif.read ? 'bg-brand-soft/40' : 'bg-white'
                     }`}
                   >
                     <div
@@ -307,7 +307,7 @@ const NotificationBell: React.FC<Props> = ({
                       <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
                         {notif.message}
                       </p>
-                      <p className="text-[10px] font-bold text-indigo-600 inline-flex items-center gap-1 pt-0.5">
+                      <p className="text-[10px] font-bold text-brand inline-flex items-center gap-1 pt-0.5">
                         <span>
                           {notif.type === 'account_activation_needed'
                             ? t('openStaffManagementLabel')
@@ -317,7 +317,7 @@ const NotificationBell: React.FC<Props> = ({
                       </p>
                     </div>
                     {!notif.read && (
-                      <span className="status-dot-live w-2 h-2 text-indigo-600 mt-2" aria-hidden="true"></span>
+                      <span className="status-dot-live w-2 h-2 text-brand mt-2" aria-hidden="true"></span>
                     )}
                   </button>
                 );
@@ -329,7 +329,7 @@ const NotificationBell: React.FC<Props> = ({
           <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 space-y-2 text-start">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <i className="fa-solid fa-envelope text-indigo-600 text-xs shrink-0"></i>
+                <i className="fa-solid fa-envelope text-brand text-xs shrink-0"></i>
                 <span className="text-[11px] font-bold text-slate-700 truncate">
                   {t('primaryEmailAlertsShort')}
                 </span>

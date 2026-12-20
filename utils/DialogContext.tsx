@@ -68,7 +68,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 dialog.severity === 'error' ? 'bg-rose-50 text-rose-600' :
                 dialog.severity === 'success' ? 'bg-emerald-50 text-emerald-600' :
                 dialog.severity === 'warning' ? 'bg-amber-50 text-amber-600' :
-                'bg-indigo-50 text-indigo-600'
+                'bg-brand-soft text-brand'
               }`}>
                 <i className={`fa-solid text-xl ${
                   dialog.severity === 'error' ? 'fa-triangle-exclamation' :
@@ -108,7 +108,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                   dialog.severity === 'error' ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-100' :
                   dialog.severity === 'warning' ? 'bg-amber-500 hover:bg-amber-600 shadow-amber-100' :
                   dialog.severity === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-100' :
-                  'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-100'
+                  'bg-brand hover:bg-brand-hover shadow-sm'
                 }`}
               >
                 {dialog.type === 'confirm' ? t('confirm') : t('ok')}

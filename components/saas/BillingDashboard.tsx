@@ -2,11 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../../utils/LanguageContext';
 import { useDialog } from '../../utils/DialogContext';
 import { saasApi, type BillingSummaryResponse } from '../../services/saasApi';
-import { SAAS_PLANS, getPlan } from '../../utils/saasPlans';
+import { PAID_SAAS_PLANS, getPlan, isFreeCompanySub, isPaidPlanId } from '../../utils/saasPlans';
 import type { BillingInterval, PlanId, SubscriptionStatus, User } from '../../types';
 
 const STATUS_STYLE: Record<SubscriptionStatus, string> = {
-  internal: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+  internal: 'bg-brand-soft text-brand border-brand/20',
   active: 'bg-emerald-100 text-emerald-800 border-emerald-200',
   grace_period: 'bg-amber-100 text-amber-800 border-amber-200',
   past_due: 'bg-orange-100 text-orange-800 border-orange-200',
@@ -27,7 +27,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
   const [busy, setBusy] = useState(false);
 
   const [showPlanModal, setShowPlanModal] = useState(false);
-  const [targetPlanId, setTargetPlanId] = useState<PlanId>('growth');
+  const [targetPlanId, setTargetPlanId] = useState<PlanId>('starter');
   const [targetInterval, setTargetInterval] = useState<BillingInterval>('monthly');
 
   const load = async () => {
@@ -37,7 +37,8 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
       const res = await saasApi.getBillingSummary(user.companyId);
       setData(res);
       if (res.subscription && res.subscription.planId !== 'internal') {
-        setTargetPlanId(res.subscription.planId);
+        const current = res.subscription.planId;
+        setTargetPlanId(isPaidPlanId(current) ? current : 'starter');
         setTargetInterval(res.subscription.billingInterval === 'yearly' ? 'yearly' : 'monthly');
       }
     } catch (err: any) {
@@ -72,6 +73,18 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
   const handleChangePlan = async () => {
     setBusy(true);
     try {
+      const currentSub = data?.subscription;
+      if (isFreeCompanySub(currentSub) || !currentSub?.paypalSubscriptionId) {
+        const upgrade = await saasApi.upgradeFromFree({
+          companyId: user.companyId,
+          planId: targetPlanId,
+          billingInterval: targetInterval,
+        });
+        if (upgrade.approvalUrl) {
+          window.location.assign(upgrade.approvalUrl);
+          return;
+        }
+      }
       const res = await saasApi.changePlan({
         companyId: user.companyId,
         planId: targetPlanId,
@@ -153,6 +166,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
 
   const sub = data?.subscription;
   const isInternal = Boolean(sub?.isInternal || user.companyId === 'ABSAR');
+  const isFree = !isInternal && isFreeCompanySub(sub);
   const activeCount = data?.activeUserCount ?? 0;
   const maxSeats = isInternal ? 999999 : Number(sub?.maxActiveUsers || 0);
   const availableSeats = isInternal ? null : Math.max(0, maxSeats - activeCount);
@@ -176,20 +190,22 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
           <p className="text-xs font-medium text-slate-500 mt-1">
             {isAr
               ? `إدارة باقة ومقاعد شركة ${user.company || user.companyId}`
-              : `Manage plan, seats, and PayPal billing for ${user.company || user.companyId}`}
+              : `Manage plan, seats, and billing for ${user.company || user.companyId}`}
           </p>
         </div>
         {!isInternal && (
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleReconcile}
-              className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-2"
-            >
-              <i className={`fa-solid fa-rotate ${busy ? 'fa-spin' : ''}`}></i>
-              <span>{isAr ? 'مزامنة PayPal' : 'Sync with PayPal'}</span>
-            </button>
+            {!isFree && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleReconcile}
+                className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-2"
+              >
+                <i className={`fa-solid fa-rotate ${busy ? 'fa-spin' : ''}`}></i>
+                <span>{isAr ? 'مزامنة PayPal' : 'Sync with PayPal'}</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
@@ -197,7 +213,11 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
               className="px-4 py-2.5 rounded-xl bg-[#142D4E] text-white text-xs font-black hover:bg-[#1e3e69] inline-flex items-center gap-2"
             >
               <i className="fa-solid fa-arrow-up-right-dots"></i>
-              <span>{isAr ? 'تغيير الباقة' : 'Change Plan'}</span>
+              <span>
+                {isFree
+                  ? isAr ? 'الترقية إلى باقة مدفوعة' : 'Upgrade Plan'
+                  : isAr ? 'تغيير الباقة' : 'Change Plan'}
+              </span>
             </button>
           </div>
         )}
@@ -219,7 +239,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
           <p className="text-xl font-black text-[#142D4E]">{planName}</p>
           {!isInternal && sub && (
             <p className="text-xs font-bold text-slate-600" dir="ltr">
-              ${sub.priceUsd} USD / {sub.billingInterval}
+              {isFree ? '$0 USD / Free Forever' : `$${sub.priceUsd} USD / ${sub.billingInterval}`}
             </p>
           )}
         </div>
@@ -247,7 +267,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
               </p>
             </>
           ) : (
-            <p className="text-xs font-bold text-indigo-700">
+            <p className="text-xs font-bold text-brand">
               {isAr ? 'غير محدود — حساب داخلي محمي' : 'Unlimited — grandfathered internal account'}
             </p>
           )}
@@ -258,28 +278,32 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
           <p className="text-base font-black text-[#142D4E]">
             {isInternal
               ? isAr ? 'معفى من التجديد' : 'Exempt from billing'
-              : sub?.nextBillingDate
-                ? sub.nextBillingDate.slice(0, 10)
-                : sub?.paidThrough
-                  ? sub.paidThrough.slice(0, 10)
-                  : '—'}
+              : isFree
+                ? isAr ? 'مجانية دائمة' : 'Never expires'
+                : sub?.nextBillingDate
+                  ? sub.nextBillingDate.slice(0, 10)
+                  : sub?.paidThrough
+                    ? sub.paidThrough.slice(0, 10)
+                    : '—'}
           </p>
           <p className="text-xs text-slate-500 font-medium">
             {isInternal
               ? isAr ? 'لا يتطلب اشتراك PayPal.' : 'No PayPal subscription required.'
-              : sub?.cancelAtPeriodEnd
-                ? isAr
-                  ? `ملغى — متاح حتى ${sub.paidThrough?.slice(0, 10) || ''}`
-                  : `Cancels at period end (${sub.paidThrough?.slice(0, 10) || ''})`
-                : isAr
-                  ? 'تجديد تلقائي عبر PayPal'
-                  : 'Auto-renews via PayPal'}
+              : isFree
+                ? isAr ? 'لا تتطلب بطاقة دفع أو اشتراك PayPal.' : 'No credit card or PayPal subscription required.'
+                : sub?.cancelAtPeriodEnd
+                  ? isAr
+                    ? `ملغى — متاح حتى ${sub.paidThrough?.slice(0, 10) || ''}`
+                    : `Cancels at period end (${sub.paidThrough?.slice(0, 10) || ''})`
+                  : isAr
+                    ? 'تجديد تلقائي عبر PayPal'
+                    : 'Auto-renews via PayPal'}
           </p>
         </div>
       </div>
 
-      {/* PayPal Details + Cancel */}
-      {!isInternal && sub && (
+      {/* PayPal Details + Cancel (paid subscriptions only) */}
+      {!isInternal && !isFree && sub && (
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 text-xs">
             <p className="font-black text-slate-900 text-sm">
@@ -392,8 +416,8 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {SAAS_PLANS.map((p) => {
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {PAID_SAAS_PLANS.map((p) => {
                 const selected = targetPlanId === p.id;
                 const price = targetInterval === 'yearly' ? p.yearlyPriceUsd : p.monthlyPriceUsd;
                 return (

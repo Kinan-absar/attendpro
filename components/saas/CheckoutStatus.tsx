@@ -165,7 +165,7 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
             <>
               <div
                 className={`w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-2xl ${
-                  isFailed || error ? 'bg-rose-100 text-rose-700' : 'bg-indigo-100 text-indigo-700'
+                  isFailed || error ? 'bg-rose-100 text-rose-700' : 'bg-brand-soft text-brand'
                 }`}
               >
                 <i className={`fa-solid ${isFailed || error ? 'fa-circle-exclamation' : 'fa-clock'}`}></i>

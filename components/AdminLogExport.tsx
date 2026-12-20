@@ -140,7 +140,7 @@ const AdminLogExport: React.FC = () => {
           type="button"
           onClick={handleExport}
           disabled={exporting}
-          className="h-12 px-8 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all inline-flex items-center justify-center gap-3 disabled:opacity-50 shrink-0"
+          className="h-12 px-8 bg-brand text-white rounded-2xl font-black text-sm shadow-xl shadow-brand/10 hover:bg-brand-hover transition-all inline-flex items-center justify-center gap-3 disabled:opacity-50 shrink-0"
         >
           <i className={`fa-solid ${exporting ? 'fa-spinner fa-spin' : 'fa-file-excel'}`}></i>
           <span>{exporting ? t('generatingReport') : t('exportExcelBtn')}</span>
@@ -152,7 +152,7 @@ const AdminLogExport: React.FC = () => {
         <div className="lg:col-span-1 space-y-6">
           <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-100">
             <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2">
-              <i className="fa-solid fa-calendar-range text-indigo-500"></i>
+              <i className="fa-solid fa-calendar-range text-brand-accent-text"></i>
               <span>{t('fromDate')} & {t('toDate')}</span>
             </h3>
             
@@ -163,7 +163,7 @@ const AdminLogExport: React.FC = () => {
                   type="date"
                   value={fromDate}
                   onChange={(e) => setFromDate(e.target.value)}
-                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 transition-all text-start"
+                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand/25 transition-all text-start"
                 />
               </div>
               <div>
@@ -172,7 +172,7 @@ const AdminLogExport: React.FC = () => {
                   type="date"
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
-                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 transition-all text-start"
+                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand/25 transition-all text-start"
                 />
               </div>
             </div>
@@ -184,14 +184,14 @@ const AdminLogExport: React.FC = () => {
           <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-100 h-full flex flex-col">
             <div className="flex items-center justify-between mb-6 gap-2">
               <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
-                <i className="fa-solid fa-users text-indigo-500"></i>
+                <i className="fa-solid fa-users text-brand-accent-text"></i>
                 <span>{t('selectEmployees')}</span>
               </h3>
               <div className="flex gap-2">
                 <button 
                   type="button"
                   onClick={selectAll}
-                  className="text-[10px] font-black text-indigo-600 uppercase tracking-widest hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-all"
+                  className="text-[10px] font-black text-brand uppercase tracking-widest hover:bg-brand-soft px-3 py-1.5 rounded-lg transition-all"
                 >
                   {t('selectAllBtn')}
                 </button>
@@ -207,7 +207,7 @@ const AdminLogExport: React.FC = () => {
 
             {loading ? (
               <div className="flex-1 flex items-center justify-center py-12">
-                <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+                <div className="w-8 h-8 border-4 border-brand border-t-transparent rounded-full animate-spin"></div>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[400px] overflow-y-auto pe-2 custom-scrollbar">
@@ -216,7 +216,7 @@ const AdminLogExport: React.FC = () => {
                     key={user.id}
                     className={`flex items-center p-4 rounded-2xl border-2 cursor-pointer transition-all ${
                       selectedUserIds.includes(user.id) 
-                        ? 'border-indigo-600 bg-indigo-50/50' 
+                        ? 'border-brand bg-brand-soft/50' 
                         : 'border-slate-100 bg-slate-50/50 hover:border-slate-200'
                     }`}
                   >
@@ -227,7 +227,7 @@ const AdminLogExport: React.FC = () => {
                       onChange={() => toggleUser(user.id)}
                     />
                     <div className={`w-5 h-5 rounded-lg border-2 flex items-center justify-center me-4 transition-all flex-shrink-0 ${
-                      selectedUserIds.includes(user.id) ? 'bg-indigo-600 border-indigo-600' : 'border-slate-300 bg-white'
+                      selectedUserIds.includes(user.id) ? 'bg-brand border-brand' : 'border-slate-300 bg-white'
                     }`}>
                       {selectedUserIds.includes(user.id) && <i className="fa-solid fa-check text-[10px] text-white"></i>}
                     </div>

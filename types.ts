@@ -328,16 +328,19 @@ export interface Company {
   activeUserCount?: number;
   subscriptionStatus?: SubscriptionStatus;
   planId?: PlanId | 'internal';
-  billingInterval?: BillingInterval | 'internal';
+  billingInterval?: BillingInterval | 'free' | 'internal';
   maxActiveUsers?: number;
   isInternal?: boolean;
+  isFree?: boolean;
   onboardingChecklistDismissed?: boolean;
   createdAt: Date;
   updatedAt?: Date;
 }
 
 // ── Commercial SaaS & PayPal Billing Types ───────────────────────────────────
-export type PlanId = 'starter' | 'growth' | 'business';
+export type PaidPlanId = 'starter' | 'basic' | 'standard' | 'pro' | 'business';
+export type LegacyPlanId = 'growth';
+export type PlanId = 'free' | PaidPlanId | LegacyPlanId;
 export type BillingInterval = 'monthly' | 'yearly';
 export type SubscriptionStatus =
   | 'pending'
@@ -366,6 +369,8 @@ export interface SaasPlanDefinition {
   yearlyPriceUsd: number;
   maxActiveUsers: number;
   recommended?: boolean;
+  isFree?: boolean;
+  isLegacy?: boolean;
   featuresEn: string[];
   featuresAr: string[];
 }
@@ -397,6 +402,8 @@ export interface CheckoutIntent {
   provisioningStatus: ProvisioningStatus;
   provisionedCompanyId?: string | null;
   provisionedOwnerUid?: string | null;
+  isUpgradeFromFree?: boolean;
+  upgradeCompanyId?: string | null;
   provisioningError?: string | null;
   activationEmailSent?: boolean;
   activationEmailError?: string | null;
@@ -413,12 +420,14 @@ export interface SubscriptionRecord {
   ownerUid: string;
   ownerEmail: string;
   planId: PlanId | 'internal';
-  billingInterval: BillingInterval | 'internal';
+  billingInterval: BillingInterval | 'free' | 'internal';
   status: SubscriptionStatus;
   isInternal: boolean;
+  isFree?: boolean;
   maxActiveUsers: number;
   priceUsd: number;
   currency: 'USD';
+  upgradedFromFreeAt?: string | null;
   paypalSubscriptionId?: string | null;
   paypalPlanId?: string | null;
   paypalSubscriberEmail?: string | null;
@@ -459,7 +468,7 @@ export interface BillingTransaction {
   amountUsd: number;
   currency: 'USD';
   planId?: PlanId | 'internal';
-  billingInterval?: BillingInterval | 'internal';
+  billingInterval?: BillingInterval | 'free' | 'internal';
   description: string;
   occurredAt: string;
   createdAt: string;

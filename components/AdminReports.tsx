@@ -403,7 +403,7 @@ const AdminReports: React.FC = () => {
   if (loading && !rawLogs.length) {
     return (
       <div className="p-20 text-center space-y-4">
-        <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <div className="w-12 h-12 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto"></div>
         <p className="text-slate-500 font-medium tracking-tight">{t('syncingPayrollData')}</p>
       </div>
     );
@@ -417,7 +417,7 @@ const AdminReports: React.FC = () => {
         </div>
         <h2 className="text-xl font-black text-slate-900 uppercase">{t('accessDenied')}</h2>
         <p className="text-slate-500 text-sm font-medium leading-relaxed">{error}</p>
-        <button onClick={fetch} className="px-8 py-3 bg-indigo-600 text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg">{t('activeRetrySync')}</button>
+        <button onClick={fetch} className="px-8 py-3 bg-brand text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-brand-hover transition-all shadow-lg">{t('activeRetrySync')}</button>
       </div>
     );
   }
@@ -427,7 +427,7 @@ const AdminReports: React.FC = () => {
       <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6 text-start">
         <button
           onClick={() => setSelectedEmployee(null)}
-          className="flex items-center gap-2 text-indigo-600 font-bold hover:text-indigo-800 transition-colors no-print"
+          className="flex items-center gap-2 text-brand font-bold hover:text-brand-dark transition-colors no-print"
         >
           <i className={`fa-solid ${isRtl ? 'fa-arrow-right' : 'fa-arrow-left'}`}></i>
           <span>{t('backToReports')}</span>
@@ -458,14 +458,14 @@ const AdminReports: React.FC = () => {
             <span>{t('manageHolidaysBtn')}</span>
           </button>
           <div className="flex flex-col">
-            <span className="text-[9px] font-black text-indigo-600 uppercase tracking-widest mb-1.5 ms-1 flex items-center gap-1 text-start">
+            <span className="text-[9px] font-black text-brand uppercase tracking-widest mb-1.5 ms-1 flex items-center gap-1 text-start">
               <i className="fa-solid fa-clock-rotate-left"></i> {t('stdHoursLabel')}
             </span>
             <input
               type="number"
               value={globalRequiredHours}
               onChange={(e) => handleGlobalHoursChange(parseFloat(e.target.value) || 0)}
-              className="h-10 px-3 w-20 bg-indigo-50 border border-indigo-100 rounded-xl text-xs font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-500 outline-none text-center transition-all"
+              className="h-10 px-3 w-20 bg-brand-soft border border-brand/15 rounded-xl text-xs font-bold text-brand focus:ring-2 focus:ring-brand/25 outline-none text-center transition-all"
             />
           </div>
 
@@ -484,7 +484,7 @@ const AdminReports: React.FC = () => {
               type="date" 
               value={fromDate} 
               onChange={(e) => handleFromDateChange(e.target.value)} 
-              className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all" 
+              className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all" 
             />
           </div>
           <div className="flex flex-col">
@@ -493,13 +493,13 @@ const AdminReports: React.FC = () => {
               type="date" 
               value={toDate} 
               onChange={(e) => handleToDateChange(e.target.value)} 
-              className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all" 
+              className="h-10 px-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all" 
             />
           </div>
           
           <button 
             onClick={handlePrint} 
-            className="h-10 px-5 bg-indigo-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 active:scale-95 hover:bg-indigo-700 transition-all"
+            className="h-10 px-5 bg-brand text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 active:scale-95 hover:bg-brand-hover transition-all"
           >
             <i className="fa-solid fa-print"></i>
             <span>{t('printBtn')}</span>
@@ -585,14 +585,14 @@ const AdminReports: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('holidayName') || "Holiday Name"}</label>
-                        <input type="text" value={newHoliday.name} onChange={e => setNewHoliday({...newHoliday, name: e.target.value})} placeholder="Eid Al-Fitr" className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500 text-start" />
+                        <input type="text" value={newHoliday.name} onChange={e => setNewHoliday({...newHoliday, name: e.target.value})} placeholder="Eid Al-Fitr" className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-brand/25 text-start" />
                       </div>
                       <div>
                         <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('date') || "Date"}</label>
-                        <input type="date" value={newHoliday.date} onChange={e => setNewHoliday({...newHoliday, date: e.target.value})} className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500 text-start" />
+                        <input type="date" value={newHoliday.date} onChange={e => setNewHoliday({...newHoliday, date: e.target.value})} className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-brand/25 text-start" />
                       </div>
                    </div>
-                   <button onClick={handleAddHoliday} disabled={isSavingHoliday} className="w-full py-3 bg-indigo-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-indigo-700 transition-all disabled:opacity-50 flex items-center justify-center gap-2">
+                   <button onClick={handleAddHoliday} disabled={isSavingHoliday} className="w-full py-3 bg-brand text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-brand-hover transition-all disabled:opacity-50 flex items-center justify-center gap-2">
                       {isSavingHoliday ? <i className="fa-solid fa-circle-notch fa-spin"></i> : <i className="fa-solid fa-plus"></i>}
                       <span>{t('addToCalendar') || "Add to Calendar"}</span>
                    </button>
@@ -630,7 +630,7 @@ const AdminReports: React.FC = () => {
       <div className="flex flex-wrap gap-4 no-print p-6 bg-slate-50 rounded-[1.5rem] border border-slate-200">
          <div className="flex flex-col min-w-[150px] flex-1">
             <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('company') || "Company"}</label>
-            <select value={selectedCompanyFilter} onChange={(e) => setSelectedCompanyFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer">
+            <select value={selectedCompanyFilter} onChange={(e) => setSelectedCompanyFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none cursor-pointer">
               <option value="all">{t('allCompanies') || "All Companies"}</option>
               {[...new Set(users.map(u => u.company || 'Absar Alomran'))].sort().map((company, idx) => (
                 <option key={`company-${company || idx}`} value={company}>{company}</option>
@@ -639,7 +639,7 @@ const AdminReports: React.FC = () => {
          </div>
          <div className="flex flex-col min-w-[150px] flex-1">
             <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('projectSite') || "Project / Site"}</label>
-            <select value={selectedProjectFilter} onChange={(e) => setSelectedProjectFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer">
+            <select value={selectedProjectFilter} onChange={(e) => setSelectedProjectFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none cursor-pointer">
               <option value="all">{t('allProjects') || "All Projects"}</option>
               {projects.map((p, idx) => (
                 <option key={`project-${p.id || idx}`} value={p.id}>{p.name}</option>
@@ -649,7 +649,7 @@ const AdminReports: React.FC = () => {
          </div>
          <div className="flex flex-col min-w-[150px] flex-1">
             <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('staffMember') || "Staff Member"}</label>
-            <select value={selectedEmployeeFilter} onChange={(e) => setSelectedEmployeeFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer">
+            <select value={selectedEmployeeFilter} onChange={(e) => setSelectedEmployeeFilter(e.target.value)} className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-brand/25 outline-none cursor-pointer">
               <option value="all">{t('allEmployees') || "All Employees"}</option>
               {[...new Set(users.map(u => u.name))].sort().map((name, idx) => (
                 <option key={`employee-${name || idx}`} value={name}>{name}</option>
@@ -791,14 +791,14 @@ const AdminReports: React.FC = () => {
                 <td className="px-2 py-2 truncate text-[10px] text-start" title={user.name}>
                   <div className="flex flex-col">
                     {user.isOnLeave && (
-                      <div className="flex items-center gap-1 text-[8px] font-black text-indigo-500 uppercase tracking-tighter mb-0.5 animate-badgeIn">
+                      <div className="flex items-center gap-1 text-[8px] font-black text-brand-accent-text uppercase tracking-tighter mb-0.5 animate-badgeIn">
                         <i className="fa-solid fa-plane text-[7px]"></i>
                         <span>{t('onLeave') || "On Leave"}</span>
                       </div>
                     )}
                     <button 
                       onClick={() => setEditingUser(user)}
-                      className="font-bold text-indigo-600 hover:text-indigo-800 hover:underline transition-colors cursor-pointer text-start no-print"
+                      className="font-bold text-brand hover:text-brand-dark hover:underline transition-colors cursor-pointer text-start no-print"
                     >
                       {user.name}
                     </button>
@@ -851,7 +851,7 @@ const AdminReports: React.FC = () => {
                    </span>
                 </td>
                 <td className="px-4 py-2 text-end no-print">
-                  <button onClick={() => handleViewEmployee(user.name)} className="w-6 h-6 rounded bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors" title={t('logs') || "Logs"}><i className="fa-solid fa-magnifying-glass-chart text-[8px]"></i></button>
+                  <button onClick={() => handleViewEmployee(user.name)} className="w-6 h-6 rounded bg-slate-100 text-slate-400 hover:text-brand transition-colors" title={t('logs') || "Logs"}><i className="fa-solid fa-magnifying-glass-chart text-[8px]"></i></button>
                 </td>
               </tr>
             );
@@ -861,7 +861,7 @@ const AdminReports: React.FC = () => {
             <div key={`${report.year}-${report.month}`} className="bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100 overflow-hidden mb-12 card relative">
               <div className="px-8 py-6 bg-slate-50 border-b border-slate-100 flex flex-wrap gap-6 items-center justify-between no-print">
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-indigo-100 shrink-0">
+                  <div className="w-12 h-12 bg-brand rounded-2xl flex items-center justify-center text-white shadow-lg shadow-brand/10 shrink-0">
                     <i className="fa-solid fa-calendar-check text-xl"></i>
                   </div>
                   <div className="text-start">
@@ -884,7 +884,7 @@ const AdminReports: React.FC = () => {
                       <th className="px-1 py-4 font-black text-slate-400 uppercase text-[9px] tracking-widest no-print w-[8%] text-end">{t('hoursHeader') || "Hours"}</th>
                       <th className="px-1 py-4 font-black text-slate-400 uppercase text-[9px] tracking-widest no-print w-[8%] text-end">{t('diffHeader') || "Diff"}</th>
                       <th className="px-1 py-4 text-center font-black text-rose-500 uppercase text-[9px] tracking-widest no-print w-[6%]">{t('flagsHeader') || "Flags"}</th>
-                      <th className="px-2 py-4 font-black text-indigo-400 uppercase text-[9px] tracking-widest w-[10%] print:w-[12%] text-end">{t('grossHeader') || "Gross"}</th>
+                      <th className="px-2 py-4 font-black text-brand-accent-light uppercase text-[9px] tracking-widest w-[10%] print:w-[12%] text-end">{t('grossHeader') || "Gross"}</th>
                       <th className="px-2 py-4 font-black text-rose-400/70 uppercase text-[8px] tracking-widest w-[7%] text-end">{t('dayDedHeader') || "Day Ded."}</th>
                       <th className="px-2 py-4 font-black text-rose-400/70 uppercase text-[8px] tracking-widest w-[7%] text-end">{t('hourDedHeader') || "Hour Ded."}</th>
                       <th className="px-2 py-4 font-black text-rose-500 uppercase text-[9px] tracking-widest w-[8%] print:w-[10%] text-end">{t('totalDedHeader') || "Total Ded."}</th>
@@ -912,7 +912,7 @@ const AdminReports: React.FC = () => {
                         <React.Fragment key={pId}>
                           <tr className="bg-slate-100/50 hidden print:table-row">
                             <td colSpan={13} className="px-4 py-2 font-black text-slate-900 uppercase tracking-widest text-[9px] text-start">
-                              <i className="fa-solid fa-location-dot me-2 text-indigo-500"></i>
+                              <i className="fa-solid fa-location-dot me-2 text-brand-accent-text"></i>
                               {projectName}
                             </td>
                           </tr>
@@ -943,13 +943,13 @@ const AdminReports: React.FC = () => {
                       <td className="px-1 py-4 font-mono no-print text-[9px] text-end tabular-nums" dir="ltr">{formatHoursToHHMM(grandTotalHours)}</td>
                       <td className="px-1 py-4 no-print"></td>
                       <td className="px-1 py-4 no-print"></td>
-                      <td className="px-2 py-4 font-mono text-indigo-300 text-[9px] text-end tabular-nums" dir="ltr">SR {grandTotalGross.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                      <td className="px-2 py-4 font-mono text-brand-accent-light text-[9px] text-end tabular-nums" dir="ltr">SR {grandTotalGross.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
                       <td className="px-2 py-4 font-mono text-rose-300 text-[9px] text-end tabular-nums" dir="ltr">-SR {grandTotalDeduc.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
                       <td className="px-2 py-4 font-mono text-emerald-300 text-[9px] text-end tabular-nums" dir="ltr">+SR {grandTotalOT.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
                       <td className="px-1 py-4 text-center font-mono text-rose-300 text-[9px]"></td>
                       <td className="px-2 py-4 text-center font-mono text-rose-400 text-[9px] tabular-nums" dir="ltr">-SR {grandTotalOtherDed.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
                       <td className="px-2 py-4 text-center font-mono text-emerald-400 text-[9px] tabular-nums" dir="ltr">+SR {grandTotalReimb.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
-                      <td className="px-3 py-4 font-mono whitespace-nowrap text-[10px] print-black-text text-indigo-100 text-end tabular-nums" dir="ltr">SR {grandTotalNet.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                      <td className="px-3 py-4 font-mono whitespace-nowrap text-[10px] print-black-text text-slate-100 text-end tabular-nums" dir="ltr">SR {grandTotalNet.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
                       <td className="px-4 py-4 no-print"></td>
                     </tr>
                   </tbody>
@@ -968,8 +968,8 @@ const AdminReports: React.FC = () => {
           .card { border: none !important; box-shadow: none !important; border-radius: 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
           table { width: 100% !important; min-width: auto !important; table-layout: fixed !important; border-collapse: collapse !important; }
           .font-mono { font-family: Courier, monospace !important; }
-          .text-indigo-600, .text-rose-600, .text-emerald-600, .text-slate-600, .text-slate-900, .text-indigo-700, .text-rose-700, .text-emerald-700 { color: #000 !important; }
-          .text-indigo-300, .text-rose-300, .text-emerald-300, .text-indigo-100 { color: #000 !important; }
+          .text-brand, .text-rose-600, .text-emerald-600, .text-slate-600, .text-slate-900, .text-brand, .text-rose-700, .text-emerald-700 { color: #000 !important; }
+          .text-brand-accent-light, .text-rose-300, .text-emerald-300, .text-slate-100 { color: #000 !important; }
           button { color: inherit !important; text-decoration: none !important; border: none !important; background: none !important; padding: 0 !important; }
           .truncate { overflow: visible !important; white-space: normal !important; }
           .overflow-x-auto { overflow: visible !important; width: 100% !important; }

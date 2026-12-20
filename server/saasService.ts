@@ -15,10 +15,12 @@ import type {
 import {
   CHECKOUT_INTENT_TTL_HOURS,
   DEFAULT_GRACE_PERIOD_DAYS,
+  FREE_PLAN_MAX_USERS,
   INTERNAL_ABSAR_COMPANY_ID,
   INTERNAL_UNLIMITED_SEATS,
   SAAS_PLANS,
   buildAbsarInternalSubscription,
+  buildFreeSubscription,
   calculateGracePeriodEnd,
   calculatePaidThrough,
   canonicalCompanyCodeKey,
@@ -28,8 +30,10 @@ import {
   getPlanMonthlyEquivalentUsd,
   getPlanPriceUsd,
   hasPaidAccessRemaining,
+  isFreeCompanySub,
   isGraceActive,
   isInternalCompanySub,
+  isPaidPlanId,
   isSeatWithinLimit,
   isSubscriptionOperational,
   isValidBillingInterval,
@@ -217,7 +221,7 @@ export class SaasService {
       const snap = await tx.get(subRef);
       if (!snap.exists) return { sub: null as SubscriptionRecord | null, changed: false as const };
       const sub = snap.data() as SubscriptionRecord;
-      if (isInternalCompanySub(cid, sub)) {
+      if (isInternalCompanySub(cid, sub) || isFreeCompanySub(sub)) {
         return { sub, changed: false as const };
       }
 
@@ -919,8 +923,14 @@ export class SaasService {
     if (country.length < 2) {
       throw new SaasServiceError('Please select or enter your country.', 400, 'INVALID_COUNTRY');
     }
-    if (!isValidPlanId(input.planId)) {
-      throw new SaasServiceError('Selected plan is invalid.', 400, 'INVALID_PLAN');
+    if (!isPaidPlanId(input.planId)) {
+      throw new SaasServiceError(
+        input.planId === 'free'
+          ? 'The Free plan does not require PayPal checkout. Please use Free workspace registration.'
+          : 'Selected plan is not available for new PayPal checkouts.',
+        400,
+        input.planId === 'free' ? 'USE_FREE_REGISTRATION' : 'INVALID_PLAN'
+      );
     }
     if (!isValidBillingInterval(input.billingInterval)) {
       throw new SaasServiceError('Selected billing interval is invalid.', 400, 'INVALID_INTERVAL');
@@ -1080,6 +1090,505 @@ export class SaasService {
       existingAccountFound: Boolean(existingAuthUid),
       authAccountCreated,
     };
+  }
+
+  /**
+   * Server-authoritative permanent Free workspace registration (max 5 active users, no PayPal/card).
+   * Enforces abuse protection: 1 Free company per owner email/account, verified Auth linking for
+   * existing emails, and atomic/idempotent workspace initialization.
+   */
+  async registerFreeCompany(input: {
+    companyName: unknown;
+    ownerName: unknown;
+    ownerEmail: unknown;
+    password?: unknown;
+    country: unknown;
+    preferredLanguage?: unknown;
+    acceptedTerms: unknown;
+    acceptedPrivacy: unknown;
+    authenticatedUid?: string | null;
+    authenticatedEmail?: string | null;
+    ipHash?: string | null;
+    appOrigin: string;
+  }): Promise<{
+    companyId: string;
+    companyName: string;
+    ownerEmail: string;
+    planId: 'free';
+    billingInterval: 'free';
+    maxActiveUsers: number;
+    isFree: true;
+    authAccountCreated: boolean;
+    activationEmailSent: boolean;
+    message: string;
+  }> {
+    const companyName = String(input.companyName || '').trim().slice(0, 120);
+    const ownerName = String(input.ownerName || '').trim().slice(0, 120);
+    const ownerEmail = String(input.ownerEmail || '').trim().toLowerCase().slice(0, 200);
+    const country = String(input.country || '').trim().slice(0, 80);
+    const preferredLanguage: 'en' | 'ar' = input.preferredLanguage === 'ar' ? 'ar' : 'en';
+    const rawPassword = typeof input.password === 'string' ? input.password : '';
+
+    if (companyName.length < 2) {
+      throw new SaasServiceError('Company name must be at least 2 characters.', 400, 'INVALID_COMPANY_NAME');
+    }
+    if (ownerName.length < 2) {
+      throw new SaasServiceError('Full name must be at least 2 characters.', 400, 'INVALID_OWNER_NAME');
+    }
+    if (!EMAIL_REGEX.test(ownerEmail)) {
+      throw new SaasServiceError('Please enter a valid work email address.', 400, 'INVALID_EMAIL');
+    }
+    if (country.length < 2) {
+      throw new SaasServiceError('Please select or enter your country.', 400, 'INVALID_COUNTRY');
+    }
+    if (input.acceptedTerms !== true || input.acceptedPrivacy !== true) {
+      throw new SaasServiceError(
+        'You must accept the Terms of Service and Privacy Policy to continue.',
+        400,
+        'TERMS_REQUIRED'
+      );
+    }
+
+    // Abuse guard: limit to 1 Free workspace per owner email
+    const existingFreeSubsSnap = await this.db
+      .collection('subscriptions')
+      .where('ownerEmail', '==', ownerEmail)
+      .get();
+    const alreadyOwnsFree = existingFreeSubsSnap.docs.some((d) => {
+      const data = d.data() as SubscriptionRecord;
+      return data.planId === 'free' || data.isFree === true;
+    });
+    if (alreadyOwnsFree) {
+      throw new SaasServiceError(
+        'A Free workspace is already registered with this email address. Please sign in to manage it or upgrade to a paid plan.',
+        409,
+        'FREE_LIMIT_REACHED'
+      );
+    }
+
+    // Resolve or create Firebase Auth user safely
+    let existingAuthUid: string | null = null;
+    if (this.auth) {
+      try {
+        const existing = await this.auth.getUserByEmail(ownerEmail);
+        if (existing?.uid) existingAuthUid = existing.uid;
+      } catch (err: any) {
+        if (!mapAuthNotFound(err)) {
+          console.warn('[SaaS] Auth lookup warning during free signup:', err?.message || err);
+        }
+      }
+    }
+
+    if (existingAuthUid && (!input.authenticatedUid || input.authenticatedUid !== existingAuthUid)) {
+      throw new SaasServiceError(
+        'An account with this email already exists. Please sign in first to securely link your Free workspace.',
+        409,
+        'AUTH_LINK_REQUIRED',
+        { ownerEmail }
+      );
+    }
+
+    // Also block duplicate Free workspaces by authenticated UID
+    if (existingAuthUid) {
+      const ownedFreeSnap = await this.db
+        .collection('subscriptions')
+        .where('ownerUid', '==', existingAuthUid)
+        .get();
+      if (ownedFreeSnap.docs.some((d) => (d.data() as SubscriptionRecord).planId === 'free')) {
+        throw new SaasServiceError(
+          'Your account already owns a Free workspace. Please switch to it or upgrade to a paid plan.',
+          409,
+          'FREE_LIMIT_REACHED'
+        );
+      }
+    }
+
+    let ownerUid = existingAuthUid || '';
+    let authAccountCreated = false;
+    if (!ownerUid) {
+      if (!rawPassword || rawPassword.length < 8) {
+        throw new SaasServiceError(
+          'Password must be at least 8 characters long.',
+          400,
+          'WEAK_PASSWORD'
+        );
+      }
+      if (rawPassword.length > 128) {
+        throw new SaasServiceError(
+          'Password must be 128 characters or fewer.',
+          400,
+          'INVALID_PASSWORD'
+        );
+      }
+      if (!this.auth) {
+        throw new SaasServiceError(
+          'Account registration service is temporarily unavailable.',
+          503,
+          'ADMIN_AUTH_UNAVAILABLE'
+        );
+      }
+      try {
+        const created = await this.auth.createUser({
+          email: ownerEmail,
+          password: rawPassword,
+          displayName: ownerName,
+          emailVerified: false,
+        });
+        ownerUid = created.uid;
+        authAccountCreated = true;
+      } catch (createErr: any) {
+        const code = String(createErr?.code || createErr?.errorInfo?.code || '');
+        if (code.includes('email-already-exists')) {
+          throw new SaasServiceError(
+            'An account with this email already exists. Please sign in first to create your Free workspace.',
+            409,
+            'AUTH_LINK_REQUIRED',
+            { ownerEmail }
+          );
+        }
+        throw new SaasServiceError(
+          createErr?.message || 'Unable to create your login account. Please try again.',
+          400,
+          'AUTH_CREATE_FAILED'
+        );
+      }
+    }
+
+    // Generate unique non-colliding company code
+    let companyId = generateCompanyCode(companyName);
+    let foundUnique = false;
+    for (let i = 0; i < 6; i++) {
+      const existingComp = await this.db.collection('companies').doc(companyId).get();
+      if (!existingComp.exists) {
+        foundUnique = true;
+        break;
+      }
+      companyId = generateCompanyCode(companyName);
+    }
+    if (!foundUnique) {
+      if (authAccountCreated && this.auth?.deleteUser) {
+        await this.auth.deleteUser(ownerUid).catch(() => {});
+      }
+      throw new SaasServiceError('Could not allocate a unique Company ID. Please try again.', 500, 'CODE_COLLISION');
+    }
+
+    const nowIso = this.nowIso();
+    const ownerWorkflowRoles: Array<'admin' | 'hr_manager' | 'finance_manager' | 'ceo'> = [
+      'admin',
+      'hr_manager',
+      'finance_manager',
+      'ceo',
+    ];
+    const subRecord = buildFreeSubscription({
+      companyId,
+      companyName,
+      ownerUid,
+      ownerEmail,
+      nowIso,
+    });
+
+    try {
+      const compRef = this.db.collection('companies').doc(companyId);
+      const subRef = this.db.collection('subscriptions').doc(companyId);
+      const membershipId = getCompanyMembershipDocId(companyId, ownerUid);
+      const membershipRef = this.db.collection('company_memberships').doc(membershipId);
+      const userRef = this.db.collection('users').doc(ownerUid);
+      const privRef = this.db.collection('employee_private').doc(ownerUid);
+      const settingsRef = this.db.collection('settings').doc(`config_${companyId}`);
+
+      await this.db.runTransaction(async (tx) => {
+        const [compSnap, userSnap, privSnap, settingsSnap] = await Promise.all([
+          tx.get(compRef),
+          tx.get(userRef),
+          tx.get(privRef),
+          tx.get(settingsRef),
+        ]);
+        if (compSnap.exists) {
+          throw new Error(`Company code collision detected for ${companyId}.`);
+        }
+
+        tx.set(compRef, {
+          id: companyId,
+          name: companyName,
+          companyName,
+          ownerId: ownerUid,
+          ownerEmail,
+          ownerName,
+          country,
+          preferredLanguage,
+          employeeCount: 1,
+          activeUserCount: 1,
+          subscriptionStatus: 'active',
+          planId: 'free',
+          billingInterval: 'free',
+          maxActiveUsers: FREE_PLAN_MAX_USERS,
+          isInternal: false,
+          isFree: true,
+          onboardingChecklistDismissed: false,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+
+        tx.set(subRef, subRecord);
+
+        tx.set(membershipRef, {
+          id: membershipId,
+          companyId,
+          userId: ownerUid,
+          role: 'admin',
+          status: 'active',
+          isOwner: true,
+          workflowRoles: ownerWorkflowRoles,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+
+        if (!userSnap.exists) {
+          tx.set(userRef, {
+            email: ownerEmail,
+            name: ownerName,
+            employeeId: 'OWN-001',
+            department: 'Management',
+            role: 'admin',
+            workflowRoles: ownerWorkflowRoles,
+            disabled: false,
+            activationStatus: 'active',
+            company: companyName,
+            companyId,
+            allowedCompanies: [companyId],
+            avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(ownerName)}&background=142D4E&color=ffffff`,
+          });
+        } else {
+          const existingUserData = userSnap.data() || {};
+          const prevAllowed = Array.isArray(existingUserData.allowedCompanies)
+            ? existingUserData.allowedCompanies
+            : existingUserData.companyId
+              ? [existingUserData.companyId]
+              : [];
+          const nextAllowed = Array.from(new Set([...prevAllowed, companyId]));
+          const patch: Record<string, any> = { allowedCompanies: nextAllowed };
+          if (!existingUserData.companyId) {
+            patch.companyId = companyId;
+            patch.company = companyName;
+            patch.role = 'admin';
+            patch.workflowRoles = ownerWorkflowRoles;
+            patch.disabled = false;
+            patch.activationStatus = 'active';
+          }
+          tx.set(userRef, patch, { merge: true });
+        }
+
+        if (!privSnap.exists) {
+          tx.set(privRef, {
+            userId: ownerUid,
+            companyId,
+            grossSalary: 0,
+            standardHours: 8,
+            disableOvertime: true,
+            disableDeductions: false,
+            isOnLeave: false,
+            updatedAt: nowIso,
+          });
+        }
+
+        if (!settingsSnap.exists) {
+          tx.set(settingsRef, {
+            companyId,
+            standardHours: 240,
+            reportFromDate: '',
+            reportToDate: '',
+          });
+        }
+      });
+
+      // Seed default approval workflows idempotently
+      const wfExistingSnap = await this.db
+        .collection('approval_workflows')
+        .where('companyId', '==', companyId)
+        .get();
+      if (wfExistingSnap.empty) {
+        const seeds = buildDefaultWorkflowSeeds(companyId, ownerUid);
+        const seedTs = Timestamp.fromDate(this.now());
+        for (let i = 0; i < seeds.length; i++) {
+          const wfId = `wf_default_${companyId}_${i + 1}`;
+          await this.db.collection('approval_workflows').doc(wfId).set({
+            ...seeds[i],
+            createdAt: seedTs,
+            updatedAt: seedTs,
+          });
+        }
+      }
+    } catch (err: any) {
+      if (authAccountCreated && this.auth?.deleteUser) {
+        await this.auth.deleteUser(ownerUid).catch(() => {});
+      }
+      throw err;
+    }
+
+    // Send Free welcome confirmation email (non-blocking if email provider unconfigured)
+    let activationEmailSent = false;
+    try {
+      const rendered = renderWelcomeActivationEmail({
+        lang: preferredLanguage,
+        ownerName,
+        companyName,
+        companyId,
+        planId: 'free',
+        billingInterval: 'free',
+        maxActiveUsers: FREE_PLAN_MAX_USERS,
+        loginUrl: `${input.appOrigin}/#/login`,
+        passwordSetupLink: null,
+      });
+      const emailResult = await this.sendEmails({
+        recipients: [{ email: ownerEmail, name: ownerName }],
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
+      activationEmailSent = emailResult.sent > 0;
+    } catch (emailErr: any) {
+      console.warn('[SaaS] Free welcome email warning:', emailErr?.message || emailErr);
+    }
+
+    await this.writeAuditLog({
+      companyId,
+      action: 'free_company_registered',
+      actorUid: ownerUid,
+      actorEmail: ownerEmail,
+      actorType: 'company_owner',
+      details: {
+        planId: 'free',
+        billingInterval: 'free',
+        maxActiveUsers: FREE_PLAN_MAX_USERS,
+        authAccountCreated,
+        activationEmailSent,
+        ipHash: input.ipHash || null,
+      },
+    });
+
+    return {
+      companyId,
+      companyName,
+      ownerEmail,
+      planId: 'free',
+      billingInterval: 'free',
+      maxActiveUsers: FREE_PLAN_MAX_USERS,
+      isFree: true,
+      authAccountCreated,
+      activationEmailSent,
+      message: 'Free workspace created successfully.',
+    };
+  }
+
+  /**
+   * Starts a verified PayPal checkout intent to upgrade an existing Free workspace
+   * to a paid plan WITHOUT creating a duplicate company or losing any data.
+   */
+  async startUpgradeFromFree(params: {
+    companyId: string;
+    newPlanId: unknown;
+    newBillingInterval: unknown;
+    appOrigin: string;
+    actorUid: string;
+    actorEmail?: string;
+  }): Promise<{ intentId: string; paypalSubscriptionId: string; approvalUrl: string; env: string }> {
+    const cid = normalizeCompanyCode(params.companyId);
+    if (!cid) throw new SaasServiceError('Invalid companyId.', 400, 'INVALID_COMPANY');
+    if (!isPaidPlanId(params.newPlanId)) {
+      throw new SaasServiceError('Please select a valid paid plan to upgrade.', 400, 'INVALID_PLAN');
+    }
+    if (!isValidBillingInterval(params.newBillingInterval)) {
+      throw new SaasServiceError('Selected billing interval is invalid.', 400, 'INVALID_INTERVAL');
+    }
+    if (!this.paypal.isConfigured()) {
+      throw new SaasServiceError(
+        'PayPal is not configured on the server yet. Please configure PAYPAL_* environment variables.',
+        503,
+        'PAYPAL_NOT_CONFIGURED'
+      );
+    }
+
+    const [compSnap, subSnap] = await Promise.all([
+      this.db.collection('companies').doc(cid).get(),
+      this.db.collection('subscriptions').doc(cid).get(),
+    ]);
+    if (!compSnap.exists || !subSnap.exists) {
+      throw new SaasServiceError('Company subscription record not found.', 404, 'SUB_NOT_FOUND');
+    }
+    const sub = subSnap.data() as SubscriptionRecord;
+    const compData = compSnap.data() || {};
+    if (isInternalCompanySub(cid, sub)) {
+      throw new SaasServiceError('Internal ABSAR workspace cannot be upgraded via PayPal.', 400, 'INTERNAL_PROTECTED');
+    }
+
+    const plan = getPlan(params.newPlanId);
+    const amountUsd = getPlanPriceUsd(params.newPlanId, params.newBillingInterval);
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const expiresAt = new Date(now.getTime() + CHECKOUT_INTENT_TTL_HOURS * 3_600_000).toISOString();
+    const id = makeIntentId();
+
+    const intent: CheckoutIntent = {
+      id,
+      companyName: String(compData.name || compData.companyName || sub.companyName || cid),
+      proposedCompanyId: cid,
+      upgradeCompanyId: cid,
+      isUpgradeFromFree: true,
+      ownerName: String(compData.ownerName || params.actorEmail || 'Owner'),
+      ownerEmail: String(sub.ownerEmail || compData.ownerEmail || params.actorEmail || '').toLowerCase(),
+      country: String(compData.country || 'Saudi Arabia'),
+      preferredLanguage: compData.preferredLanguage === 'ar' ? 'ar' : 'en',
+      planId: plan.id,
+      billingInterval: params.newBillingInterval,
+      amountUsd,
+      currency: 'USD',
+      maxActiveUsers: plan.maxActiveUsers,
+      acceptedTerms: true,
+      acceptedTermsAt: nowIso,
+      acceptedPrivacy: true,
+      existingAuthUid: params.actorUid,
+      pendingOwnerUid: null,
+      authAccountCreated: false,
+      requiresLoginToLink: false,
+      paypalSubscriptionId: null,
+      paypalPlanId: null,
+      approvalUrl: null,
+      status: 'created',
+      provisioningStatus: 'not_started',
+      provisionedCompanyId: null,
+      provisionedOwnerUid: null,
+      provisioningError: null,
+      activationEmailSent: false,
+      retryCount: 0,
+      lastVerifiedAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      expiresAt,
+    };
+
+    await this.db.collection('checkout_intents').doc(id).set(intent);
+    await this.writeAuditLog({
+      intentId: id,
+      companyId: cid,
+      action: 'free_upgrade_intent_created',
+      actorUid: params.actorUid,
+      actorEmail: params.actorEmail || null,
+      actorType: 'company_owner',
+      details: {
+        fromPlanId: sub.planId,
+        toPlanId: plan.id,
+        billingInterval: params.newBillingInterval,
+        amountUsd,
+        maxActiveUsers: plan.maxActiveUsers,
+      },
+    });
+
+    return this.startPayPalCheckout({
+      intentId: id,
+      appOrigin: params.appOrigin,
+      authenticatedUid: params.actorUid,
+      authenticatedEmail: params.actorEmail || null,
+    });
   }
 
   async startPayPalCheckout(params: {
@@ -1440,7 +1949,7 @@ export class SaasService {
       updatedAt: nowIso,
     });
 
-    // 4. Execute idempotent provisioning
+    // 4. Execute idempotent provisioning (or in-place upgrade if upgrading from Free)
     return this.provisionVerifiedIntent({
       intent: { ...intent, paypalSubscriptionId: subId, status: 'paid_verified' },
       paypalSubscriberEmail: ppSub.subscriber?.email_address || intent.ownerEmail,
@@ -1523,11 +2032,143 @@ export class SaasService {
 
     const intent = lockResult.intent;
     const plan = getPlan(intent.planId);
+    const isUpgradeFromFree = Boolean(intent.isUpgradeFromFree && intent.upgradeCompanyId);
     const companyId = normalizeCompanyCode(
-      intent.provisionedCompanyId || intent.proposedCompanyId || generateCompanyCode(intent.companyName)
+      isUpgradeFromFree
+        ? intent.upgradeCompanyId!
+        : intent.provisionedCompanyId || intent.proposedCompanyId || generateCompanyCode(intent.companyName)
     );
 
     try {
+      // ── In-place Free-to-Paid Upgrade Path (preserves ALL company data!) ───
+      if (isUpgradeFromFree) {
+        const compRef = this.db.collection('companies').doc(companyId);
+        const subRef = this.db.collection('subscriptions').doc(companyId);
+        const txDocId = `tx_${params.paidTxId}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+        const txRef = this.db.collection('billing_transactions').doc(txDocId);
+
+        const upgradeOutcome = await this.db.runTransaction(async (tx) => {
+          const [compSnap, subSnap] = await Promise.all([tx.get(compRef), tx.get(subRef)]);
+          if (!compSnap.exists || !subSnap.exists) {
+            throw new Error(`Upgrade target company ${companyId} is missing.`);
+          }
+          const existingSub = subSnap.data() as SubscriptionRecord;
+          if (isInternalCompanySub(companyId, existingSub)) {
+            throw new Error('Internal ABSAR workspace cannot be upgraded via PayPal.');
+          }
+          const nextPpSubId = params.intent.paypalSubscriptionId || intent.paypalSubscriptionId || null;
+          const nextSubPatch: Partial<SubscriptionRecord> = {
+            planId: plan.id,
+            billingInterval: intent.billingInterval,
+            status: 'active',
+            isInternal: false,
+            isFree: false,
+            maxActiveUsers: plan.maxActiveUsers,
+            priceUsd: getPlanPriceUsd(plan.id, intent.billingInterval),
+            currency: 'USD',
+            upgradedFromFreeAt: existingSub.upgradedFromFreeAt || nowIso,
+            paypalSubscriptionId: nextPpSubId,
+            paypalPlanId: intent.paypalPlanId || null,
+            paypalSubscriberEmail: params.paypalSubscriberEmail,
+            checkoutIntentId: intent.id,
+            currentPeriodStart: params.paidAtIso,
+            currentPeriodEnd: params.nextBillingDate,
+            paidThrough: params.nextBillingDate,
+            paidThroughTs: toTimestampOrNull(params.nextBillingDate),
+            nextBillingDate: params.nextBillingDate,
+            gracePeriodEnd: null,
+            gracePeriodEndTs: null,
+            reservedSeats: 0,
+            cancelAtPeriodEnd: false,
+            cancelledAt: null,
+            pendingPlanId: null,
+            pendingBillingInterval: null,
+            lastPaymentAt: params.paidAtIso,
+            lastPaymentEventTime: params.paidAtIso,
+            lastPaymentAmountUsd: params.paidAmount,
+            lastReconciledAt: nowIso,
+            updatedAt: nowIso,
+          };
+          tx.update(subRef, nextSubPatch);
+          tx.update(compRef, {
+            subscriptionStatus: 'active',
+            planId: plan.id,
+            billingInterval: intent.billingInterval,
+            maxActiveUsers: plan.maxActiveUsers,
+            isFree: false,
+            updatedAt: nowIso,
+          });
+          tx.set(txRef, {
+            id: txDocId,
+            companyId,
+            subscriptionId: companyId,
+            paypalSubscriptionId: nextPpSubId,
+            paypalTransactionId: params.paidTxId,
+            type: 'initial_payment',
+            status: 'completed',
+            amountUsd: params.paidAmount,
+            currency: 'USD',
+            planId: plan.id,
+            billingInterval: intent.billingInterval,
+            description: `Upgraded from Free to ${plan.nameEn} (${intent.billingInterval})`,
+            occurredAt: params.paidAtIso,
+            createdAt: nowIso,
+          } as BillingTransaction);
+          return { ownerUid: existingSub.ownerUid, ownerEmail: existingSub.ownerEmail, companyName: existingSub.companyName };
+        });
+
+        await this.sendBillingEmail(upgradeOutcome.ownerEmail || intent.ownerEmail, {
+          lang: intent.preferredLanguage,
+          event: 'plan_changed',
+          companyName: upgradeOutcome.companyName || intent.companyName,
+          planId: plan.id,
+          billingInterval: intent.billingInterval,
+          amountUsd: params.paidAmount,
+          paidThrough: params.nextBillingDate,
+          billingUrl: `${params.appOrigin}/#/admin/billing`,
+        });
+
+        await intentRef.update({
+          status: 'provisioned',
+          provisioningStatus: 'completed',
+          provisionedCompanyId: companyId,
+          provisionedOwnerUid: upgradeOutcome.ownerUid || intent.existingAuthUid || null,
+          provisioningError: null,
+          activationEmailSent: true,
+          updatedAt: nowIso,
+        });
+
+        await this.writeAuditLog({
+          intentId: intent.id,
+          companyId,
+          action: 'free_company_upgraded_to_paid',
+          actorUid: params.actorUid,
+          actorEmail: upgradeOutcome.ownerEmail || intent.ownerEmail,
+          actorType: params.actorType,
+          details: {
+            source: params.source,
+            planId: plan.id,
+            billingInterval: intent.billingInterval,
+            maxActiveUsers: plan.maxActiveUsers,
+            paidAmount: params.paidAmount,
+            paidTxId: params.paidTxId,
+            paypalSubscriptionId: params.intent.paypalSubscriptionId || intent.paypalSubscriptionId || null,
+          },
+        });
+
+        return {
+          status: 'provisioned',
+          companyId,
+          companyName: upgradeOutcome.companyName || intent.companyName,
+          ownerEmail: upgradeOutcome.ownerEmail || intent.ownerEmail,
+          planId: plan.id,
+          billingInterval: intent.billingInterval,
+          maxActiveUsers: plan.maxActiveUsers,
+          activationEmailSent: true,
+          message: `Workspace upgraded to ${plan.nameEn} successfully. All existing data and employees were preserved.`,
+        };
+      }
+
       // 1. Resolve or create owner Firebase Auth user (never store or email plaintext password!)
       let ownerUid = intent.provisionedOwnerUid || intent.pendingOwnerUid || intent.existingAuthUid || '';
       let isNewAuthUser = Boolean(intent.authAccountCreated);
@@ -2501,6 +3142,9 @@ export class SaasService {
     if (sub.isInternal || cid === INTERNAL_ABSAR_COMPANY_ID) {
       return { subscription: sub, reconciled: false, note: 'Internal workspace is exempt from PayPal sync.' };
     }
+    if (isFreeCompanySub(sub)) {
+      return { subscription: sub, reconciled: false, note: 'Free workspace does not use PayPal billing.' };
+    }
     if (!sub.paypalSubscriptionId) {
       throw new SaasServiceError('No PayPal subscription linked to this company.', 400, 'NO_PAYPAL_SUB');
     }
@@ -2542,11 +3186,20 @@ export class SaasService {
       patch.gracePeriodEndTs = null;
     }
     if (resolvedPlan) {
-      const plan = getPlan(resolvedPlan.planId);
-      patch.planId = plan.id;
-      patch.billingInterval = resolvedPlan.billingInterval;
-      patch.maxActiveUsers = plan.maxActiveUsers;
-      patch.priceUsd = getPlanPriceUsd(plan.id, resolvedPlan.billingInterval);
+      if (resolvedPlan.isLegacy) {
+        // Preserve legacy subscriber pricing & seat limits untouched
+        patch.planId = resolvedPlan.planId;
+        patch.billingInterval = resolvedPlan.billingInterval;
+        patch.maxActiveUsers = resolvedPlan.maxActiveUsers ?? sub.maxActiveUsers;
+        patch.priceUsd = resolvedPlan.priceUsd ?? sub.priceUsd;
+      } else {
+        const plan = getPlan(resolvedPlan.planId);
+        patch.planId = plan.id;
+        patch.billingInterval = resolvedPlan.billingInterval;
+        patch.maxActiveUsers = plan.maxActiveUsers;
+        patch.priceUsd = getPlanPriceUsd(plan.id, resolvedPlan.billingInterval);
+      }
+      patch.isFree = false;
       patch.pendingPlanId = null;
       patch.pendingBillingInterval = null;
     }
@@ -2559,6 +3212,7 @@ export class SaasService {
             planId: patch.planId,
             billingInterval: patch.billingInterval,
             maxActiveUsers: patch.maxActiveUsers,
+            isFree: false,
           }
         : {}),
       updatedAt: nowIso,
@@ -2584,8 +3238,14 @@ export class SaasService {
     actorEmail?: string;
   }) {
     const cid = normalizeCompanyCode(params.companyId);
-    if (!isValidPlanId(params.newPlanId) || !isValidBillingInterval(params.newBillingInterval)) {
-      throw new SaasServiceError('Invalid target plan or billing interval.', 400, 'INVALID_PLAN');
+    if (!isPaidPlanId(params.newPlanId) || !isValidBillingInterval(params.newBillingInterval)) {
+      throw new SaasServiceError(
+        params.newPlanId === 'free'
+          ? 'Automatic downgrade to Free is not supported through PayPal checkout. Please contact support.'
+          : 'Invalid target plan or billing interval.',
+        400,
+        'INVALID_PLAN'
+      );
     }
 
     const subRef = this.db.collection('subscriptions').doc(cid);
@@ -2597,8 +3257,22 @@ export class SaasService {
     if (sub.isInternal || cid === INTERNAL_ABSAR_COMPANY_ID) {
       throw new SaasServiceError('Internal ABSAR workspace cannot be changed via PayPal.', 400, 'INTERNAL_PROTECTED');
     }
-    if (!sub.paypalSubscriptionId) {
-      throw new SaasServiceError('No active PayPal subscription to change.', 400, 'NO_PAYPAL_SUB');
+    // Seamless upgrade from Free (or any non-internal workspace without an active PayPal subscription)
+    if (isFreeCompanySub(sub) || !sub.paypalSubscriptionId) {
+      const upgrade = await this.startUpgradeFromFree({
+        companyId: cid,
+        newPlanId: params.newPlanId,
+        newBillingInterval: params.newBillingInterval,
+        appOrigin: params.appOrigin,
+        actorUid: params.actorUid,
+        actorEmail: params.actorEmail,
+      });
+      return {
+        requiresApproval: true,
+        approvalUrl: upgrade.approvalUrl,
+        intentId: upgrade.intentId,
+        message: 'Please approve your subscription in PayPal to complete the upgrade.',
+      };
     }
     if (!this.paypal.isConfigured()) {
       throw new SaasServiceError('PayPal is not configured on the server.', 503, 'PAYPAL_NOT_CONFIGURED');
@@ -2666,6 +3340,9 @@ export class SaasService {
     const sub = subSnap.data() as SubscriptionRecord;
     if (sub.isInternal || cid === INTERNAL_ABSAR_COMPANY_ID) {
       throw new SaasServiceError('Internal ABSAR workspace cannot be cancelled.', 400, 'INTERNAL_PROTECTED');
+    }
+    if (isFreeCompanySub(sub)) {
+      throw new SaasServiceError('Free workspaces do not have a PayPal subscription to cancel.', 400, 'FREE_PLAN_NO_PAYPAL');
     }
     if (!sub.paypalSubscriptionId) {
       throw new SaasServiceError('No PayPal subscription to cancel.', 400, 'NO_PAYPAL_SUB');
@@ -2800,16 +3477,21 @@ export class SaasService {
       totalActiveUsers,
       estimatedMrrUsd: 0,
       estimatedArrUsd: 0,
-      planBreakdown: { starter: 0, growth: 0, business: 0, internal: 0 },
+      planBreakdown: { free: 0, starter: 0, basic: 0, standard: 0, pro: 0, business: 0, growth: 0, internal: 0 },
     };
 
     const companies = companiesSnap.docs.map((cDoc) => {
       const c = cDoc.data() || {};
       const sub = subsByCompany.get(cDoc.id) || null;
       const isInternal = cDoc.id === INTERNAL_ABSAR_COMPANY_ID || Boolean(sub?.isInternal) || Boolean(c.isInternal);
+      const isFree = !isInternal && (sub?.planId === 'free' || sub?.isFree === true || c.isFree === true);
       const status: SubscriptionStatus = isInternal ? 'internal' : sanitizeStatus(sub?.status || c.subscriptionStatus || 'active');
-      const planId: PlanId | 'internal' = isInternal ? 'internal' : (sub?.planId || c.planId || 'starter');
-      const billingInterval: BillingInterval | 'internal' = isInternal ? 'internal' : (sub?.billingInterval || 'monthly');
+      const planId: PlanId | 'internal' = isInternal ? 'internal' : (sub?.planId || c.planId || 'free');
+      const billingInterval: BillingInterval | 'free' | 'internal' = isInternal
+        ? 'internal'
+        : isFree
+          ? 'free'
+          : (sub?.billingInterval || 'monthly');
 
       if (isInternal) metrics.internalCompanies++;
       else metrics.commercialCompanies++;
@@ -2819,7 +3501,7 @@ export class SaasService {
       if (status === 'active') {
         if (sub && !isInternal) {
           metrics.activeSubscriptions++;
-          metrics.estimatedMrrUsd += getPlanMonthlyEquivalentUsd(planId, billingInterval);
+          metrics.estimatedMrrUsd += getPlanMonthlyEquivalentUsd(planId, billingInterval, sub.priceUsd);
         }
       } else if (status === 'grace_period') {
         metrics.gracePeriodSubscriptions++;
@@ -2840,6 +3522,7 @@ export class SaasService {
         ownerEmail: c.ownerEmail || sub?.ownerEmail || '',
         country: c.country || '',
         isInternal,
+        isFree,
         status,
         planId,
         billingInterval,
@@ -2924,16 +3607,25 @@ export class SaasService {
     const subSnap = await subRef.get();
     const prev = subSnap.exists ? (subSnap.data() as SubscriptionRecord) : null;
 
+    const isFree = !params.isInternal && safePlan === 'free';
+    const resolvedInterval: BillingInterval | 'free' | 'internal' = params.isInternal
+      ? 'internal'
+      : isFree
+        ? 'free'
+        : prev?.billingInterval === 'yearly'
+          ? 'yearly'
+          : 'monthly';
+
     const resolvedPaidThrough =
-      params.isInternal
-        ? prev?.paidThrough || null
+      params.isInternal || isFree
+        ? null
         : safeStatus === 'active'
           ? hasPaidAccessRemaining(prev?.paidThrough, this.now().getTime())
             ? prev!.paidThrough!
-            : calculatePaidThrough(nowIso, prev?.billingInterval === 'yearly' ? 'yearly' : 'monthly')
+            : calculatePaidThrough(nowIso, resolvedInterval === 'yearly' ? 'yearly' : 'monthly')
           : prev?.paidThrough || null;
     const resolvedGraceEnd =
-      !params.isInternal && safeStatus === 'grace_period'
+      !params.isInternal && !isFree && safeStatus === 'grace_period'
         ? isGraceActive(prev?.gracePeriodEnd, this.now().getTime())
           ? prev!.gracePeriodEnd!
           : calculateGracePeriodEnd(nowIso, DEFAULT_GRACE_PERIOD_DAYS)
@@ -2945,22 +3637,26 @@ export class SaasService {
       ownerUid: prev?.ownerUid || compSnap.data()?.ownerId || '',
       ownerEmail: prev?.ownerEmail || compSnap.data()?.ownerEmail || '',
       planId: safePlan,
-      billingInterval: params.isInternal ? 'internal' : prev?.billingInterval || 'monthly',
+      billingInterval: resolvedInterval,
       status: safeStatus,
       isInternal: Boolean(params.isInternal),
+      isFree,
       maxActiveUsers: safeMax,
-      priceUsd: params.isInternal
-        ? 0
-        : safePlan !== 'internal'
-          ? getPlanPriceUsd(safePlan, prev?.billingInterval === 'yearly' ? 'yearly' : 'monthly')
-          : 0,
+      priceUsd:
+        params.isInternal || isFree
+          ? 0
+          : safePlan !== 'internal'
+            ? prev && prev.planId === safePlan && typeof prev.priceUsd === 'number' && prev.priceUsd > 0
+              ? prev.priceUsd
+              : getPlanPriceUsd(safePlan, resolvedInterval === 'yearly' ? 'yearly' : 'monthly')
+            : 0,
       currency: 'USD',
       paypalSubscriptionId: prev?.paypalSubscriptionId || null,
       paypalPlanId: prev?.paypalPlanId || null,
       paidThrough: resolvedPaidThrough,
-      paidThroughTs: params.isInternal ? null : toTimestampOrNull(resolvedPaidThrough),
+      paidThroughTs: params.isInternal || isFree ? null : toTimestampOrNull(resolvedPaidThrough),
       gracePeriodEnd: resolvedGraceEnd,
-      gracePeriodEndTs: params.isInternal ? null : toTimestampOrNull(resolvedGraceEnd),
+      gracePeriodEndTs: params.isInternal || isFree ? null : toTimestampOrNull(resolvedGraceEnd),
       notes: String(params.notes || '').slice(0, 500) || null,
       createdAt: prev?.createdAt || nowIso,
       updatedAt: nowIso,
@@ -2970,8 +3666,10 @@ export class SaasService {
     await compRef.update({
       subscriptionStatus: safeStatus,
       planId: safePlan,
+      billingInterval: resolvedInterval,
       maxActiveUsers: safeMax,
       isInternal: Boolean(params.isInternal),
+      isFree,
       updatedAt: nowIso,
     });
 

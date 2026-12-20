@@ -1,17 +1,34 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { dataService } from '../services/dataService';
-import { ApprovalRole, ApprovalWorkflow, Project, User, WorkflowCategory, WorkflowStep } from '../types';
+import {
+  ApprovalRole,
+  ApprovalWorkflow,
+  Project,
+  User,
+  WorkflowCategory,
+  WorkflowStep,
+} from '../types';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
 import { APPROVAL_ROLES, MAX_WORKFLOW_STEPS } from '../utils/workflowEngine';
+import {
+  BRAND_INPUT_CLS,
+  BRAND_PRIMARY_BTN,
+  BRAND_SECONDARY_BTN,
+  EmptyStateCard,
+  FieldLabel,
+  getRoleDisplayLabel,
+  ListLoadingSkeleton,
+  ModalShell,
+} from './requests/RequestDesignPrimitives';
 
 interface Props {
   currentUser: User;
 }
 
 const createBlankStep = (order: number): WorkflowStep => ({
-  id: `step-${Date.now()}-${order}`,
+  id: `step-${Date.now()}-${order}-${Math.floor(Math.random() * 1000)}`,
   stepOrder: order,
   title: '',
   requiredRole: 'supervisor',
@@ -27,12 +44,18 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
   const [staff, setStaff] = useState<User[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [categoryFilter, setCategoryFilter] = useState<'all' | WorkflowCategory>('all');
+  const [searchTerm, setSearchTerm] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Modal editor state
+  // Simple Vertical Accordion Editor State
   const [editing, setEditing] = useState<Partial<ApprovalWorkflow> | null>(null);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
+  const [expandedStepIdx, setExpandedStepIdx] = useState<number | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [projectSearch, setProjectSearch] = useState('');
+  const [validationAttempted, setValidationAttempted] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -56,10 +79,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
     loadData();
   }, [currentUser.companyId]);
 
-  const roleLabel = (role: ApprovalRole) => {
-    const found = APPROVAL_ROLES.find((r) => r.value === role);
-    return found ? (t(found.labelKey) || found.defaultLabel) : role;
-  };
+  const roleLabel = (role: ApprovalRole) => getRoleDisplayLabel(role, t);
 
   const categoryLabel = (cat: WorkflowCategory) => {
     if (cat === 'employee') return t('employeeRequests') || 'Employee Requests';
@@ -67,18 +87,44 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
     return t('bothCategories') || 'Employee & Material';
   };
 
-  const filteredWorkflows = useMemo(() => {
-    if (categoryFilter === 'all') return workflows;
-    return workflows.filter((w) => w.requestCategory === categoryFilter);
-  }, [workflows, categoryFilter]);
-
-  const getProjectsUsingWorkflow = (wf: ApprovalWorkflow): Project[] => {
-    return projects.filter((p) => {
-      const matchesEmp = (wf.requestCategory === 'employee' || wf.requestCategory === 'both') && p.employeeWorkflowId === wf.id;
-      const matchesMat = (wf.requestCategory === 'material' || wf.requestCategory === 'both') && p.materialWorkflowId === wf.id;
+  const getProjectsUsingWorkflow = (wf: ApprovalWorkflow): Project[] =>
+    projects.filter((p) => {
+      const matchesEmp =
+        (wf.requestCategory === 'employee' || wf.requestCategory === 'both') &&
+        p.employeeWorkflowId === wf.id;
+      const matchesMat =
+        (wf.requestCategory === 'material' || wf.requestCategory === 'both') &&
+        p.materialWorkflowId === wf.id;
       return matchesEmp || matchesMat;
     });
-  };
+
+  const filteredWorkflows = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return workflows.filter((wf) => {
+      if (categoryFilter !== 'all' && wf.requestCategory !== categoryFilter) return false;
+      if (!q) return true;
+      const linkedNames = getProjectsUsingWorkflow(wf).map((p) => p.name.toLowerCase());
+      const stepMatches = (wf.steps || []).some(
+        (s) =>
+          (s.title || '').toLowerCase().includes(q) ||
+          roleLabel(s.requiredRole).toLowerCase().includes(q) ||
+          (s.specificUserName || '').toLowerCase().includes(q)
+      );
+      return (
+        wf.name.toLowerCase().includes(q) ||
+        (wf.description || '').toLowerCase().includes(q) ||
+        categoryLabel(wf.requestCategory).toLowerCase().includes(q) ||
+        linkedNames.some((n) => n.includes(q)) ||
+        stepMatches
+      );
+    });
+  }, [workflows, categoryFilter, searchTerm, projects, t]);
+
+  const filteredProjects = useMemo(() => {
+    const q = projectSearch.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter((p) => p.name.toLowerCase().includes(q));
+  }, [projects, projectSearch]);
 
   const openNewEditor = () => {
     setEditing({
@@ -90,14 +136,45 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
       steps: [createBlankStep(1)],
     });
     setSelectedProjectIds([]);
+    setExpandedStepIdx(0);
+    setShowAdvanced(false);
+    setProjectSearch('');
+    setValidationAttempted(false);
   };
 
-  const openEditEditor = (wf: ApprovalWorkflow) => {
+  const openEditEditor = (wf: ApprovalWorkflow, initialExpandedIdx: number | null = null) => {
+    const clonedSteps = wf.steps.map((s) => ({ ...s }));
+    const linkedIds = getProjectsUsingWorkflow(wf).map((p) => p.id);
     setEditing({
       ...wf,
-      steps: wf.steps.map((s) => ({ ...s })),
+      steps: clonedSteps,
     });
-    setSelectedProjectIds(getProjectsUsingWorkflow(wf).map((p) => p.id));
+    setSelectedProjectIds(linkedIds);
+    setExpandedStepIdx(initialExpandedIdx);
+    setShowAdvanced(false);
+    setProjectSearch('');
+    setValidationAttempted(false);
+  };
+
+  const openDuplicateEditor = (wf: ApprovalWorkflow) => {
+    const clonedSteps = wf.steps.map((s, idx) => ({
+      ...s,
+      id: `step-${Date.now()}-${idx + 1}-${Math.floor(Math.random() * 1000)}`,
+      stepOrder: idx + 1,
+    }));
+    setEditing({
+      name: `${wf.name} (${t('copySuffix')})`,
+      description: wf.description || '',
+      requestCategory: wf.requestCategory,
+      isDefault: false,
+      active: true,
+      steps: clonedSteps,
+    });
+    setSelectedProjectIds([]);
+    setExpandedStepIdx(null);
+    setShowAdvanced(false);
+    setProjectSearch('');
+    setValidationAttempted(false);
   };
 
   const toggleProjectSelection = (projectId: string) => {
@@ -125,6 +202,8 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
       ...editing,
       steps: steps.map((s, i) => ({ ...s, stepOrder: i + 1 })),
     });
+    if (expandedStepIdx === idx) setExpandedStepIdx(targetIdx);
+    else if (expandedStepIdx === targetIdx) setExpandedStepIdx(idx);
   };
 
   const addStep = () => {
@@ -132,7 +211,11 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
     const steps = [...(editing.steps || [])];
     if (steps.length >= MAX_WORKFLOW_STEPS) return;
     steps.push(createBlankStep(steps.length + 1));
-    setEditing({ ...editing, steps });
+    setEditing({
+      ...editing,
+      steps: steps.map((s, i) => ({ ...s, stepOrder: i + 1 })),
+    });
+    setExpandedStepIdx(steps.length - 1);
   };
 
   const removeStep = (idx: number) => {
@@ -144,18 +227,36 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
       ...editing,
       steps: steps.map((s, i) => ({ ...s, stepOrder: i + 1 })),
     });
+    if (expandedStepIdx === idx) {
+      setExpandedStepIdx(null);
+    } else if (expandedStepIdx !== null && expandedStepIdx > idx) {
+      setExpandedStepIdx(expandedStepIdx - 1);
+    }
   };
 
-  const handleSaveWorkflow = async () => {
+  const handleSaveWorkflow = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!editing) return;
+    setValidationAttempted(true);
+
     const cleanName = (editing.name || '').trim();
     if (cleanName.length < 2) {
-      await showAlert(t('workflowNameRequired') || 'Please enter a workflow name (at least 2 characters).', t('warning'), 'warning');
+      await showAlert(
+        t('workflowNameRequired') || 'Please enter a workflow name (at least 2 characters).',
+        t('warning'),
+        'warning'
+      );
       return;
     }
     const steps = editing.steps || [];
-    if (steps.some((s) => !(s.title || '').trim())) {
-      await showAlert(t('workflowStepTitleRequired') || 'Every approval step must have a title.', t('warning'), 'warning');
+    const firstMissingIdx = steps.findIndex((s) => !(s.title || '').trim());
+    if (firstMissingIdx >= 0) {
+      setExpandedStepIdx(firstMissingIdx);
+      await showAlert(
+        t('workflowStepTitleRequired') || 'Every approval step must have a title.',
+        t('warning'),
+        'warning'
+      );
       return;
     }
 
@@ -168,6 +269,8 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
         selectedProjectIds
       );
       setEditing(null);
+      setExpandedStepIdx(null);
+      setValidationAttempted(false);
       await loadData();
     } catch (err: any) {
       await showAlert(err?.message || t('updateFailed'), t('error'), 'error');
@@ -216,445 +319,626 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
     }
   };
 
+  const nameMissing = editing ? (editing.name || '').trim().length < 2 : false;
+
   if (loading) {
     return (
-      <div className="p-20 text-center">
-        <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-        <p className="text-slate-400 font-black text-xs uppercase tracking-widest">{t('loading')}</p>
+      <div className="w-full min-w-0 pb-20" dir={isRtl ? 'rtl' : 'ltr'}>
+        <ListLoadingSkeleton rows={4} />
       </div>
     );
   }
 
   return (
-    <div className="w-full min-w-0 space-y-6 animate-fadeIn pb-20 text-start" dir={isRtl ? 'rtl' : 'ltr'}>
-      {/* HEADER */}
-      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 min-w-0">
-        <div className="text-start min-w-0 flex-1">
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{t('workflowsTitle')}</h1>
-          <p className="text-slate-500 text-sm mt-1">{t('workflowsSub')}</p>
-        </div>
-        <div className="flex items-center gap-2.5 flex-wrap w-full xl:w-auto min-w-0">
-          <Link
-            to="/requests"
-            className="h-10 px-4 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold text-sm hover:bg-slate-50 transition-all inline-flex items-center gap-2 whitespace-nowrap"
-          >
-            <i className="fa-solid fa-inbox"></i>
-            <span>{t('navRequests')}</span>
-          </Link>
-          <button
-            type="button"
-            onClick={openNewEditor}
-            className="h-10 px-5 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 transition-all inline-flex items-center gap-2 whitespace-nowrap shadow-sm"
-          >
-            <i className="fa-solid fa-plus"></i>
-            <span>{t('newWorkflowBtn')}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* CATEGORY TABS */}
-      <div className="flex flex-wrap items-center gap-2">
-        {(['all', 'employee', 'material', 'both'] as const).map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setCategoryFilter(cat)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap ${
-              categoryFilter === cat
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {cat === 'all' ? t('all') : categoryLabel(cat)}
-          </button>
-        ))}
-      </div>
-
-      {/* WORKFLOW CARDS GRID */}
-      {filteredWorkflows.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-            <i className="fa-solid fa-diagram-project text-lg"></i>
+    <div className="w-full min-w-0 space-y-5 animate-fadeIn pb-20 text-start" dir={isRtl ? 'rtl' : 'ltr'}>
+      {/* COMPACT HEADER */}
+      <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 min-w-0">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+            <Link to="/requests" className="hover:text-brand transition-colors">
+              {t('navRequests')}
+            </Link>
+            <i
+              className={`fa-solid fa-chevron-right text-[9px] text-slate-300 ${isRtl ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+            <span className="text-slate-700">{t('workflowsTitle')}</span>
           </div>
-          <p className="text-slate-800 font-bold">{t('noWorkflowsFound')}</p>
-          <button
-            type="button"
-            onClick={openNewEditor}
-            className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition-all whitespace-nowrap"
-          >
-            {t('newWorkflowBtn')}
-          </button>
+          <h1 className="text-xl sm:text-2xl font-bold text-brand tracking-tight">
+            {t('workflowsTitle')}
+          </h1>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4">
-          {filteredWorkflows.map((wf) => (
-            <div
-              key={wf.id}
-              className={`bg-white border rounded-2xl p-6 transition-all ${
-                wf.active ? 'border-slate-200' : 'border-slate-200 bg-slate-50/70 opacity-80'
-              }`}
-            >
-              <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                <div className="space-y-1 text-start">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {wf.active && (
-                      <span className="status-dot-live w-2 h-2 text-emerald-500" aria-hidden="true"></span>
-                    )}
-                    <h2 className="text-lg font-black text-slate-900">{wf.name}</h2>
-                    {wf.isDefault && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold animate-badgeIn">
-                        {t('defaultLabel')}
-                      </span>
-                    )}
-                    {!wf.active && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[11px] font-bold animate-badgeIn">
-                        {t('inactiveLabel')}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 font-medium">
-                    {categoryLabel(wf.requestCategory)} · {wf.steps.length} {t('approvalStepsCount')}
-                    {wf.description ? ` · ${wf.description}` : ''}
-                  </p>
-                  {(() => {
-                    const linked = getProjectsUsingWorkflow(wf);
-                    return (
-                      <p className="text-xs text-slate-500 font-medium flex items-center gap-1.5 flex-wrap pt-0.5">
-                        <i className="fa-solid fa-building-shield text-indigo-500 text-[11px]"></i>
-                        <span className="font-bold text-slate-600">{t('linkedProjectsLabel')}:</span>
-                        {linked.length > 0 ? (
-                          <span className="text-indigo-700 font-bold">
-                            {linked.map((p) => p.name).join(' · ')}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">{t('noProjectsLinked')}</span>
-                        )}
-                      </p>
-                    );
-                  })()}
-                </div>
 
-                <div className="flex items-center gap-2 flex-wrap min-w-0">
-                  {!wf.isDefault && (
-                    <button
-                      type="button"
-                      onClick={() => handleSetDefault(wf)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:border-indigo-200 text-xs font-bold transition-all whitespace-nowrap shrink-0"
-                    >
-                      {t('setAsDefault')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleToggleActive(wf)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-bold transition-all whitespace-nowrap shrink-0"
-                  >
-                    {wf.active ? t('disableBtn') : t('enableBtn')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditEditor(wf)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-indigo-600 hover:border-indigo-200 text-xs font-bold transition-all whitespace-nowrap shrink-0"
-                  >
-                    <i className="fa-solid fa-pen-to-square me-1"></i>
-                    {t('edit')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(wf)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-rose-600 hover:bg-rose-50 hover:border-rose-200 text-xs font-bold transition-all whitespace-nowrap shrink-0"
-                  >
-                    <i className="fa-solid fa-trash-can"></i>
-                  </button>
-                </div>
-              </div>
+        <button
+          type="button"
+          onClick={openNewEditor}
+          className={`h-9 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${BRAND_PRIMARY_BTN}`}
+        >
+          <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+          <span>{t('newWorkflowBtn')}</span>
+        </button>
+      </header>
 
-              {/* STEP PIPELINE VIEW */}
-              <div className="mt-5 pt-4 border-t border-slate-100">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {wf.steps.map((step, idx) => (
-                    <React.Fragment key={step.id || idx}>
-                      <div className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-start">
-                        <p className="text-[11px] font-bold text-slate-400 tabular-nums">
-                          {t('stepLabel')} {idx + 1} · {roleLabel(step.requiredRole)}
-                        </p>
-                        <p className="text-xs font-bold text-slate-900 mt-0.5">{step.title}</p>
-                        {step.specificUserName && (
-                          <p className="text-[11px] text-indigo-600 font-medium mt-0.5">{step.specificUserName}</p>
-                        )}
-                      </div>
-                      {idx < wf.steps.length - 1 && (
-                        <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-slate-300 text-xs shrink-0`}></i>
-                      )}
-                    </React.Fragment>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {/* SIMPLE SEARCH & CATEGORY FILTER */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          <div className="relative flex-1 max-w-md min-w-0">
+            <i
+              className="fa-solid fa-magnifying-glass absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder={t('workflowSearchPlaceholder')}
+              className={`${BRAND_INPUT_CLS} h-9 ps-8 pe-3 text-xs`}
+            />
+          </div>
 
-      {/* WORKFLOW EDITOR MODAL */}
-      {editing && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4 no-print">
-          <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[88vh] overflow-hidden flex flex-col"
-            dir={isRtl ? 'rtl' : 'ltr'}
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as 'all' | WorkflowCategory)}
+            aria-label={t('appliesToCategory')}
+            className={`${BRAND_INPUT_CLS} h-9 px-3 text-xs font-medium sm:w-48 cursor-pointer`}
           >
-            <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between shrink-0">
-              <div className="text-start">
-                <h2 className="text-xl font-black text-slate-900">
-                  {editing.id ? t('editWorkflowTitle') : t('newWorkflowBtn')}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">{t('workflowEditorSub')}</p>
-              </div>
-              <button type="button" onClick={() => setEditing(null)} className="text-slate-400 hover:text-slate-700">
-                <i className="fa-solid fa-xmark text-xl"></i>
-              </button>
-            </div>
+            <option value="all">{t('all')}</option>
+            <option value="employee">{t('employeeRequests')}</option>
+            <option value="material">{t('materialRequests')}</option>
+            <option value="both">{t('bothCategories')}</option>
+          </select>
+        </div>
 
-            <div className="p-6 space-y-6 overflow-y-auto flex-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1.5 text-start">{t('workflowNameLabel')}</label>
-                  <input
-                    type="text"
-                    value={editing.name || ''}
-                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                    placeholder={t('workflowNamePlaceholder')}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1.5 text-start">{t('appliesToCategory')}</label>
-                  <select
-                    value={editing.requestCategory || 'both'}
-                    onChange={(e) => setEditing({ ...editing, requestCategory: e.target.value as WorkflowCategory })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"
-                  >
-                    <option value="employee">{t('employeeRequests')}</option>
-                    <option value="material">{t('materialRequests')}</option>
-                    <option value="both">{t('bothCategories')}</option>
-                  </select>
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-bold text-slate-600 mb-1.5 text-start">{t('descriptionLabel')}</label>
-                  <input
-                    type="text"
-                    value={editing.description || ''}
-                    onChange={(e) => setEditing({ ...editing, description: e.target.value })}
-                    placeholder={t('workflowDescPlaceholder')}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none"
-                  />
-                </div>
-              </div>
+        {/* CLEAN WORKFLOW LIST */}
+        {filteredWorkflows.length === 0 ? (
+          <EmptyStateCard
+            icon="fa-diagram-project"
+            title={t('noWorkflowsFound')}
+            action={
+              (searchTerm || categoryFilter !== 'all') ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setCategoryFilter('all');
+                  }}
+                  className={`h-9 px-4 rounded-lg text-xs font-semibold ${BRAND_SECONDARY_BTN}`}
+                >
+                  {t('resetFiltersBtn')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openNewEditor}
+                  className={`h-9 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${BRAND_PRIMARY_BTN}`}
+                >
+                  <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+                  <span>{t('newWorkflowBtn')}</span>
+                </button>
+              )
+            }
+          />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {filteredWorkflows.map((wf) => {
+              const linked = getProjectsUsingWorkflow(wf);
+              const orderedSteps = [...(wf.steps || [])].sort((a, b) => a.stepOrder - b.stepOrder);
 
-              <div className="flex flex-wrap items-center gap-6 py-1">
-                <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(editing.isDefault)}
-                    onChange={(e) => setEditing({ ...editing, isDefault: e.target.checked })}
-                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>{t('makeDefaultForCategory')}</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={editing.active !== false}
-                    onChange={(e) => setEditing({ ...editing, active: e.target.checked })}
-                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>{t('workflowActiveToggle')}</span>
-                </label>
-              </div>
-
-              {/* ASSIGN TO PROJECTS */}
-              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2.5">
-                <div className="text-start">
-                  <p className="text-xs font-black text-slate-900">{t('assignWorkflowToProjectsLabel')}</p>
-                  <p className="text-[11px] text-slate-500">{t('assignWorkflowToProjectsSub')}</p>
-                </div>
-                {projects.length === 0 ? (
-                  <p className="text-xs text-slate-400 font-semibold py-1">{t('noProjectsAvailable')}</p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 max-h-40 overflow-y-auto">
-                    {projects.map((p) => {
-                      const checked = selectedProjectIds.includes(p.id);
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => toggleProjectSelection(p.id)}
-                          className={`px-3 py-2 rounded-xl border text-start text-xs font-bold flex items-center justify-between gap-2 transition-all ${
-                            checked
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                              : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+              return (
+                <li
+                  key={wf.id}
+                  className={`p-4 sm:px-5 transition-colors hover:bg-slate-50/70 ${
+                    wf.active ? '' : 'opacity-70 bg-slate-50/40'
+                  }`}
+                >
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-sm font-bold text-slate-900">{wf.name}</h2>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${
+                            wf.active
+                              ? 'bg-emerald-50 border-emerald-200/80 text-emerald-700'
+                              : 'bg-slate-100 border-slate-200 text-slate-500'
                           }`}
                         >
-                          <span className="truncate">{p.name}</span>
-                          <i className={`fa-solid ${checked ? 'fa-circle-check' : 'fa-circle text-slate-200'} shrink-0`}></i>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* ORDERED STEPS */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
-                  <h3 className="text-sm font-black text-slate-900">
-                    {t('orderedApprovalSteps')} ({(editing.steps || []).length}/{MAX_WORKFLOW_STEPS})
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={addStep}
-                    disabled={(editing.steps || []).length >= MAX_WORKFLOW_STEPS}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold transition-all disabled:opacity-40 whitespace-nowrap shrink-0"
-                  >
-                    <i className="fa-solid fa-plus me-1"></i>
-                    {t('addStepBtn')}
-                  </button>
-                </div>
-
-                <div className="space-y-3">
-                  {(editing.steps || []).map((step, idx) => (
-                    <div key={step.id || idx} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black text-indigo-600 tabular-nums">
-                          {t('stepLabel')} #{idx + 1}
+                          {wf.active ? t('workflowStatusActive') : t('inactiveLabel')}
                         </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => moveStep(idx, -1)}
-                            disabled={idx === 0}
-                            className="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30 text-xs inline-flex items-center justify-center"
-                            title={t('moveUpLabel')}
-                          >
-                            <i className="fa-solid fa-arrow-up"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => moveStep(idx, 1)}
-                            disabled={idx === (editing.steps || []).length - 1}
-                            className="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30 text-xs inline-flex items-center justify-center"
-                            title={t('moveDownLabel')}
-                          >
-                            <i className="fa-solid fa-arrow-down"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeStep(idx)}
-                            disabled={(editing.steps || []).length <= 1}
-                            className="w-7 h-7 rounded-lg border border-slate-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-30 text-xs"
-                            title={t('delete')}
-                          >
-                            <i className="fa-solid fa-trash-can"></i>
-                          </button>
-                        </div>
+                        {wf.isDefault && (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-brand-soft border border-brand/15 text-brand whitespace-nowrap">
+                            {t('defaultLabel')}
+                          </span>
+                        )}
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1 text-start">{t('stepTitleLabel')}</label>
-                          <input
-                            type="text"
-                            value={step.title}
-                            onChange={(e) => updateStep(idx, { title: e.target.value })}
-                            placeholder={t('stepTitlePlaceholder')}
-                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1 text-start">{t('requiredRoleLabel')}</label>
-                          <select
-                            value={step.requiredRole}
-                            onChange={(e) => updateStep(idx, { requiredRole: e.target.value as ApprovalRole })}
-                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
-                          >
-                            {APPROVAL_ROLES.map((r) => (
-                              <option key={r.value} value={r.value}>
-                                {t(r.labelKey) || r.defaultLabel}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1 text-start">{t('specificApproverOptional')}</label>
-                          <select
-                            value={step.specificUserId || ''}
-                            onChange={(e) => {
-                              const uid = e.target.value;
-                              const person = staff.find((u) => u.id === uid);
-                              updateStep(idx, {
-                                specificUserId: uid || undefined,
-                                specificUserName: person ? person.name : undefined,
-                              });
-                            }}
-                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
-                          >
-                            <option value="">{t('anyUserWithRole')}</option>
-                            {staff.map((u) => (
-                              <option key={u.id} value={u.id}>
-                                {u.name} ({u.department})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
+                      <p className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+                        <span className="font-medium text-slate-700">{categoryLabel(wf.requestCategory)}</span>
+                        <span className="text-slate-300">·</span>
+                        <span className="tabular-nums">
+                          {orderedSteps.length} {t('approvalStepsCount')}
+                        </span>
+                        {linked.length > 0 && (
+                          <>
+                            <span className="text-slate-300">·</span>
+                            <span className="tabular-nums">
+                              {linked.length} {t('workflowProjectsCountLabel')}
+                            </span>
+                          </>
+                        )}
+                      </p>
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-600">
-                          <input
-                            type="checkbox"
-                            checked={step.allowAdminOverride}
-                            onChange={(e) => updateStep(idx, { allowAdminOverride: e.target.checked })}
-                            className="w-4 h-4 rounded border-slate-300 text-indigo-600"
-                          />
-                          <span>{t('allowAdminOverrideLabel')}</span>
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] font-bold text-slate-500">{t('slaHoursLabel')}</span>
-                          <input
-                            type="number"
-                            min={1}
-                            max={720}
-                            value={step.slaHours ?? 24}
-                            onChange={(e) => updateStep(idx, { slaHours: Number(e.target.value) || 24 })}
-                            className="w-20 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold text-center outline-none focus:ring-2 focus:ring-indigo-500"
-                          />
-                        </div>
+                      {/* Concise inline step summary */}
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 pt-0.5">
+                        {orderedSteps.map((step, idx) => (
+                          <React.Fragment key={step.id || idx}>
+                            {idx > 0 && (
+                              <i
+                                className={`fa-solid fa-arrow-right text-[9px] text-slate-300 ${isRtl ? 'rotate-180' : ''}`}
+                                aria-hidden="true"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openEditEditor(wf, idx)}
+                              className="hover:text-brand hover:underline transition-colors"
+                            >
+                              {roleLabel(step.requiredRole)}
+                              {step.specificUserName ? ` (${step.specificUserName})` : ''}
+                            </button>
+                          </React.Fragment>
+                        ))}
                       </div>
                     </div>
-                  ))}
-                </div>
+
+                    {/* Compact Actions */}
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditEditor(wf, null)}
+                        className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${BRAND_PRIMARY_BTN}`}
+                      >
+                        <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />
+                        <span>{t('edit')}</span>
+                      </button>
+                      {!wf.isDefault && (
+                        <button
+                          type="button"
+                          onClick={() => handleSetDefault(wf)}
+                          className={`h-8 px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap ${BRAND_SECONDARY_BTN}`}
+                        >
+                          {t('setAsDefault')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openDuplicateEditor(wf)}
+                        title={t('duplicateBtn')}
+                        aria-label={t('duplicateBtn')}
+                        className={`h-8 w-8 rounded-lg inline-flex items-center justify-center ${BRAND_SECONDARY_BTN}`}
+                      >
+                        <i className="fa-regular fa-copy text-[11px]" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(wf)}
+                        className={`h-8 px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap ${BRAND_SECONDARY_BTN}`}
+                      >
+                        {wf.active ? t('disableBtn') : t('enableBtn')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(wf)}
+                        title={t('delete')}
+                        aria-label={t('delete')}
+                        className="h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 inline-flex items-center justify-center transition-colors shrink-0"
+                      >
+                        <i className="fa-solid fa-trash-can text-[11px]" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* CLEAN VERTICAL ACCORDION WORKFLOW EDITOR (NO CANVAS) */}
+      <ModalShell
+        open={Boolean(editing)}
+        onClose={() => {
+          setEditing(null);
+          setExpandedStepIdx(null);
+        }}
+        onSubmit={handleSaveWorkflow}
+        maxWidthClass="max-w-2xl"
+        ariaLabel={editing?.id ? t('editWorkflowTitle') : t('newWorkflowBtn')}
+        title={
+          <h2 className="text-base font-bold text-slate-900">
+            {editing?.id ? t('editWorkflowTitle') : t('newWorkflowBtn')}
+          </h2>
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                setExpandedStepIdx(null);
+              }}
+              className={`h-9 px-4 rounded-lg text-xs font-semibold ${BRAND_SECONDARY_BTN}`}
+            >
+              {t('cancel')}
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className={`h-9 px-5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_PRIMARY_BTN}`}
+            >
+              {saving && <i className="fa-solid fa-circle-notch fa-spin text-xs" aria-hidden="true" />}
+              <span>{saving ? t('loading') : t('save')}</span>
+            </button>
+          </div>
+        }
+      >
+        {editing && (
+          <div className="space-y-5">
+            {/* BASIC WORKFLOW FIELDS */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <FieldLabel htmlFor="wf-name" required>
+                  {t('workflowNameLabel')}
+                </FieldLabel>
+                <input
+                  id="wf-name"
+                  type="text"
+                  value={editing.name || ''}
+                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                  placeholder={t('workflowNamePlaceholder')}
+                  className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium ${
+                    validationAttempted && nameMissing ? 'border-rose-400' : ''
+                  }`}
+                />
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="wf-category" required>
+                  {t('appliesToCategory')}
+                </FieldLabel>
+                <select
+                  id="wf-category"
+                  value={editing.requestCategory || 'both'}
+                  onChange={(e) =>
+                    setEditing({ ...editing, requestCategory: e.target.value as WorkflowCategory })
+                  }
+                  className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium cursor-pointer`}
+                >
+                  <option value="employee">{t('employeeRequests')}</option>
+                  <option value="material">{t('materialRequests')}</option>
+                  <option value="both">{t('bothCategories')}</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <FieldLabel htmlFor="wf-desc">{t('descriptionLabel')}</FieldLabel>
+                <input
+                  id="wf-desc"
+                  type="text"
+                  value={editing.description || ''}
+                  onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+                  placeholder={t('workflowDescPlaceholder')}
+                  className={`${BRAND_INPUT_CLS} h-9 px-3 text-xs`}
+                />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3 shrink-0">
+            {/* VERTICAL APPROVAL STEPS LIST (ONLY ONE EXPANDED AT A TIME) */}
+            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-slate-800">
+                  {t('approvalStepsCount')} ({(editing.steps || []).length}/{MAX_WORKFLOW_STEPS})
+                </h3>
+              </div>
+
+              <ol className="space-y-2">
+                {(editing.steps || []).map((step, idx) => {
+                  const isExpanded = expandedStepIdx === idx;
+                  const titleMissing = validationAttempted && !(step.title || '').trim();
+                  const total = (editing.steps || []).length;
+
+                  return (
+                    <li
+                      key={step.id || idx}
+                      className={`border rounded-xl overflow-hidden transition-colors ${
+                        titleMissing
+                          ? 'border-rose-300 bg-rose-50/20'
+                          : isExpanded
+                            ? 'border-brand/40 bg-white shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      {/* COLLAPSED SUMMARY ROW */}
+                      <div className="flex items-center gap-2.5 px-3.5 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedStepIdx(isExpanded ? null : idx)}
+                          className="flex items-center gap-3 min-w-0 flex-1 text-start"
+                        >
+                          <span
+                            className={`w-6 h-6 rounded-full text-[11px] font-bold inline-flex items-center justify-center shrink-0 tabular-nums ${
+                              isExpanded ? 'bg-brand text-white' : 'bg-slate-100 text-brand'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-900 truncate">
+                              {(step.title || '').trim() || (
+                                <span className="text-slate-400 font-normal italic">
+                                  {t('stepTitlePlaceholder')}
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {roleLabel(step.requiredRole)}
+                              {step.specificUserName ? ` · ${step.specificUserName}` : ''}
+                            </p>
+                          </div>
+                        </button>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveStep(idx, -1)}
+                            title={t('moveUpLabel')}
+                            aria-label={t('moveUpLabel')}
+                            className="w-7 h-7 rounded-md text-slate-400 hover:text-brand hover:bg-slate-100 disabled:opacity-25 inline-flex items-center justify-center"
+                          >
+                            <i className="fa-solid fa-arrow-up text-[10px]" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === total - 1}
+                            onClick={() => moveStep(idx, 1)}
+                            title={t('moveDownLabel')}
+                            aria-label={t('moveDownLabel')}
+                            className="w-7 h-7 rounded-md text-slate-400 hover:text-brand hover:bg-slate-100 disabled:opacity-25 inline-flex items-center justify-center"
+                          >
+                            <i className="fa-solid fa-arrow-down text-[10px]" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={total <= 1}
+                            onClick={() => removeStep(idx)}
+                            title={t('delete')}
+                            aria-label={t('delete')}
+                            className="w-7 h-7 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-25 inline-flex items-center justify-center"
+                          >
+                            <i className="fa-solid fa-trash-can text-[10px]" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedStepIdx(isExpanded ? null : idx)}
+                            aria-expanded={isExpanded}
+                            aria-label={isExpanded ? t('closeBtn') : t('edit')}
+                            className="w-7 h-7 rounded-md text-slate-400 hover:text-brand hover:bg-slate-100 inline-flex items-center justify-center"
+                          >
+                            <i
+                              className={`fa-solid fa-chevron-down text-[10px] transition-transform ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* EXPANDED STEP SETTINGS (INLINE) */}
+                      {isExpanded && (
+                        <div className="px-4 py-3.5 border-t border-slate-100 bg-slate-50/50 space-y-3 animate-fadeIn">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <FieldLabel htmlFor={`step-title-${idx}`} required>
+                                {t('stepTitleLabel')}
+                              </FieldLabel>
+                              <input
+                                id={`step-title-${idx}`}
+                                type="text"
+                                value={step.title}
+                                onChange={(e) => updateStep(idx, { title: e.target.value })}
+                                placeholder={t('stepTitlePlaceholder')}
+                                className={`${BRAND_INPUT_CLS} h-9 px-3 text-xs font-medium ${
+                                  titleMissing ? 'border-rose-400' : ''
+                                }`}
+                              />
+                            </div>
+
+                            <div>
+                              <FieldLabel htmlFor={`step-role-${idx}`} required>
+                                {t('requiredRoleLabel')}
+                              </FieldLabel>
+                              <select
+                                id={`step-role-${idx}`}
+                                value={step.requiredRole}
+                                onChange={(e) =>
+                                  updateStep(idx, { requiredRole: e.target.value as ApprovalRole })
+                                }
+                                className={`${BRAND_INPUT_CLS} h-9 px-3 text-xs font-medium cursor-pointer`}
+                              >
+                                {APPROVAL_ROLES.map((r) => (
+                                  <option key={r.value} value={r.value}>
+                                    {t(r.labelKey) || r.defaultLabel}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <FieldLabel htmlFor={`step-user-${idx}`}>
+                                {t('specificApproverOptional')}
+                              </FieldLabel>
+                              <select
+                                id={`step-user-${idx}`}
+                                value={step.specificUserId || ''}
+                                onChange={(e) => {
+                                  const uid = e.target.value;
+                                  const person = staff.find((u) => u.id === uid);
+                                  updateStep(idx, {
+                                    specificUserId: uid || undefined,
+                                    specificUserName: person ? person.name : undefined,
+                                  });
+                                }}
+                                className={`${BRAND_INPUT_CLS} h-9 px-3 text-xs font-medium cursor-pointer`}
+                              >
+                                <option value="">{t('anyUserWithRole')}</option>
+                                {staff.map((u) => (
+                                  <option key={u.id} value={u.id}>
+                                    {u.name} ({u.department})
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <FieldLabel htmlFor={`step-sla-${idx}`} hint="1–720 h">
+                                {t('slaHoursLabel')}
+                              </FieldLabel>
+                              <input
+                                id={`step-sla-${idx}`}
+                                type="number"
+                                min={1}
+                                max={720}
+                                value={step.slaHours ?? 24}
+                                onChange={(e) =>
+                                  updateStep(idx, {
+                                    slaHours: Math.max(1, Math.min(720, Number(e.target.value) || 24)),
+                                  })
+                                }
+                                className={`${BRAND_INPUT_CLS} h-9 px-3 text-xs font-mono tabular-nums`}
+                              />
+                            </div>
+                          </div>
+
+                          <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 pt-1">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(step.allowAdminOverride)}
+                              onChange={(e) =>
+                                updateStep(idx, { allowAdminOverride: e.target.checked })
+                              }
+                              className="w-4 h-4 rounded border-slate-300 accent-[#142D4E]"
+                            />
+                            <span>{t('allowAdminOverrideLabel')}</span>
+                          </label>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+
               <button
                 type="button"
-                onClick={() => setEditing(null)}
-                className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold text-xs hover:bg-slate-100 transition-all"
+                disabled={(editing.steps || []).length >= MAX_WORKFLOW_STEPS}
+                onClick={addStep}
+                className="w-full h-9 rounded-lg border border-dashed border-slate-300 text-slate-600 hover:text-brand hover:border-brand disabled:opacity-40 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
-                {t('cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveWorkflow}
-                disabled={saving}
-                className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 transition-all disabled:opacity-50"
-              >
-                {saving ? t('loading') : t('save')}
+                <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+                <span>{t('addStepBtn')}</span>
               </button>
             </div>
+
+            {/* ADVANCED SETTINGS (COLLAPSED BY DEFAULT) */}
+            <div className="pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="text-xs font-semibold text-slate-600 hover:text-brand inline-flex items-center gap-1.5 transition-colors"
+              >
+                <i
+                  className={`fa-solid fa-chevron-right text-[10px] transition-transform ${
+                    showAdvanced ? 'rotate-90' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{t('workflowAdvancedSection')}</span>
+                {selectedProjectIds.length > 0 && (
+                  <span className="text-[11px] text-brand-accent-text tabular-nums">
+                    ({selectedProjectIds.length} {t('workflowProjectsCountLabel')})
+                  </span>
+                )}
+              </button>
+
+              {showAdvanced && (
+                <div className="mt-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-3.5 animate-fadeIn">
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={editing.active !== false}
+                        onChange={(e) => setEditing({ ...editing, active: e.target.checked })}
+                        className="w-4 h-4 rounded border-slate-300 accent-[#142D4E]"
+                      />
+                      <span>{t('workflowActiveToggle')}</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editing.isDefault)}
+                        onChange={(e) => setEditing({ ...editing, isDefault: e.target.checked })}
+                        className="w-4 h-4 rounded border-slate-300 accent-[#142D4E]"
+                      />
+                      <span>{t('makeDefaultForCategory')}</span>
+                    </label>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-slate-800">
+                      {t('assignWorkflowToProjectsLabel')}
+                    </p>
+                    {projects.length === 0 ? (
+                      <p className="text-xs text-slate-400">{t('noProjectsAvailable')}</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {projects.length > 5 && (
+                          <input
+                            type="text"
+                            value={projectSearch}
+                            onChange={(e) => setProjectSearch(e.target.value)}
+                            placeholder={t('searchProjectsPlaceholder')}
+                            className={`${BRAND_INPUT_CLS} h-8 px-2.5 text-xs`}
+                          />
+                        )}
+                        <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                          {filteredProjects.map((p) => {
+                            const checked = selectedProjectIds.includes(p.id);
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => toggleProjectSelection(p.id)}
+                                className={`h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                                  checked
+                                    ? 'bg-brand text-white border-brand'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                                }`}
+                              >
+                                <span>{p.name}</span>
+                                {checked && <i className="fa-solid fa-check text-[10px] text-brand-accent-light" aria-hidden="true" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
     </div>
   );
 };

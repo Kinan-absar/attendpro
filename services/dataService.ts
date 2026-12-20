@@ -4917,7 +4917,8 @@ service cloud.firestore {
     }
 
     function isSubRecordOperational(s) {
-      return (s.status == 'active' && 'paidThroughTs' in s && s.paidThroughTs is timestamp && request.time <= s.paidThroughTs) ||
+      return ('planId' in s && s.planId == 'free' && 'isFree' in s && s.isFree == true && s.status == 'active' && 'maxActiveUsers' in s && s.maxActiveUsers is int && s.maxActiveUsers > 0 && s.maxActiveUsers <= 5) ||
+        (s.status == 'active' && 'paidThroughTs' in s && s.paidThroughTs is timestamp && request.time <= s.paidThroughTs) ||
         (s.status == 'grace_period' && 'gracePeriodEndTs' in s && s.gracePeriodEndTs is timestamp && request.time <= s.gracePeriodEndTs) ||
         (s.status == 'cancelled' && 'paidThroughTs' in s && s.paidThroughTs is timestamp && request.time <= s.paidThroughTs);
     }
@@ -5738,7 +5739,7 @@ service cloud.firestore {
           isCompanyAdmin(id) &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny([
             'ownerId', 'subscriptionStatus', 'planId', 'billingInterval',
-            'maxActiveUsers', 'isInternal'
+            'maxActiveUsers', 'isInternal', 'isFree'
           ])
         ) ||
         (

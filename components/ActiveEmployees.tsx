@@ -82,7 +82,7 @@ const ActiveEmployees: React.FC = () => {
 
   if (loading && active.length === 0) return (
     <div className="p-20 text-center">
-      <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+      <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
       <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">{t('activeScanning')}</p>
     </div>
   );
@@ -104,10 +104,10 @@ const ActiveEmployees: React.FC = () => {
           <p className="text-slate-500">{t('activeSubtext')}</p>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={load} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 rounded-xl transition-all shadow-sm" title={t('refresh')}>
+          <button onClick={load} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-brand rounded-xl transition-all shadow-sm" title={t('refresh')}>
             <i className="fa-solid fa-rotate"></i>
           </button>
-          <div className="bg-indigo-600 text-white px-4 py-2 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 flex items-center gap-2 animate-badgeIn">
+          <div className="bg-brand text-white px-4 py-2 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-brand/10 flex items-center gap-2 animate-badgeIn">
             {active.length > 0 && (
               <span className="status-dot-live w-2 h-2 text-emerald-300" aria-hidden="true"></span>
             )}
@@ -184,7 +184,7 @@ const ActiveEmployees: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-8 py-5 text-end">
-                        <span className="text-sm font-black text-indigo-600 font-mono tabular-nums" dir="ltr">
+                        <span className="text-sm font-black text-brand font-mono tabular-nums" dir="ltr">
                           {getDuration(a.record.checkIn)}
                         </span>
                       </td>

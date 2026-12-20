@@ -78,6 +78,12 @@
         "companyName": { "type": "string", "maxLength": 150 },
         "ownerId": { "type": "string", "maxLength": 128 },
         "employeeCount": { "type": "number" },
+        "planId": { "type": "string", "enum": ["free", "starter", "basic", "standard", "pro", "business", "growth", "internal"] },
+        "billingInterval": { "type": "string", "enum": ["free", "monthly", "yearly", "internal"] },
+        "subscriptionStatus": { "type": "string" },
+        "maxActiveUsers": { "type": "number" },
+        "isInternal": { "type": "boolean" },
+        "isFree": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -451,7 +457,9 @@
       "description": "Publicly readable TeamFlow commercial subscription tier metadata.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "enum": ["starter", "growth", "business"] },
+        "id": { "type": "string", "enum": ["free", "starter", "basic", "standard", "pro", "business", "growth"] },
+        "isFree": { "type": "boolean" },
+        "isLegacy": { "type": "boolean" },
         "monthlyPriceUsd": { "type": "number" },
         "yearlyPriceUsd": { "type": "number" },
         "maxActiveUsers": { "type": "number" }
@@ -465,10 +473,12 @@
       "properties": {
         "companyName": { "type": "string", "maxLength": 150 },
         "ownerEmail": { "type": "string", "format": "email" },
-        "planId": { "type": "string", "enum": ["starter", "growth", "business"] },
+        "planId": { "type": "string", "enum": ["starter", "basic", "standard", "pro", "business", "growth"] },
         "billingInterval": { "type": "string", "enum": ["monthly", "yearly"] },
         "amountUsd": { "type": "number" },
         "maxActiveUsers": { "type": "number" },
+        "isUpgradeFromFree": { "type": "boolean" },
+        "upgradeCompanyId": { "type": ["string", "null"] },
         "paypalSubscriptionId": { "type": ["string", "null"] },
         "status": { "type": "string" },
         "provisioningStatus": { "type": "string" }
@@ -482,14 +492,16 @@
       "properties": {
         "companyId": { "type": "string", "maxLength": 64 },
         "ownerUid": { "type": "string", "maxLength": 128 },
-        "planId": { "type": "string", "enum": ["starter", "growth", "business", "internal"] },
-        "billingInterval": { "type": "string", "enum": ["monthly", "yearly", "internal"] },
+        "planId": { "type": "string", "enum": ["free", "starter", "basic", "standard", "pro", "business", "growth", "internal"] },
+        "billingInterval": { "type": "string", "enum": ["free", "monthly", "yearly", "internal"] },
         "status": { "type": "string", "enum": ["pending", "active", "past_due", "grace_period", "suspended", "cancelled", "expired", "internal"] },
         "isInternal": { "type": "boolean" },
+        "isFree": { "type": "boolean" },
         "maxActiveUsers": { "type": "number" },
         "paypalSubscriptionId": { "type": ["string", "null"] },
         "paidThrough": { "type": ["string", "null"] },
-        "gracePeriodEnd": { "type": ["string", "null"] }
+        "gracePeriodEnd": { "type": ["string", "null"] },
+        "upgradedFromFreeAt": { "type": ["string", "null"] }
       },
       "required": ["companyId", "planId", "status", "isInternal", "maxActiveUsers"]
     },

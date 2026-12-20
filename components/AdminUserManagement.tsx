@@ -149,7 +149,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
 
   if (loading) return (
     <div className="p-20 text-center">
-      <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+      <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
       <p className="text-slate-400 font-black text-xs uppercase tracking-widest">{t('scanningPersonnel')}</p>
     </div>
   );
@@ -165,7 +165,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
           <button
             type="button"
             onClick={() => setShowBulkImport(true)}
-            className="h-11 px-5 bg-white border border-slate-200 text-slate-800 rounded-2xl font-bold text-sm shadow-sm hover:bg-slate-50 hover:border-indigo-200 transition-all inline-flex items-center gap-2 whitespace-nowrap"
+            className="h-11 px-5 bg-white border border-slate-200 text-slate-800 rounded-2xl font-bold text-sm shadow-sm hover:bg-slate-50 hover:border-brand/25 transition-all inline-flex items-center gap-2 whitespace-nowrap"
           >
             <i className="fa-solid fa-file-excel text-emerald-600"></i>
             <span>{t('importEmployeesBtn')}</span>
@@ -176,7 +176,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
               setEditingUser({ name: '', email: '', employeeId: '', role: 'employee', workflowRoles: [], department: 'Operations', disabled: false, activationStatus: 'active' });
               setSearchTerm('');
             }}
-            className="h-11 px-6 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-lg hover:bg-indigo-700 transition-all inline-flex items-center gap-2 whitespace-nowrap"
+            className="h-11 px-6 bg-brand text-white rounded-2xl font-black text-sm shadow-lg hover:bg-brand-hover transition-all inline-flex items-center gap-2 whitespace-nowrap"
           >
             <i className="fa-solid fa-user-plus"></i>
             <span>{t('addStaffBtn')}</span>
@@ -211,13 +211,13 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="relative group flex-1 max-w-md">
-            <i className="fa-solid fa-magnifying-glass absolute start-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-600 transition-all"></i>
+            <i className="fa-solid fa-magnifying-glass absolute start-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-brand transition-all"></i>
             <input 
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('searchStaffPlaceholder')}
-              className="w-full ps-11 pe-4 py-3 bg-white border border-slate-200 rounded-2xl font-semibold text-sm outline-none transition-all focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 text-start"
+              className="w-full ps-11 pe-4 py-3 bg-white border border-slate-200 rounded-2xl font-semibold text-sm outline-none transition-all focus:ring-2 focus:ring-brand/25 focus:border-brand text-start"
             />
           </div>
 
@@ -309,7 +309,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                               <p className="font-bold text-slate-900 leading-tight truncate">{u.name}</p>
                               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{u.department} · {u.employeeId}</p>
                               {u.managerName && (
-                                <p className="text-[11px] text-indigo-600 font-medium mt-0.5 truncate">
+                                <p className="text-[11px] text-brand font-medium mt-0.5 truncate">
                                   {t('reportingManagerLabel')}: {u.managerName}
                                 </p>
                               )}
@@ -318,14 +318,14 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                         </td>
                         <td className="px-6 py-4 text-start">
                           <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
-                            u.role === 'admin' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'
+                            u.role === 'admin' ? 'bg-brand-soft text-brand' : 'bg-slate-100 text-slate-600'
                           }`}>
                             {u.role === 'admin' ? t('adminSupervisor') : t('standardUser')}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-start">
                           {userProjects.length > 0 ? (
-                            <p className="text-xs font-semibold text-indigo-700 max-w-xs">
+                            <p className="text-xs font-semibold text-brand max-w-xs">
                               {userProjects.map((p) => p.name).join(' · ')}
                             </p>
                           ) : (
@@ -383,7 +383,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                                 <span>{t('activateAccountBtn')}</span>
                               </button>
                             )}
-                            <button type="button" onClick={() => setEditingUser(u)} className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-indigo-600 hover:border-indigo-200 transition-all inline-flex items-center justify-center" title={t('edit')}>
+                            <button type="button" onClick={() => setEditingUser(u)} className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-brand hover:border-brand/25 transition-all inline-flex items-center justify-center" title={t('edit')}>
                               <i className="fa-solid fa-pen-to-square text-xs"></i>
                             </button>
                             <button type="button" onClick={() => handleDelete(u.id)} className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 transition-all inline-flex items-center justify-center" title={t('delete')}>

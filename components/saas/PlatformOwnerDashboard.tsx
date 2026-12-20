@@ -143,7 +143,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
             type="button"
             disabled={busyId === 'absar'}
             onClick={handleSeedAbsar}
-            className="px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold hover:bg-indigo-100"
+            className="px-4 py-2.5 rounded-xl bg-brand-soft border border-brand/20 text-brand text-xs font-bold hover:bg-brand-soft"
           >
             {isAr ? 'تأكيد حماية ABSAR' : 'Ensure ABSAR Internal'}
           </button>
@@ -190,10 +190,14 @@ export const PlatformOwnerDashboard: React.FC = () => {
 
       {/* Plan Breakdown */}
       <div className="bg-white rounded-2xl border border-slate-200 px-5 py-3 flex flex-wrap items-center gap-4 text-xs font-bold text-slate-700">
+        <span>Free: <strong className="text-[#0F766E] tabular-nums">{m.planBreakdown.free || 0}</strong></span>
         <span>Starter: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.starter || 0}</strong></span>
-        <span>Growth: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.growth || 0}</strong></span>
+        <span>Basic: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.basic || 0}</strong></span>
+        <span>Standard: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.standard || 0}</strong></span>
+        <span>Pro: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.pro || 0}</strong></span>
         <span>Business: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.business || 0}</strong></span>
-        <span>Internal: <strong className="text-indigo-700 tabular-nums">{m.planBreakdown.internal || 0}</strong></span>
+        <span>Growth (Legacy): <strong className="text-slate-600 tabular-nums">{m.planBreakdown.growth || 0}</strong></span>
+        <span>Internal: <strong className="text-brand tabular-nums">{m.planBreakdown.internal || 0}</strong></span>
       </div>
 
       {/* Tabs */}
@@ -413,8 +417,8 @@ export const PlatformOwnerDashboard: React.FC = () => {
                   onChange={(e) => setEditingCompany({ ...editingCompany, planId: e.target.value as PlanId | 'internal' })}
                   className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200"
                 >
-                  {['internal', 'starter', 'growth', 'business'].map((p) => (
-                    <option key={p} value={p}>{p}</option>
+                  {['internal', 'free', 'starter', 'basic', 'standard', 'pro', 'business', 'growth'].map((p) => (
+                    <option key={p} value={p}>{p === 'growth' ? 'growth (legacy)' : p}</option>
                   ))}
                 </select>
               </label>

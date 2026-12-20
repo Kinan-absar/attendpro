@@ -3,7 +3,7 @@ import * as ReactRouterDOM from 'react-router-dom';
 import { BrandLogo } from '../BrandLogo';
 import { LanguageSelector } from '../LanguageSelector';
 import { useLanguage } from '../../utils/LanguageContext';
-import { SAAS_PLANS, getYearlySavingsPercent } from '../../utils/saasPlans';
+import { ENTERPRISE_PLAN, SAAS_PLANS, getYearlySavingsPercent } from '../../utils/saasPlans';
 import type { BillingInterval } from '../../types';
 
 const { Link } = ReactRouterDOM as any;
@@ -72,22 +72,22 @@ const STEPS = [
     num: '01',
     titleEn: 'Choose Your Plan',
     titleAr: 'اختر باقتك',
-    descEn: 'Pick Starter, Growth, or Business with monthly or annual billing based on your active team size.',
-    descAr: 'اختر الباقة المناسبة لعدد مستخدميك النشطين مع دفع شهري أو سنوي.',
+    descEn: 'Start free forever for up to 5 active users, or choose Starter, Basic, Standard, Pro, or Business as your team grows.',
+    descAr: 'ابدأ مجاناً للأبد حتى 5 مستخدمين، أو اختر الباقة المناسبة مع نمو فريقك.',
   },
   {
     num: '02',
-    titleEn: 'Pay Securely via PayPal',
-    titleAr: 'ادفع بأمان عبر PayPal',
-    descEn: 'Complete your recurring subscription directly through PayPal. Your payment is verified server-side.',
-    descAr: 'أكمل اشتراكك المتكرر عبر PayPal ويتم التحقق من الدفع تلقائياً من الخادم.',
+    titleEn: 'Instant Free or PayPal Setup',
+    titleAr: 'تفعيل مجاني فوري أو عبر PayPal',
+    descEn: 'No card is needed for the Free plan. Paid subscriptions are processed securely through PayPal and verified server-side.',
+    descAr: 'لا تحتاج الباقة المجانية إلى بطاقة دفع. الاشتراكات المدفوعة تُعالج بأمان عبر PayPal ويتم التحقق منها على الخادم.',
   },
   {
     num: '03',
-    titleEn: 'Instant Workspace Setup',
-    titleAr: 'تجهيز فوري لمساحة العمل',
-    descEn: 'Receive your unique Company ID and secure password-setup link by email with zero manual waiting.',
-    descAr: 'استلم رمز شركتك ورابط تفعيل كلمة المرور الآمن بالبريد الإلكتروني فوراً.',
+    titleEn: 'Workspace Ready Immediately',
+    titleAr: 'مساحة عمل جاهزة فوراً',
+    descEn: 'Receive your unique Company ID and welcome confirmation by email with zero manual waiting.',
+    descAr: 'استلم رمز شركتك ورسالة التأكيد عبر البريد الإلكتروني فوراً دون انتظار.',
   },
   {
     num: '04',
@@ -106,10 +106,10 @@ const FAQS = [
     aAr: 'يشمل العدد المدراء والموظفين النشطين فقط. لا تُحتسب الحسابات المعطّلة أو الموقوفة ضمن حد الباقة.',
   },
   {
-    qEn: 'Is there a free trial?',
-    aEn: 'No. TeamFlow uses direct recurring subscriptions via PayPal so every workspace launches with full production capacity.',
-    qAr: 'هل توجد فترة تجريبية مجانية؟',
-    aAr: 'لا، تعمل منصة تيم فلو باشتراكات مدفوعة مباشرة عبر PayPal لتجهيز مساحة العمل فوراً بكامل المزايا.',
+    qEn: 'Is the Free plan really permanent?',
+    aEn: 'Yes. The Free plan supports up to 5 active users (admins + employees) permanently with $0 cost, no PayPal checkout, and no credit card required.',
+    qAr: 'هل الباقة المجانية مجانية بشكل دائم؟',
+    aAr: 'نعم، الباقة المجانية دائمة وليست فترة تجريبية، وتدعم حتى 5 مستخدمين نشطين (مدراء + موظفون) بتكلفة 0$ ودون بطاقة دفع.',
   },
   {
     qEn: 'Can I upgrade or downgrade later?',
@@ -225,12 +225,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
           {isAr ? 'خطط واضحة وشفافة' : 'Transparent SaaS Pricing'}
         </p>
         <h2 className="text-3xl sm:text-4xl font-black text-[#142D4E] tracking-tight">
-          {isAr ? 'اختر الباقة المناسبة لحجم فريقك' : 'Plans that scale with your team'}
+          {isAr ? 'ابدأ مجاناً وتوسّع حسب حجم فريقك' : 'Start free, scale with your team'}
         </h2>
         <p className="text-sm sm:text-base text-slate-600">
           {isAr
-            ? 'دفع آمن عبر PayPal — فعّل مساحة عمل شركتك فوراً دون فترة انتظار.'
-            : 'Secure recurring billing through PayPal. Instant company setup with no free trial delays.'}
+            ? 'باقة مجانية دائمة حتى 5 مستخدمين دون بطاقة دفع، وباقات مدفوعة مرنة عبر PayPal.'
+            : 'Permanent Free plan for up to 5 active users with no credit card required, plus flexible paid plans via PayPal.'}
         </p>
 
         {/* Billing Interval Toggle */}
@@ -263,28 +263,37 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
         </div>
       </div>
 
-      <div className="mt-12 grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      {/* Plan Cards Grid: Free + 5 Paid Plans */}
+      <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
         {SAAS_PLANS.map((plan) => {
+          const isFree = Boolean(plan.isFree);
           const price = interval === 'yearly' ? plan.yearlyPriceUsd : plan.monthlyPriceUsd;
           const savings = getYearlySavingsPercent(plan.id);
           const features = isAr ? plan.featuresAr : plan.featuresEn;
           return (
             <div
               key={plan.id}
-              className={`rounded-3xl p-7 sm:p-8 flex flex-col justify-between transition-all ${
+              className={`rounded-3xl p-7 flex flex-col justify-between transition-all ${
                 plan.recommended
-                  ? 'bg-[#142D4E] text-white shadow-2xl shadow-[#142D4E]/20 ring-2 ring-[#14B8A6] lg:-translate-y-2'
-                  : 'bg-white text-slate-900 border border-slate-200 shadow-sm hover:shadow-lg'
+                  ? 'bg-[#142D4E] text-white shadow-2xl shadow-[#142D4E]/20 ring-2 ring-[#14B8A6]'
+                  : isFree
+                    ? 'bg-white text-slate-900 border-2 border-[#14B8A6]/50 shadow-sm hover:shadow-lg'
+                    : 'bg-white text-slate-900 border border-slate-200 shadow-sm hover:shadow-lg'
               }`}
             >
-              <div className="space-y-5">
+              <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className={`text-xl font-black ${plan.recommended ? 'text-white' : 'text-[#142D4E]'}`}>
                     {isAr ? plan.nameAr : plan.nameEn}
                   </h3>
                   {plan.recommended && (
-                    <span className="px-3 py-1 rounded-full bg-[#14B8A6] text-white text-[10px] font-black uppercase tracking-wider">
-                      {isAr ? 'الأكثر طلباً' : 'Most Popular'}
+                    <span className="px-3 py-1 rounded-md bg-[#14B8A6] text-white text-[10px] font-black uppercase tracking-wider">
+                      {isAr ? 'الأكثر طلباً' : 'Popular'}
+                    </span>
+                  )}
+                  {isFree && (
+                    <span className="px-3 py-1 rounded-md bg-[#14B8A6]/15 text-[#0F766E] text-[10px] font-black uppercase tracking-wider">
+                      {isAr ? 'دائمة' : 'Forever'}
                     </span>
                   )}
                 </div>
@@ -297,18 +306,24 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
                   <div className="flex items-baseline gap-1.5" dir="ltr">
                     <span className="text-4xl font-black tabular-nums">${price}</span>
                     <span className={`text-sm font-bold ${plan.recommended ? 'text-slate-300' : 'text-slate-500'}`}>
-                      /{interval === 'yearly' ? (isAr ? 'سنة' : 'year') : isAr ? 'شهر' : 'month'}
+                      {isFree
+                        ? isAr ? 'مجاناً للأبد' : 'forever'
+                        : `/${interval === 'yearly' ? (isAr ? 'سنة' : 'year') : isAr ? 'شهر' : 'month'}`}
                     </span>
                   </div>
                   <p className={`mt-1.5 text-xs font-bold ${plan.recommended ? 'text-[#5EEAD4]' : 'text-[#0F766E]'}`}>
                     {isAr
                       ? `حتى ${plan.maxActiveUsers} مستخدماً نشطاً`
                       : `Up to ${plan.maxActiveUsers} active users`}
-                    {interval === 'yearly' ? ` · ${isAr ? `توفير ${savings}%` : `Save ${savings}%`}` : ''}
+                    {!isFree && interval === 'yearly' && savings > 0
+                      ? ` · ${isAr ? `توفير ${savings}%` : `Save ${savings}%`}`
+                      : isFree
+                        ? ` · ${isAr ? 'لا يتطلب بطاقة' : 'No card required'}`
+                        : ''}
                   </p>
                 </div>
 
-                <ul className="space-y-3">
+                <ul className="space-y-2.5">
                   {features.map((feat, idx) => (
                     <li key={idx} className="flex items-start gap-2.5 text-sm">
                       <i
@@ -322,22 +337,120 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
                 </ul>
               </div>
 
-              <div className="pt-8">
+              <div className="pt-7">
                 <Link
-                  to={`/get-started?plan=${plan.id}&interval=${interval}`}
+                  to={isFree ? '/get-started?plan=free' : `/get-started?plan=${plan.id}&interval=${interval}`}
                   className={`w-full py-3.5 rounded-2xl text-sm font-black inline-flex items-center justify-center gap-2 transition-all ${
                     plan.recommended
                       ? 'bg-[#14B8A6] text-[#0D213B] hover:bg-[#2dd4bf] shadow-lg shadow-[#14B8A6]/30'
                       : 'bg-[#142D4E] text-white hover:bg-[#1e3e69]'
                   }`}
                 >
-                  <span>{isAr ? `اختر باقة ${plan.nameAr}` : `Start with ${plan.nameEn}`}</span>
+                  <span>
+                    {isFree
+                      ? isAr ? 'ابدأ مجاناً' : 'Start Free'
+                      : isAr ? `اختر باقة ${plan.nameAr}` : `Start with ${plan.nameEn}`}
+                  </span>
                   <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-xs`}></i>
                 </Link>
               </div>
             </div>
           );
         })}
+      </div>
+
+      {/* Enterprise Card */}
+      <div className="mt-8 bg-[#142D4E] text-white rounded-3xl p-7 sm:p-9 border border-white/10 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="space-y-3 max-w-2xl">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white/10 text-[#5EEAD4] text-[10px] font-black uppercase tracking-widest">
+            <i className="fa-solid fa-building"></i>
+            <span>{isAr ? ENTERPRISE_PLAN.nameAr : ENTERPRISE_PLAN.nameEn}</span>
+          </div>
+          <h3 className="text-2xl font-black">
+            {isAr ? 'أكثر من 300 مستخدم نشط؟ لدينا حل مخصص لمؤسستك' : 'Need more than 300 active users?'}
+          </h3>
+          <p className="text-sm text-slate-200 leading-relaxed">
+            {isAr ? ENTERPRISE_PLAN.taglineAr : ENTERPRISE_PLAN.taglineEn}
+          </p>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1 text-xs font-bold text-slate-200">
+            {(isAr ? ENTERPRISE_PLAN.featuresAr : ENTERPRISE_PLAN.featuresEn).map((f, i) => (
+              <span key={i} className="inline-flex items-center gap-2">
+                <i className="fa-solid fa-check text-[#14B8A6]"></i>
+                <span>{f}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="shrink-0">
+          <Link
+            to="/contact"
+            className="px-7 py-3.5 rounded-2xl bg-[#14B8A6] text-[#0D213B] text-sm font-black hover:bg-[#2dd4bf] transition-colors inline-flex items-center gap-2"
+          >
+            <span>{isAr ? ENTERPRISE_PLAN.priceLabelAr : ENTERPRISE_PLAN.priceLabelEn}</span>
+            <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-xs`}></i>
+          </Link>
+        </div>
+      </div>
+
+      {/* Compact Plan Comparison Table */}
+      <div className="mt-12 bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100">
+          <h3 className="text-base font-black text-[#142D4E]">
+            {isAr ? 'مقارنة سريعة بين الباقات' : 'Quick plan comparison'}
+          </h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs sm:text-sm text-start">
+            <thead className="bg-slate-50 text-[11px] font-black uppercase text-slate-500">
+              <tr>
+                <th className="px-6 py-3 text-start">{isAr ? 'الباقة' : 'Plan'}</th>
+                <th className="px-6 py-3 text-start">{isAr ? 'المستخدمون النشطون' : 'Active Users'}</th>
+                <th className="px-6 py-3 text-start">{isAr ? 'شهري' : 'Monthly'}</th>
+                <th className="px-6 py-3 text-start">{isAr ? 'سنوي' : 'Yearly'}</th>
+                <th className="px-6 py-3 text-start">{isAr ? 'الدفع' : 'Checkout'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {SAAS_PLANS.map((plan) => (
+                <tr key={plan.id} className={plan.recommended ? 'bg-brand-soft/40' : ''}>
+                  <td className="px-6 py-3.5 font-black text-[#142D4E]">
+                    {isAr ? plan.nameAr : plan.nameEn}
+                  </td>
+                  <td className="px-6 py-3.5 font-bold tabular-nums text-slate-700">
+                    {plan.maxActiveUsers}
+                  </td>
+                  <td className="px-6 py-3.5 font-bold tabular-nums text-slate-900" dir="ltr">
+                    ${plan.monthlyPriceUsd}
+                  </td>
+                  <td className="px-6 py-3.5 font-bold tabular-nums text-slate-900" dir="ltr">
+                    ${plan.yearlyPriceUsd}
+                  </td>
+                  <td className="px-6 py-3.5 text-slate-600 font-bold">
+                    {plan.isFree
+                      ? isAr ? 'مجانية (دون بطاقة)' : 'No card required'
+                      : 'PayPal'}
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <td className="px-6 py-3.5 font-black text-[#142D4E]">
+                  {isAr ? ENTERPRISE_PLAN.nameAr : ENTERPRISE_PLAN.nameEn}
+                </td>
+                <td className="px-6 py-3.5 font-bold text-slate-700">
+                  {isAr ? ENTERPRISE_PLAN.usersLabelAr : ENTERPRISE_PLAN.usersLabelEn}
+                </td>
+                <td className="px-6 py-3.5 font-bold text-slate-700" colSpan={2}>
+                  {isAr ? ENTERPRISE_PLAN.priceLabelAr : ENTERPRISE_PLAN.priceLabelEn}
+                </td>
+                <td className="px-6 py-3.5">
+                  <Link to="/contact" className="text-[#0F766E] font-bold hover:underline">
+                    {isAr ? 'تواصل معنا' : 'Contact Sales'}
+                  </Link>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   );
@@ -618,12 +731,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="bg-[#0D213B]/60 rounded-2xl p-4 border border-white/10">
-                        <p className="text-[11px] text-slate-300 font-bold">{isAr ? 'تبدأ من' : 'Starting at'}</p>
-                        <p className="text-2xl font-black text-white mt-1 tabular-nums" dir="ltr">$39/mo</p>
+                        <p className="text-[11px] text-slate-300 font-bold">{isAr ? 'ابدأ من' : 'Start at'}</p>
+                        <p className="text-2xl font-black text-white mt-1 tabular-nums" dir="ltr">$0 Free</p>
                       </div>
                       <div className="bg-[#0D213B]/60 rounded-2xl p-4 border border-white/10">
-                        <p className="text-[11px] text-slate-300 font-bold">{isAr ? 'سعة حتى' : 'Scale up to'}</p>
-                        <p className="text-2xl font-black text-[#5EEAD4] mt-1 tabular-nums">200 {isAr ? 'مستخدم' : 'users'}</p>
+                        <p className="text-[11px] text-slate-300 font-bold">{isAr ? 'توسّع حتى' : 'Scale up to'}</p>
+                        <p className="text-2xl font-black text-[#5EEAD4] mt-1 tabular-nums">300+ {isAr ? 'مستخدم' : 'users'}</p>
                       </div>
                     </div>
                     <ul className="space-y-2.5 text-xs font-bold text-slate-200">

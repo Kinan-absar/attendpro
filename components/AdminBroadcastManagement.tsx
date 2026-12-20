@@ -93,7 +93,7 @@ const AdminBroadcastManagement: React.FC = () => {
 
   if (loading && broadcasts.length === 0) return (
     <div className="p-20 text-center">
-      <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+      <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
       <p className="text-slate-400 font-black text-xs uppercase tracking-widest">{t('syncingNoticeBoard')}</p>
     </div>
   );
@@ -109,7 +109,7 @@ const AdminBroadcastManagement: React.FC = () => {
           <button 
             type="button"
             onClick={() => setEditing({ title: '', message: '', type: 'info', active: true, targetProjectIds: [], targetUserIds: [] })}
-            className="h-11 px-6 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-lg hover:bg-indigo-700 transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+            className="h-11 px-6 bg-brand text-white rounded-2xl font-black text-sm shadow-lg hover:bg-brand-hover transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0"
           >
             <i className="fa-solid fa-plus"></i>
             <span>{t('newNoticeBtn')}</span>
@@ -138,7 +138,7 @@ const AdminBroadcastManagement: React.FC = () => {
                       onClick={() => setEditing({ ...editing, type: type as any })}
                       className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase border transition-all ${
                         editing.type === type 
-                          ? (type === 'urgent' ? 'bg-rose-600 border-rose-600 text-white' : type === 'warning' ? 'bg-amber-500 border-amber-500 text-white' : 'bg-indigo-600 border-indigo-600 text-white') 
+                          ? (type === 'urgent' ? 'bg-rose-600 border-rose-600 text-white' : type === 'warning' ? 'bg-amber-500 border-amber-500 text-white' : 'bg-brand border-brand text-white') 
                           : 'bg-slate-50 border-slate-200 text-slate-500'
                       }`}
                     >
@@ -155,7 +155,7 @@ const AdminBroadcastManagement: React.FC = () => {
                   value={editing.title || ''}
                   onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                   placeholder={t('subjectPlaceholder')}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-start"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start"
                 />
               </div>
 
@@ -166,7 +166,7 @@ const AdminBroadcastManagement: React.FC = () => {
                   value={editing.message || ''}
                   onChange={(e) => setEditing({ ...editing, message: e.target.value })}
                   placeholder={t('messagePlaceholder')}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-start"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start"
                 />
               </div>
 
@@ -178,7 +178,7 @@ const AdminBroadcastManagement: React.FC = () => {
                 <button 
                   type="button"
                   onClick={() => setEditing({ ...editing, active: !editing.active })}
-                  className={`w-12 h-6 rounded-full relative transition-all duration-300 shrink-0 ${editing.active ? 'bg-indigo-600' : 'bg-slate-300'}`}
+                  className={`w-12 h-6 rounded-full relative transition-all duration-300 shrink-0 ${editing.active ? 'bg-brand' : 'bg-slate-300'}`}
                 >
                   <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all duration-300 shadow-sm ${editing.active ? 'start-7' : 'start-1'}`}></div>
                 </button>
@@ -192,7 +192,7 @@ const AdminBroadcastManagement: React.FC = () => {
                   {projects.map(p => {
                     const selected = editing.targetProjectIds?.includes(p.id);
                     return (
-                      <button key={p.id} type="button" onClick={() => toggleTargetProject(p.id)} className={`w-full text-start p-3 rounded-xl transition-all flex items-center justify-between ${selected ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}>
+                      <button key={p.id} type="button" onClick={() => toggleTargetProject(p.id)} className={`w-full text-start p-3 rounded-xl transition-all flex items-center justify-between ${selected ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>
                         <span className="text-xs font-bold">{p.name}</span>
                         {selected && <i className="fa-solid fa-check text-[10px]"></i>}
                       </button>
@@ -207,7 +207,7 @@ const AdminBroadcastManagement: React.FC = () => {
                   {users.map(u => {
                     const selected = editing.targetUserIds?.includes(u.id);
                     return (
-                      <button key={u.id} type="button" onClick={() => toggleTargetUser(u.id)} className={`w-full text-start p-3 rounded-xl transition-all flex items-center justify-between ${selected ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}>
+                      <button key={u.id} type="button" onClick={() => toggleTargetUser(u.id)} className={`w-full text-start p-3 rounded-xl transition-all flex items-center justify-between ${selected ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>
                         <div className="flex items-center gap-2 min-w-0">
                            <img src={u.avatar || `https://ui-avatars.com/api/?name=${u.name}`} className="w-5 h-5 rounded-full border border-white/20 shrink-0" alt="" />
                            <span className="text-xs font-bold truncate">{u.name}</span>
@@ -231,7 +231,7 @@ const AdminBroadcastManagement: React.FC = () => {
 
           <div className="pt-6 border-t border-slate-100 flex gap-4">
             <button type="button" onClick={() => setEditing(null)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-200 transition-all">{t('cancel')}</button>
-            <button type="button" onClick={handleSave} disabled={saving} className="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all disabled:opacity-50">
+            <button type="button" onClick={handleSave} disabled={saving} className="flex-[2] py-4 bg-brand text-white rounded-2xl font-black text-sm shadow-xl shadow-brand/10 hover:bg-brand-hover transition-all disabled:opacity-50">
               {saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : (editing.id ? t('saveUpdates') : t('publishNoticeBtn'))}
             </button>
           </div>
@@ -244,12 +244,12 @@ const AdminBroadcastManagement: React.FC = () => {
                 <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
                   b.type === 'urgent' ? 'bg-rose-50 text-rose-500' :
                   b.type === 'warning' ? 'bg-amber-50 text-amber-500' :
-                  'bg-indigo-50 text-indigo-500'
+                  'bg-brand-soft text-brand-accent-text'
                 }`}>
                   <i className={`fa-solid ${b.type === 'urgent' ? 'fa-triangle-exclamation' : b.type === 'warning' ? 'fa-circle-info' : 'fa-bullhorn'} text-xl`}></i>
                 </div>
                 <div className="flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all">
-                  <button type="button" onClick={() => setEditing(b)} className="w-9 h-9 rounded-xl bg-slate-50 text-slate-400 hover:text-indigo-600 transition-all">
+                  <button type="button" onClick={() => setEditing(b)} className="w-9 h-9 rounded-xl bg-slate-50 text-slate-400 hover:text-brand transition-all">
                     <i className="fa-solid fa-pen-to-square text-xs"></i>
                   </button>
                   <button 
@@ -271,7 +271,7 @@ const AdminBroadcastManagement: React.FC = () => {
                    <span className="px-2 py-1 bg-slate-100 text-slate-500 text-[10px] font-bold uppercase rounded tracking-wider">{t('global')}</span>
                 ) : (
                   <>
-                    {b.targetProjectIds?.length > 0 && <span className="px-2 py-1 bg-indigo-50 text-indigo-600 text-[10px] font-bold uppercase rounded tracking-wider">{t('siteRestrict')}</span>}
+                    {b.targetProjectIds?.length > 0 && <span className="px-2 py-1 bg-brand-soft text-brand text-[10px] font-bold uppercase rounded tracking-wider">{t('siteRestrict')}</span>}
                     {b.targetUserIds?.length > 0 && <span className="px-2 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-bold uppercase rounded tracking-wider">{t('personTarget')}</span>}
                   </>
                 )}

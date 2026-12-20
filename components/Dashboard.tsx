@@ -171,7 +171,7 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
               <p className="font-black text-slate-900 tabular-nums" dir="ltr">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</p>
             </div>
-            <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shrink-0"><i className="fa-solid fa-clock" /></div>
+            <div className="w-10 h-10 rounded-2xl bg-brand flex items-center justify-center text-brand-accent-light shrink-0"><i className="fa-solid fa-clock" /></div>
           </div>
         </div>
       </div>
@@ -189,12 +189,12 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
             <div key={b.id} className={`p-5 rounded-3xl border flex items-start gap-4 transition-all animate-fadeIn ${
               b.type === 'urgent' ? 'bg-rose-50 border-rose-100 text-rose-800' :
               b.type === 'warning' ? 'bg-amber-50 border-amber-100 text-amber-800' :
-              'bg-indigo-50 border-indigo-100 text-indigo-800'
+              'bg-brand-soft border-brand/15 text-brand'
             }`}>
               <div className={`mt-1 w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 ${
                 b.type === 'urgent' ? 'bg-rose-500 text-white shadow-lg animate-statusPulse' :
                 b.type === 'warning' ? 'bg-amber-500 text-white shadow-lg' :
-                'bg-indigo-500 text-white shadow-lg'
+                'bg-brand text-white shadow-lg'
               }`}>
                 <i className={`fa-solid ${b.type === 'urgent' ? 'fa-triangle-exclamation' : b.type === 'warning' ? 'fa-circle-info' : 'fa-bullhorn'}`}></i>
               </div>
@@ -209,7 +209,7 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
 
       {userProject ? (
         <div className={`p-5 rounded-3xl border flex items-center justify-between gap-4 animate-fadeIn transition-colors ${
-          !userProject.geofence.enabled ? 'bg-indigo-50 border-indigo-100 text-indigo-700' :
+          !userProject.geofence.enabled ? 'bg-brand-soft border-brand/15 text-brand' :
           isInsideZone ? 'bg-emerald-50 border-emerald-100 text-emerald-700' : 
           'bg-rose-50 border-rose-100 text-rose-700'
         }`}>
@@ -243,7 +243,7 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white rounded-3xl p-10 border border-slate-100 shadow-xl flex flex-col items-center justify-center min-h-[400px]">
           <div className={`w-28 h-28 mb-8 rounded-full flex items-center justify-center text-4xl shadow-inner transition-all ${
-            activeRecord ? 'bg-indigo-50 text-indigo-500 ring-8 ring-indigo-50/50 animate-statusPulse' : 'bg-slate-50 text-slate-300 ring-8 ring-slate-50/30'
+            activeRecord ? 'bg-brand-accent-soft text-brand-accent-text ring-8 ring-brand-accent/15 animate-statusPulse' : 'bg-slate-50 text-slate-300 ring-8 ring-slate-50/30'
           }`}>
             <i className={`fa-solid ${activeRecord ? 'fa-hourglass-start fa-spin' : 'fa-power-off'}`} />
           </div>
@@ -258,13 +258,13 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
             onClick={handleToggle}
             disabled={processing || (!activeRecord && !isInsideZone && userProject?.geofence?.enabled) || (!activeRecord && !userProject)}
             className={`w-full max-w-xs py-5 rounded-2xl text-xl font-black tracking-tight transition-all shadow-xl active:scale-95 ${
-              activeRecord ? 'bg-rose-500 hover:bg-rose-600' : 'bg-indigo-600 hover:bg-indigo-700'
+              activeRecord ? 'bg-rose-500 hover:bg-rose-600' : 'bg-brand hover:bg-brand-hover'
             } text-white disabled:opacity-30 disabled:grayscale`}
           >
             {processing ? <i className="fa-solid fa-circle-notch fa-spin" /> : (activeRecord ? t('clockOutBtn') : t('clockInBtn'))}
           </button>
           {!activeRecord && !userProject && (
-             <p className="text-indigo-600 text-[10px] font-black uppercase mt-4 flex items-center gap-1.5">
+             <p className="text-brand text-[10px] font-black uppercase mt-4 flex items-center gap-1.5">
                <i className="fa-solid fa-hand-pointer"></i>
                <span>{t('dbChooseSite')}</span>
              </p>
@@ -273,21 +273,21 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
 
         <div className="space-y-6">
           <div className="bg-slate-900 text-white p-8 rounded-3xl shadow-xl text-start">
-            <h3 className="text-indigo-400 text-[10px] font-black uppercase tracking-widest mb-4 flex items-center gap-2">
+            <h3 className="text-brand-accent-light text-[10px] font-black uppercase tracking-widest mb-4 flex items-center gap-2">
               <i className="fa-solid fa-shield-halved"></i>
               <span>{t('policyTitle')}</span>
             </h3>
             <ul className="space-y-4">
               <li className="flex items-start gap-3 text-xs">
-                <i className="fa-solid fa-check text-indigo-500 mt-1 shrink-0"></i>
+                <i className="fa-solid fa-check text-brand-accent-text mt-1 shrink-0"></i>
                 <p>{t('policyRule1')}</p>
               </li>
               <li className="flex items-start gap-3 text-xs">
-                <i className="fa-solid fa-check text-indigo-500 mt-1 shrink-0"></i>
+                <i className="fa-solid fa-check text-brand-accent-text mt-1 shrink-0"></i>
                 <p>{t('policyRule2')}</p>
               </li>
               <li className="flex items-start gap-3 text-xs">
-                <i className="fa-solid fa-check text-indigo-500 mt-1 shrink-0"></i>
+                <i className="fa-solid fa-check text-brand-accent-text mt-1 shrink-0"></i>
                 <p>{t('policyRule3')}</p>
               </li>
             </ul>

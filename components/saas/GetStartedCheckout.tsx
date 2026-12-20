@@ -7,8 +7,8 @@ import {
   SAAS_PLANS,
   getPlan,
   getPlanPriceUsd,
+  isPaidPlanId,
   isValidBillingInterval,
-  isValidPlanId,
 } from '../../utils/saasPlans';
 import { sendEmailVerification, signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../../firebase';
@@ -24,7 +24,8 @@ export const GetStartedCheckout: React.FC = () => {
 
   const initialPlan: PlanId = useMemo(() => {
     const p = searchParams.get('plan');
-    return isValidPlanId(p) ? p : 'growth';
+    if (p === 'free' || isPaidPlanId(p)) return p;
+    return 'free';
   }, [searchParams]);
 
   const initialInterval: BillingInterval = useMemo(() => {
@@ -48,9 +49,17 @@ export const GetStartedCheckout: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [existingAccountPrompt, setExistingAccountPrompt] = useState<{ email: string } | null>(null);
   const [sandboxWarning, setSandboxWarning] = useState<string | null>(null);
+  const [freeCreated, setFreeCreated] = useState<{
+    companyId: string;
+    companyName: string;
+    ownerEmail: string;
+    maxActiveUsers: number;
+    activationEmailSent: boolean;
+  } | null>(null);
 
+  const isFreePlan = planId === 'free';
   const selectedPlan = getPlan(planId);
-  const amountUsd = getPlanPriceUsd(planId, billingInterval);
+  const amountUsd = isFreePlan ? 0 : getPlanPriceUsd(planId, billingInterval);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,6 +98,37 @@ export const GetStartedCheckout: React.FC = () => {
     setSubmitting(true);
     try {
       const normalizedEmail = ownerEmail.trim().toLowerCase();
+
+      // Permanent Free Workspace Path — NO PayPal checkout or credit card required!
+      if (planId === 'free') {
+        const res = await saasApi.registerFreeCompany({
+          companyName: companyName.trim(),
+          ownerName: ownerName.trim(),
+          ownerEmail: normalizedEmail,
+          password: !isAlreadySignedIn ? password : undefined,
+          country: country.trim(),
+          preferredLanguage: isAr ? 'ar' : 'en',
+          acceptedTerms,
+          acceptedPrivacy,
+        });
+        if (res.authAccountCreated && !auth.currentUser && password) {
+          try {
+            const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+            await sendEmailVerification(cred.user).catch(() => {});
+          } catch {
+            // User can sign in with Company ID and password right away
+          }
+        }
+        setFreeCreated({
+          companyId: res.companyId,
+          companyName: res.companyName,
+          ownerEmail: res.ownerEmail,
+          maxActiveUsers: res.maxActiveUsers,
+          activationEmailSent: res.activationEmailSent,
+        });
+        return;
+      }
+
       const intent = await saasApi.createCheckoutIntent({
         companyName: companyName.trim(),
         ownerName: ownerName.trim(),
@@ -129,13 +169,13 @@ export const GetStartedCheckout: React.FC = () => {
       if (err?.code === 'PAYPAL_NOT_CONFIGURED') {
         setSandboxWarning(
           isAr
-            ? 'تم حفظ طلب التسجيل بنجاح، لكن بيانات PayPal Sandbox غير مفعلة على الخادم بعد. أضف متغيرات PAYPAL_* لتفعيل الدفع الفعلي.'
-            : 'Checkout registration is ready, but PayPal Sandbox credentials are not configured on the server yet. Add PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID, and PAYPAL_PLAN_* variables to enable live Sandbox checkout.'
+            ? 'تم حفظ طلب التسجيل بنجاح، لكن بيانات PayPal غير مفعلة على الخادم بعد. أضف متغيرات PAYPAL_* لتفعيل الدفع الفعلي.'
+            : 'Checkout registration is ready, but PayPal credentials are not configured on the server yet. Add PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID, and PAYPAL_PLAN_* variables to enable checkout.'
         );
       } else if (err?.code === 'AUTH_LINK_REQUIRED') {
         setExistingAccountPrompt({ email: ownerEmail.trim().toLowerCase() });
       } else {
-        setError(err?.message || (isAr ? 'تعذر بدء عملية الدفع.' : 'Unable to start checkout.'));
+        setError(err?.message || (isAr ? 'تعذر إكمال التسجيل.' : 'Unable to complete registration.'));
       }
     } finally {
       setSubmitting(false);
@@ -172,6 +212,48 @@ export const GetStartedCheckout: React.FC = () => {
           </Link>
         </div>
 
+        {freeCreated ? (
+          <div className="max-w-lg mx-auto bg-white rounded-3xl border border-slate-200 shadow-lg p-8 text-center space-y-6">
+            <div className="w-16 h-16 rounded-2xl mx-auto bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">
+              <i className="fa-solid fa-circle-check"></i>
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-2xl font-black text-[#142D4E]">
+                {isAr ? 'مساحة عملك المجانية جاهزة!' : 'Your Free workspace is ready!'}
+              </h1>
+              <p className="text-sm text-slate-600">
+                {isAr
+                  ? `تم إنشاء شركة ${freeCreated.companyName} على الباقة المجانية الدائمة.`
+                  : `${freeCreated.companyName} is now active on the permanent Free plan.`}
+              </p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-start space-y-2 text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-bold">{isAr ? 'رمز الشركة (Company ID)' : 'Company ID'}</span>
+                <span className="font-mono font-black text-[#142D4E]" dir="ltr">{freeCreated.companyId}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-bold">{isAr ? 'بريد المالك' : 'Owner Email'}</span>
+                <span className="font-bold text-slate-900 truncate" dir="ltr">{freeCreated.ownerEmail}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-bold">{isAr ? 'حد المستخدمين النشطين' : 'Active User Limit'}</span>
+                <span className="font-black text-[#0F766E] tabular-nums">{freeCreated.maxActiveUsers}</span>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {isAr
+                ? 'لا حاجة لبطاقة دفع أو PayPal. سجّل الدخول باستخدام رمز الشركة أعلاه، ويمكنك الترقية في أي وقت من لوحة الفوترة.'
+                : 'No card or PayPal required. Sign in using your Company ID above, and upgrade anytime from your Billing dashboard.'}
+            </p>
+            <Link
+              to={`/login?companyId=${encodeURIComponent(freeCreated.companyId)}&email=${encodeURIComponent(freeCreated.ownerEmail)}`}
+              className="w-full py-3.5 rounded-2xl bg-[#142D4E] text-white text-sm font-black inline-flex items-center justify-center gap-2 hover:bg-[#1e3e69]"
+            >
+              <span>{isAr ? 'تسجيل الدخول إلى مساحة العمل' : 'Sign In to Workspace'}</span>
+            </Link>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Registration Form */}
           <form
@@ -180,15 +262,21 @@ export const GetStartedCheckout: React.FC = () => {
           >
             <div>
               <p className="text-xs font-black uppercase tracking-[0.18em] text-[#0F766E]">
-                {isAr ? 'تسجيل شركة جديدة' : 'Commercial Onboarding'}
+                {isFreePlan
+                  ? isAr ? 'الباقة المجانية الدائمة' : 'Free Forever Workspace'
+                  : isAr ? 'تسجيل شركة جديدة' : 'Commercial Onboarding'}
               </p>
               <h1 className="text-2xl sm:text-3xl font-black text-[#142D4E] mt-1">
                 {isAr ? 'أنشئ مساحة عمل شركتك' : 'Create your company workspace'}
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                {isAr
-                  ? 'لا يتم إنشاء الشركة أو تفعيل الصلاحيات إلا بعد التحقق من دفعة PayPal.'
-                  : 'Your company workspace is automatically created immediately after verified PayPal payment.'}
+                {isFreePlan
+                  ? isAr
+                    ? 'أنشئ مساحة عمل مجانية دائمة حتى 5 مستخدمين نشطين — دون PayPal أو بطاقة دفع.'
+                    : 'Create your permanent Free workspace for up to 5 active users — no PayPal or credit card required.'
+                  : isAr
+                    ? 'لا يتم إنشاء الشركة أو تفعيل الصلاحيات إلا بعد التحقق من دفعة PayPal.'
+                    : 'Your company workspace is automatically created immediately after verified PayPal payment.'}
               </p>
             </div>
 
@@ -207,7 +295,7 @@ export const GetStartedCheckout: React.FC = () => {
             )}
 
             {existingAccountPrompt && (
-              <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 text-xs font-bold space-y-2">
+              <div className="p-4 rounded-2xl bg-brand-soft border border-brand/20 text-brand text-xs font-bold space-y-2">
                 <p>
                   {isAr
                     ? `يوجد حساب مسجل مسبقاً بالبريد (${existingAccountPrompt.email}). لحماية حسابك ومنع التكرار، يرجى تسجيل الدخول أولاً لربط الشركة الجديدة بحسابك.`
@@ -215,7 +303,7 @@ export const GetStartedCheckout: React.FC = () => {
                 </p>
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand text-white font-bold hover:bg-brand-hover"
                 >
                   <span>{isAr ? 'الانتقال لتسجيل الدخول' : 'Go to Sign In'}</span>
                 </Link>
@@ -338,29 +426,31 @@ export const GetStartedCheckout: React.FC = () => {
                 <label className="text-xs font-black text-slate-700">
                   {isAr ? 'الباقة ودورة الفوترة' : 'Plan & Billing Cycle'}
                 </label>
-                <div className="inline-flex rounded-xl bg-slate-100 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setBillingInterval('monthly')}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-black ${
-                      billingInterval === 'monthly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    {isAr ? 'شهري' : 'Monthly'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBillingInterval('yearly')}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-black ${
-                      billingInterval === 'yearly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    {isAr ? 'سنوي' : 'Yearly'}
-                  </button>
-                </div>
+                {!isFreePlan && (
+                  <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setBillingInterval('monthly')}
+                      className={`px-3 py-1 rounded-lg text-[11px] font-black ${
+                        billingInterval === 'monthly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      {isAr ? 'شهري' : 'Monthly'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBillingInterval('yearly')}
+                      className={`px-3 py-1 rounded-lg text-[11px] font-black ${
+                        billingInterval === 'yearly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      {isAr ? 'سنوي' : 'Yearly'}
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {SAAS_PLANS.map((p) => {
                   const active = p.id === planId;
                   const price = billingInterval === 'yearly' ? p.yearlyPriceUsd : p.monthlyPriceUsd;
@@ -379,7 +469,7 @@ export const GetStartedCheckout: React.FC = () => {
                         {isAr ? p.nameAr : p.nameEn}
                       </div>
                       <div className="text-base font-black text-slate-900 mt-1 tabular-nums" dir="ltr">
-                        ${price}/{billingInterval === 'yearly' ? 'yr' : 'mo'}
+                        {p.isFree ? (isAr ? '$0 دائم' : '$0 Free') : `$${price}/${billingInterval === 'yearly' ? 'yr' : 'mo'}`}
                       </div>
                       <div className="text-[11px] text-slate-500 font-bold mt-0.5">
                         {p.maxActiveUsers} {isAr ? 'مستخدم نشط' : 'active users'}
@@ -430,7 +520,18 @@ export const GetStartedCheckout: React.FC = () => {
               {submitting ? (
                 <>
                   <i className="fa-solid fa-circle-notch fa-spin"></i>
-                  <span>{isAr ? 'جارٍ التجهيز والتحويل إلى PayPal...' : 'Preparing PayPal Checkout...'}</span>
+                  <span>
+                    {isFreePlan
+                      ? isAr ? 'جارٍ إنشاء مساحة عملك المجانية...' : 'Creating Free Workspace...'
+                      : isAr ? 'جارٍ التجهيز والتحويل إلى PayPal...' : 'Preparing PayPal Checkout...'}
+                  </span>
+                </>
+              ) : isFreePlan ? (
+                <>
+                  <i className="fa-solid fa-rocket text-sm text-[#5EEAD4]"></i>
+                  <span>
+                    {isAr ? 'إنشاء مساحة عمل مجانية (دون بطاقة)' : 'Create Free Workspace (No card required)'}
+                  </span>
                 </>
               ) : (
                 <>
@@ -449,7 +550,7 @@ export const GetStartedCheckout: React.FC = () => {
           <aside className="lg:col-span-5 bg-[#142D4E] text-white rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
             <div>
               <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#5EEAD4]">
-                {isAr ? 'ملخص الاشتراك' : 'Order Summary'}
+                {isAr ? 'ملخص الباقة' : 'Order Summary'}
               </p>
               <h2 className="text-2xl font-black mt-1">
                 {isAr ? selectedPlan.nameAr : selectedPlan.nameEn}
@@ -463,7 +564,9 @@ export const GetStartedCheckout: React.FC = () => {
               <div className="flex justify-between">
                 <span className="text-slate-300">{isAr ? 'الدورة' : 'Billing cycle'}</span>
                 <span className="font-bold">
-                  {billingInterval === 'yearly' ? (isAr ? 'سنوي' : 'Yearly') : isAr ? 'شهري' : 'Monthly'}
+                  {isFreePlan
+                    ? isAr ? 'مجانية دائمة' : 'Free Forever'
+                    : billingInterval === 'yearly' ? (isAr ? 'سنوي' : 'Yearly') : isAr ? 'شهري' : 'Monthly'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -471,8 +574,10 @@ export const GetStartedCheckout: React.FC = () => {
                 <span className="font-bold tabular-nums">{selectedPlan.maxActiveUsers}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-300">{isAr ? 'فترة تجريبية' : 'Free trial'}</span>
-                <span className="font-bold">{isAr ? 'لا يوجد' : 'None'}</span>
+                <span className="text-slate-300">{isAr ? 'بطاقة دفع مطلوبة' : 'Card required'}</span>
+                <span className="font-bold">
+                  {isFreePlan ? (isAr ? 'لا' : 'No') : (isAr ? 'عبر PayPal' : 'Via PayPal')}
+                </span>
               </div>
               <div className="pt-3 border-t border-white/15 flex justify-between items-baseline">
                 <span className="font-black">{isAr ? 'الإجمالي المستحق اليوم' : 'Due today'}</span>
@@ -486,22 +591,27 @@ export const GetStartedCheckout: React.FC = () => {
               <div className="flex items-start gap-2.5">
                 <i className="fa-solid fa-shield-halved text-[#14B8A6] mt-0.5"></i>
                 <span>
-                  {isAr
-                    ? 'يتم التحقق من السعر والخطة والدفع مباشرة على الخادم عبر واجهة PayPal الرسمية.'
-                    : 'Pricing, seat limits, and payment confirmation are verified strictly on the server via PayPal.'}
+                  {isFreePlan
+                    ? isAr
+                      ? 'الباقة المجانية دائمة وتشمل الحضور والطلبات والمشاريع وسلاسل الموافقات حتى 5 مستخدمين نشطين.'
+                      : 'Permanent Free access includes attendance, requests, projects, shifts, and workflows for up to 5 active users.'
+                    : isAr
+                      ? 'يتم التحقق من السعر والخطة والدفع مباشرة على الخادم عبر واجهة PayPal الرسمية.'
+                      : 'Pricing, seat limits, and payment confirmation are verified strictly on the server via PayPal.'}
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <i className="fa-solid fa-envelope-circle-check text-[#14B8A6] mt-0.5"></i>
                 <span>
                   {isAr
-                    ? 'ستصلك رسالة تفعيل تحتوي رمز شركتك ورابط تعيين كلمة المرور الآمن.'
-                    : 'After payment you will receive your unique Company ID and a secure password setup link by email.'}
+                    ? 'ستصلك رسالة تأكيد تحتوي رمز شركتك الفريد للبدء فوراً.'
+                    : 'You will receive your unique Company ID immediately so your team can sign in.'}
                 </span>
               </div>
             </div>
           </aside>
         </div>
+        )}
       </main>
     </div>
   );

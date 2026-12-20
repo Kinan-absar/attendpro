@@ -80,15 +80,17 @@ export function renderWelcomeActivationEmail(params: {
   companyName: string;
   companyId: string;
   planId: PlanId;
-  billingInterval: BillingInterval;
+  billingInterval: BillingInterval | 'free';
   maxActiveUsers: number;
   loginUrl: string;
   passwordSetupLink?: string | null;
 }): RenderedEmail {
   const isAr = params.lang === 'ar';
+  const isFree = params.planId === 'free' || params.billingInterval === 'free';
   const planName = formatPlanName(params.planId, params.lang);
-  const intervalLabel =
-    params.billingInterval === 'yearly'
+  const intervalLabel = isFree
+    ? isAr ? 'مجانية دائمة' : 'Free Forever'
+    : params.billingInterval === 'yearly'
       ? isAr ? 'سنوي' : 'Yearly'
       : isAr ? 'شهري' : 'Monthly';
 
@@ -153,7 +155,7 @@ export function renderBillingLifecycleEmail(params: {
     | 'subscription_expired';
   companyName: string;
   planId: PlanId | 'internal';
-  billingInterval: BillingInterval | 'internal';
+  billingInterval: BillingInterval | 'free' | 'internal';
   amountUsd?: number;
   paidThrough?: string | null;
   gracePeriodEnd?: string | null;

@@ -2,23 +2,40 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
+  ENTERPRISE_PLAN,
+  FREE_PLAN_MAX_USERS,
   INTERNAL_ABSAR_COMPANY_ID,
   INTERNAL_UNLIMITED_SEATS,
+  LEGACY_PAYPAL_PLAN_SPECS,
+  LEGACY_SAAS_PLANS,
+  PAID_SAAS_PLANS,
   SAAS_PLANS,
   buildAbsarInternalSubscription,
+  buildFreeSubscription,
   calculateGracePeriodEnd,
   calculatePaidThrough,
   canonicalCompanyCodeKey,
   getCompanyMembershipDocId,
   getPlan,
+  getPlanMonthlyEquivalentUsd,
   getPlanPriceUsd,
+  getSuggestedUpgradePlan,
+  isFreeCompanySub,
   isSeatWithinLimit,
   isSubscriptionOperational,
   resolveMatchingCompanyId,
 } from '../utils/saasPlans.js';
 import { SaasService, type AuthAdminLike } from '../server/saasService.js';
-import type { PayPalClientLike, PayPalSubscriptionDetails, PayPalTransactionItem } from '../server/paypalClient.js';
+import {
+  PayPalRestClient,
+  loadPayPalConfig,
+  type PayPalClientLike,
+  type PayPalSubscriptionDetails,
+  type PayPalTransactionItem,
+} from '../server/paypalClient.js';
 import { createApp } from '../server.js';
 
 function cloneDoc<T>(val: T): T {
@@ -163,10 +180,22 @@ function createMockPayPalClient(): {
   const planMap: Record<string, string> = {
     starter_monthly: 'P-STARTER-M',
     starter_yearly: 'P-STARTER-Y',
-    growth_monthly: 'P-GROWTH-M',
-    growth_yearly: 'P-GROWTH-Y',
+    basic_monthly: 'P-BASIC-M',
+    basic_yearly: 'P-BASIC-Y',
+    standard_monthly: 'P-STANDARD-M',
+    standard_yearly: 'P-STANDARD-Y',
+    pro_monthly: 'P-PRO-M',
+    pro_yearly: 'P-PRO-Y',
     business_monthly: 'P-BUSINESS-M',
     business_yearly: 'P-BUSINESS-Y',
+  };
+  const legacyPlanMap: Record<string, string> = {
+    starter_monthly: 'P-LEGACY-STARTER-M',
+    starter_yearly: 'P-LEGACY-STARTER-Y',
+    growth_monthly: 'P-GROWTH-M',
+    growth_yearly: 'P-GROWTH-Y',
+    business_monthly: 'P-LEGACY-BUSINESS-M',
+    business_yearly: 'P-LEGACY-BUSINESS-Y',
   };
 
   const state = {
@@ -182,16 +211,34 @@ function createMockPayPalClient(): {
       clientSecret: 'sandbox-secret',
       webhookId: 'WH-SANDBOX-123',
       planIds: planMap as any,
+      legacyPlanIds: legacyPlanMap as any,
       configured: true,
       missingVars: [],
     }),
     isConfigured: () => true,
-    getPayPalPlanId: (planId, interval) => planMap[`${planId}_${interval}`],
+    getPayPalPlanId: (planId, interval) => {
+      const id = planMap[`${planId}_${interval}`];
+      if (!id) throw new Error(`Plan "${planId}" does not map to an active PayPal checkout plan.`);
+      return id;
+    },
     resolveTeamFlowPlanFromPayPalPlanId: (ppId) => {
       for (const [k, v] of Object.entries(planMap)) {
         if (v === ppId) {
           const [planId, billingInterval] = k.split('_') as any;
-          return { planId, billingInterval };
+          return { planId, billingInterval, isLegacy: false };
+        }
+      }
+      for (const [k, v] of Object.entries(legacyPlanMap)) {
+        if (v === ppId) {
+          const spec = LEGACY_PAYPAL_PLAN_SPECS[k as keyof typeof LEGACY_PAYPAL_PLAN_SPECS];
+          const billingInterval = k.endsWith('_yearly') ? 'yearly' : 'monthly';
+          return {
+            planId: spec.planId,
+            billingInterval,
+            isLegacy: true,
+            maxActiveUsers: spec.maxActiveUsers,
+            priceUsd: billingInterval === 'yearly' ? spec.yearlyPriceUsd : spec.monthlyPriceUsd,
+          };
         }
       }
       return null;
@@ -311,19 +358,56 @@ async function startTestServer(app: any) {
 
 // ── TESTS ────────────────────────────────────────────────────────────────────
 
-test('Plan catalog integrity: canonical prices, limits, and ABSAR internal exemption', () => {
-  assert.equal(SAAS_PLANS.length, 3);
-  assert.deepEqual(getPlanPriceUsd('starter', 'monthly'), 39);
-  assert.deepEqual(getPlanPriceUsd('starter', 'yearly'), 390);
-  assert.deepEqual(getPlan('starter').maxActiveUsers, 20);
+test('Plan catalog integrity: canonical prices, limits, Enterprise metadata, legacy growth, and ABSAR internal exemption', () => {
+  assert.equal(SAAS_PLANS.length, 6);
+  assert.equal(PAID_SAAS_PLANS.length, 5);
 
-  assert.deepEqual(getPlanPriceUsd('growth', 'monthly'), 89);
-  assert.deepEqual(getPlanPriceUsd('growth', 'yearly'), 890);
-  assert.deepEqual(getPlan('growth').maxActiveUsers, 75);
+  assert.equal(getPlanPriceUsd('free', 'free'), 0);
+  assert.equal(getPlanPriceUsd('free', 'monthly'), 0);
+  assert.equal(getPlanPriceUsd('free', 'yearly'), 0);
+  assert.equal(getPlan('free').maxActiveUsers, FREE_PLAN_MAX_USERS);
+  assert.equal(FREE_PLAN_MAX_USERS, 5);
 
-  assert.deepEqual(getPlanPriceUsd('business', 'monthly'), 159);
-  assert.deepEqual(getPlanPriceUsd('business', 'yearly'), 1590);
-  assert.deepEqual(getPlan('business').maxActiveUsers, 200);
+  assert.equal(getPlanPriceUsd('starter', 'monthly'), 19);
+  assert.equal(getPlanPriceUsd('starter', 'yearly'), 190);
+  assert.equal(getPlan('starter').maxActiveUsers, 20);
+
+  assert.equal(getPlanPriceUsd('basic', 'monthly'), 39);
+  assert.equal(getPlanPriceUsd('basic', 'yearly'), 390);
+  assert.equal(getPlan('basic').maxActiveUsers, 50);
+
+  assert.equal(getPlanPriceUsd('standard', 'monthly'), 69);
+  assert.equal(getPlanPriceUsd('standard', 'yearly'), 690);
+  assert.equal(getPlan('standard').maxActiveUsers, 100);
+  assert.equal(getPlan('standard').recommended, true);
+
+  assert.equal(getPlanPriceUsd('pro', 'monthly'), 99);
+  assert.equal(getPlanPriceUsd('pro', 'yearly'), 990);
+  assert.equal(getPlan('pro').maxActiveUsers, 150);
+
+  assert.equal(getPlanPriceUsd('business', 'monthly'), 149);
+  assert.equal(getPlanPriceUsd('business', 'yearly'), 1490);
+  assert.equal(getPlan('business').maxActiveUsers, 300);
+
+  // Enterprise contact-sales metadata
+  assert.equal(ENTERPRISE_PLAN.id, 'enterprise');
+  assert.equal(ENTERPRISE_PLAN.priceLabelEn, 'Contact Sales');
+  assert.equal(ENTERPRISE_PLAN.usersLabelEn, 'Custom');
+
+  // Legacy growth preserved for existing subscribers
+  assert.equal(LEGACY_SAAS_PLANS.growth.isLegacy, true);
+  assert.equal(getPlanPriceUsd('growth', 'monthly'), 89);
+  assert.equal(getPlanPriceUsd('growth', 'yearly'), 890);
+  assert.equal(getPlan('growth').maxActiveUsers, 75);
+
+  // Suggested upgrade ladder
+  assert.equal(getSuggestedUpgradePlan('free'), 'starter');
+  assert.equal(getSuggestedUpgradePlan('starter'), 'basic');
+  assert.equal(getSuggestedUpgradePlan('basic'), 'standard');
+  assert.equal(getSuggestedUpgradePlan('growth'), 'standard');
+  assert.equal(getSuggestedUpgradePlan('standard'), 'pro');
+  assert.equal(getSuggestedUpgradePlan('pro'), 'business');
+  assert.equal(getSuggestedUpgradePlan('business'), null);
 
   const absar = buildAbsarInternalSubscription();
   assert.equal(absar.companyId, INTERNAL_ABSAR_COMPANY_ID);
@@ -392,7 +476,7 @@ test('Demo Trading Company end-to-end mocked PayPal flow: checkout -> verify -> 
     ownerEmail: 'omar@demotrading.test',
     country: 'Saudi Arabia',
     preferredLanguage: 'en',
-    planId: 'growth',
+    planId: 'standard',
     billingInterval: 'monthly',
     acceptedTerms: true,
     acceptedPrivacy: true,
@@ -400,8 +484,8 @@ test('Demo Trading Company end-to-end mocked PayPal flow: checkout -> verify -> 
     ...( { amountUsd: 1, maxActiveUsers: 99999, companyId: 'ABSAR' } as any ),
   });
   assert.equal(existingAccountFound, false);
-  assert.equal(intent.amountUsd, 89);
-  assert.equal(intent.maxActiveUsers, 75);
+  assert.equal(intent.amountUsd, 69);
+  assert.equal(intent.maxActiveUsers, 100);
   assert.notEqual(intent.proposedCompanyId, 'ABSAR');
   // Company MUST NOT exist before payment!
   assert.equal(db.countDocs('companies'), 0);
@@ -423,19 +507,19 @@ test('Demo Trading Company end-to-end mocked PayPal flow: checkout -> verify -> 
   assert.equal(beforePay.status, 'pending_payment');
   assert.equal(db.countDocs('companies'), 0);
 
-  // 3. Simulate PayPal completing initial $89 payment and activating subscription
+  // 3. Simulate PayPal completing initial $69 payment and activating subscription
   const ppSub = pp.subs.get(checkout.paypalSubscriptionId)!;
   ppSub.status = 'ACTIVE';
   ppSub.billing_info = {
     next_billing_time: calculatePaidThrough(new Date(), 'monthly'),
-    last_payment: { time: new Date().toISOString(), amount: { currency_code: 'USD', value: '89.00' } },
+    last_payment: { time: new Date().toISOString(), amount: { currency_code: 'USD', value: '69.00' } },
   };
   pp.txs.set(checkout.paypalSubscriptionId, [
     {
       id: 'SALE-INIT-001',
       status: 'COMPLETED',
       time: new Date().toISOString(),
-      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '89.00' } },
+      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '69.00' } },
     },
   ]);
 
@@ -503,8 +587,8 @@ test('Demo Trading Company end-to-end mocked PayPal flow: checkout -> verify -> 
   assert.equal(verifyAgain.status, 'provisioned');
   const companyId = verifyAgain.companyId!;
   const subAfterProvision = db.getDocData('subscriptions', companyId)!;
-  assert.equal(subAfterProvision.maxActiveUsers, 75);
-  assert.equal(subAfterProvision.planId, 'growth');
+  assert.equal(subAfterProvision.maxActiveUsers, 100);
+  assert.equal(subAfterProvision.planId, 'standard');
 
   // 7. Plan change requiring buyer approval keeps old limit until approved!
   pp.reviseApprovalUrl = 'https://www.sandbox.paypal.com/webapps/billing/revise-approve';
@@ -516,7 +600,7 @@ test('Demo Trading Company end-to-end mocked PayPal flow: checkout -> verify -> 
     actorUid: subAfterProvision.ownerUid,
   });
   assert.equal(planReq.requiresApproval, true);
-  assert.equal(db.getDocData('subscriptions', companyId)!.maxActiveUsers, 75);
+  assert.equal(db.getDocData('subscriptions', companyId)!.maxActiveUsers, 100);
   assert.equal(db.getDocData('subscriptions', companyId)!.pendingPlanId, 'business');
 
   // 8. Cancel keeps paid access through paidThrough
@@ -546,7 +630,7 @@ test('Demo Trading Company end-to-end mocked PayPal flow: checkout -> verify -> 
     event: {
       id: 'EVT-REF-001',
       event_type: 'PAYMENT.SALE.REFUNDED',
-      resource: { id: 'SALE-REF-1', billing_agreement_id: checkout.paypalSubscriptionId, amount: { total: '89.00' } },
+      resource: { id: 'SALE-REF-1', billing_agreement_id: checkout.paypalSubscriptionId, amount: { total: '69.00' } },
     },
     appOrigin: 'https://teamflow-absar.vercel.app',
   });
@@ -648,14 +732,14 @@ test('Provisioning failure retains paid intent and retry completes safely withou
   ppSub.status = 'ACTIVE';
   ppSub.billing_info = {
     next_billing_time: calculatePaidThrough(new Date(), 'yearly'),
-    last_payment: { time: new Date().toISOString(), amount: { value: '1590.00' } },
+    last_payment: { time: new Date().toISOString(), amount: { value: '1490.00' } },
   };
   pp.txs.set(started.paypalSubscriptionId, [
     {
       id: 'SALE-RETRY-1',
       status: 'COMPLETED',
       time: new Date().toISOString(),
-      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '1590.00' } },
+      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '1490.00' } },
     },
   ]);
 
@@ -1129,7 +1213,7 @@ test('Strict initial payment verification rejects missing/bad custom_id, plan mi
     ownerName: 'Nadia',
     ownerEmail: 'nadia@strict.test',
     country: 'KSA',
-    planId: 'growth', // $89/mo
+    planId: 'standard', // $69/mo
     billingInterval: 'monthly',
     acceptedTerms: true,
     acceptedPrivacy: true,
@@ -1142,7 +1226,7 @@ test('Strict initial payment verification rejects missing/bad custom_id, plan mi
   sub.status = 'ACTIVE';
   sub.billing_info = {
     next_billing_time: calculatePaidThrough(new Date(), 'monthly'),
-    last_payment: { time: new Date().toISOString(), amount: { currency_code: 'USD', value: '89.00' } },
+    last_payment: { time: new Date().toISOString(), amount: { currency_code: 'USD', value: '69.00' } },
   };
 
   // 1. Missing custom_id -> blocked
@@ -1168,7 +1252,7 @@ test('Strict initial payment verification rejects missing/bad custom_id, plan mi
 
   // 3. Non-USD currency -> blocked
   pp.txs.set(started.paypalSubscriptionId, [
-    { id: 'T-EUR', status: 'COMPLETED', time: new Date().toISOString(), amount_with_breakdown: { gross_amount: { currency_code: 'EUR', value: '89.00' } } },
+    { id: 'T-EUR', status: 'COMPLETED', time: new Date().toISOString(), amount_with_breakdown: { gross_amount: { currency_code: 'EUR', value: '69.00' } } },
   ]);
   await assert.rejects(
     () => svc.verifyCheckoutAndProvision({ intentId: intent.id, appOrigin: 'https://teamflow-absar.vercel.app', source: 'checkout_return' }),
@@ -1184,9 +1268,9 @@ test('Strict initial payment verification rejects missing/bad custom_id, plan mi
     /missing, zero, or less/
   );
 
-  // 5. Short amount ($88 vs $89) -> blocked
+  // 5. Short amount ($68 vs $69) -> blocked
   pp.txs.set(started.paypalSubscriptionId, [
-    { id: 'T-SHORT', status: 'COMPLETED', time: new Date().toISOString(), amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '88.00' } } },
+    { id: 'T-SHORT', status: 'COMPLETED', time: new Date().toISOString(), amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '68.00' } } },
   ]);
   await assert.rejects(
     () => svc.verifyCheckoutAndProvision({ intentId: intent.id, appOrigin: 'https://teamflow-absar.vercel.app', source: 'checkout_return' }),
@@ -1203,9 +1287,9 @@ test('Strict initial payment verification rejects missing/bad custom_id, plan mi
   assert.equal(db.countDocs('companies'), 0);
   pp.client.getSubscriptionTransactions = origGetTxs;
 
-  // 7. Valid COMPLETED USD $89.00 transaction -> provisions workspace cleanly!
+  // 7. Valid COMPLETED USD $69.00 transaction -> provisions workspace cleanly!
   pp.txs.set(started.paypalSubscriptionId, [
-    { id: 'T-OK-89', status: 'COMPLETED', time: new Date().toISOString(), amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '89.00' } } },
+    { id: 'T-OK-69', status: 'COMPLETED', time: new Date().toISOString(), amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '69.00' } } },
   ]);
   const ok = await svc.verifyCheckoutAndProvision({ intentId: intent.id, appOrigin: 'https://teamflow-absar.vercel.app', source: 'checkout_return' });
   assert.equal(ok.status, 'provisioned');
@@ -1283,7 +1367,7 @@ test('provisionVerifiedIntent creates complete isolated workspace including memb
       id: 'TX-ALPHA-1',
       status: 'COMPLETED',
       time: new Date().toISOString(),
-      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '49.00' } },
+      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '19.00' } },
     },
   ]);
 
@@ -1356,7 +1440,7 @@ test('Existing Company A employee buying Company B gets admin ONLY in Company B 
     ownerEmail: 'emp-a@company-a.test',
     password: 'AttemptedOverwritePassword!',
     country: 'UAE',
-    planId: 'growth',
+    planId: 'standard',
     billingInterval: 'monthly',
     acceptedTerms: true,
     acceptedPrivacy: true,
@@ -1371,7 +1455,7 @@ test('Existing Company A employee buying Company B gets admin ONLY in Company B 
     ownerName: 'Employee A',
     ownerEmail: 'emp-a@company-a.test',
     country: 'UAE',
-    planId: 'growth',
+    planId: 'standard',
     billingInterval: 'monthly',
     acceptedTerms: true,
     acceptedPrivacy: true,
@@ -1392,7 +1476,7 @@ test('Existing Company A employee buying Company B gets admin ONLY in Company B 
       id: 'TX-VENTURE-1',
       status: 'COMPLETED',
       time: new Date().toISOString(),
-      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '89.00' } },
+      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '69.00' } },
     },
   ]);
 
@@ -1592,4 +1676,477 @@ test('HTTP /api/billing/subscription authorizes new owner (hyphenless ID) & mult
   } finally {
     await srv.close();
   }
+});
+
+test('Permanent Free plan registration, non-expiry, abuse guard, and checkout rejection of Free/Growth', async () => {
+  const db = new InMemoryFirestore();
+  const pp = createMockPayPalClient();
+  const auth = createMockAuth();
+  const sentEmails: any[] = [];
+
+  const svc = new SaasService({
+    db: db as any,
+    paypal: pp.client,
+    auth,
+    sendEmails: async (p) => {
+      sentEmails.push(p);
+      return { provider: 'resend', sent: p.recipients.length, failed: 0 };
+    },
+  });
+
+  // Checkout endpoint MUST reject free & legacy growth plans
+  await assert.rejects(
+    () =>
+      svc.createCheckoutIntent({
+        companyName: 'Free Via PayPal',
+        ownerName: 'Nope',
+        ownerEmail: 'nope@free.test',
+        country: 'KSA',
+        planId: 'free' as any,
+        billingInterval: 'monthly',
+        acceptedTerms: true,
+        acceptedPrivacy: true,
+      }),
+    (err: any) => err?.code === 'USE_FREE_REGISTRATION'
+  );
+  await assert.rejects(
+    () =>
+      svc.createCheckoutIntent({
+        companyName: 'Legacy Growth New',
+        ownerName: 'Nope',
+        ownerEmail: 'nope@growth.test',
+        country: 'KSA',
+        planId: 'growth',
+        billingInterval: 'monthly',
+        acceptedTerms: true,
+        acceptedPrivacy: true,
+      }),
+    (err: any) => err?.code === 'INVALID_PLAN'
+  );
+
+  // Register permanent Free company (with tampered fields ignored)
+  const reg = await svc.registerFreeCompany({
+    companyName: 'Tiny Studio',
+    ownerName: 'Lina Founder',
+    ownerEmail: 'lina@tinystudio.test',
+    password: 'StrongPassword!999',
+    country: 'Jordan',
+    preferredLanguage: 'en',
+    acceptedTerms: true,
+    acceptedPrivacy: true,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+    ipHash: 'hash_abc123',
+  });
+  assert.ok(reg.companyId);
+  assert.equal(reg.authAccountCreated, true);
+
+  const sub = db.getDocData('subscriptions', reg.companyId)!;
+  const comp = db.getDocData('companies', reg.companyId)!;
+  const ownerUid = comp.ownerId as string;
+  assert.equal(sub.planId, 'free');
+  assert.equal(sub.billingInterval, 'free');
+  assert.equal(sub.isFree, true);
+  assert.equal(sub.isInternal, false);
+  assert.equal(sub.status, 'active');
+  assert.equal(sub.maxActiveUsers, 5);
+  assert.equal(sub.priceUsd, 0);
+  assert.equal(sub.paidThrough, null);
+  assert.equal(sub.paypalSubscriptionId, null);
+  assert.equal(isFreeCompanySub(sub as any), true);
+  assert.equal(isSubscriptionOperational(sub as any), true);
+  assert.equal(comp.planId, 'free');
+  assert.equal(comp.isFree, true);
+  assert.equal(comp.maxActiveUsers, 5);
+
+  // Membership, settings, default workflows, private record, and welcome email created
+  assert.equal(db.getDocData('company_memberships', getCompanyMembershipDocId(reg.companyId, ownerUid))?.role, 'admin');
+  assert.equal(db.getDocData('settings', `config_${reg.companyId}`)?.companyId, reg.companyId);
+  assert.equal((await (db as any).collection('approval_workflows').where('companyId', '==', reg.companyId).get()).size, 4);
+  assert.equal(db.getDocData('employee_private', ownerUid)?.companyId, reg.companyId);
+  assert.equal(sentEmails.length, 1);
+  assert.ok(sentEmails[0].text.toLowerCase().includes('free'));
+
+  // Free plan MUST NOT expire even when checked far in the future
+  const synced = await svc.syncSubscriptionExpiration(reg.companyId);
+  assert.equal(synced?.status, 'active');
+  assert.equal(isSubscriptionOperational(synced as any, Date.now() + 10 * 365 * 86_400_000), true);
+
+  // Cancelling a Free plan is rejected cleanly
+  await assert.rejects(
+    () => svc.cancelCompanySubscription({ companyId: reg.companyId, actorUid: ownerUid }),
+    (err: any) => err?.code === 'FREE_PLAN_NO_PAYPAL'
+  );
+
+  // Reconciling a Free plan skips PayPal cleanly
+  const rec = await svc.reconcileCompanySubscription({
+    companyId: reg.companyId,
+    actorUid: ownerUid,
+    actorType: 'company_owner',
+  });
+  assert.equal(rec.reconciled, false);
+
+  // Second Free company with same email is blocked immediately by FREE_LIMIT_REACHED (unauthenticated or authenticated)
+  await assert.rejects(
+    () =>
+      svc.registerFreeCompany({
+        companyName: 'Second Free Co',
+        ownerName: 'Lina',
+        ownerEmail: 'lina@tinystudio.test',
+        country: 'Jordan',
+        acceptedTerms: true,
+        acceptedPrivacy: true,
+        appOrigin: 'https://teamflow-absar.vercel.app',
+      }),
+    (err: any) => err?.code === 'FREE_LIMIT_REACHED'
+  );
+  await assert.rejects(
+    () =>
+      svc.registerFreeCompany({
+        companyName: 'Second Free Co',
+        ownerName: 'Lina',
+        ownerEmail: 'lina@tinystudio.test',
+        country: 'Jordan',
+        acceptedTerms: true,
+        acceptedPrivacy: true,
+        appOrigin: 'https://teamflow-absar.vercel.app',
+        authenticatedUid: ownerUid,
+        authenticatedEmail: 'lina@tinystudio.test',
+      }),
+    (err: any) => err?.code === 'FREE_LIMIT_REACHED'
+  );
+
+  // Existing Auth email that does NOT own a Free workspace requires login link before registering
+  auth.usersByEmail.set('existing-auth@other.test', 'uid_existing_auth_free');
+  await assert.rejects(
+    () =>
+      svc.registerFreeCompany({
+        companyName: 'Linked Free Co',
+        ownerName: 'Existing User',
+        ownerEmail: 'existing-auth@other.test',
+        country: 'Jordan',
+        acceptedTerms: true,
+        acceptedPrivacy: true,
+        appOrigin: 'https://teamflow-absar.vercel.app',
+      }),
+    (err: any) => err?.code === 'AUTH_LINK_REQUIRED'
+  );
+});
+
+test('Free plan 5-user limit: owner + 4 active users allowed, 6th active rejected, disabled/pending excluded', async () => {
+  const db = new InMemoryFirestore();
+  const pp = createMockPayPalClient();
+  const auth = createMockAuth();
+
+  const svc = new SaasService({
+    db: db as any,
+    paypal: pp.client,
+    auth,
+    sendEmails: async () => ({ provider: 'resend', sent: 1, failed: 0 }),
+  });
+
+  const reg = await svc.registerFreeCompany({
+    companyName: 'Five Max Co',
+    ownerName: 'Owner One',
+    ownerEmail: 'owner@fivemax.test',
+    password: 'StrongPassword!123',
+    country: 'KSA',
+    acceptedTerms: true,
+    acceptedPrivacy: true,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+  });
+  const cid = reg.companyId;
+  const ownerUid = db.getDocData('companies', cid)!.ownerId as string;
+  assert.equal(await svc.countCompanyActiveUsers(cid), 1);
+
+  // Add active users #2, #3, #4, #5 -> ALL succeed
+  const created = await Promise.all([
+    svc.adminCreateCompanyUser({ companyId: cid, actorUid: ownerUid, userData: { email: 'u2@fivemax.test', name: 'U2', role: 'employee' }, appOrigin: 'https://teamflow-absar.vercel.app' }),
+    svc.adminCreateCompanyUser({ companyId: cid, actorUid: ownerUid, userData: { email: 'u3@fivemax.test', name: 'U3', role: 'employee' }, appOrigin: 'https://teamflow-absar.vercel.app' }),
+    svc.adminCreateCompanyUser({ companyId: cid, actorUid: ownerUid, userData: { email: 'u4@fivemax.test', name: 'U4', role: 'employee' }, appOrigin: 'https://teamflow-absar.vercel.app' }),
+    svc.adminCreateCompanyUser({ companyId: cid, actorUid: ownerUid, userData: { email: 'u5@fivemax.test', name: 'U5', role: 'admin' }, appOrigin: 'https://teamflow-absar.vercel.app' }),
+  ]);
+  assert.equal(created.length, 4);
+  assert.equal(await svc.countCompanyActiveUsers(cid), 5);
+
+  // 6th active user MUST be rejected with SEAT_LIMIT_REACHED
+  await assert.rejects(
+    () =>
+      svc.adminCreateCompanyUser({
+        companyId: cid,
+        actorUid: ownerUid,
+        userData: { email: 'u6@fivemax.test', name: 'U6', role: 'employee' },
+        appOrigin: 'https://teamflow-absar.vercel.app',
+      }),
+    (err: any) => err?.code === 'SEAT_LIMIT_REACHED'
+  );
+
+  // Pending & suspended users do NOT count against the 5-user limit
+  db.seed('users', 'pending_6', { companyId: cid, email: 'pend@fivemax.test', role: 'employee', activationStatus: 'pending', disabled: true });
+  db.seed('users', 'susp_7', { companyId: cid, email: 'susp@fivemax.test', role: 'employee', activationStatus: 'suspended', disabled: true });
+  assert.equal(await svc.countCompanyActiveUsers(cid), 5);
+
+  // Activating pending user while 5 active users exist MUST fail
+  await assert.rejects(
+    () =>
+      svc.adminSetCompanyUserStatus({
+        companyId: cid,
+        targetUserId: 'pending_6',
+        actorUid: ownerUid,
+        disabled: false,
+        activationStatus: 'active',
+      }),
+    (err: any) => err?.code === 'SEAT_LIMIT_REACHED'
+  );
+
+  // Disabling one active user frees a seat so pending user CAN now activate
+  await svc.adminSetCompanyUserStatus({
+    companyId: cid,
+    targetUserId: created[0].uid,
+    actorUid: ownerUid,
+    disabled: true,
+    activationStatus: 'suspended',
+  });
+  assert.equal(await svc.countCompanyActiveUsers(cid), 4);
+  await svc.adminSetCompanyUserStatus({
+    companyId: cid,
+    targetUserId: 'pending_6',
+    actorUid: ownerUid,
+    disabled: false,
+    activationStatus: 'active',
+  });
+  assert.equal(await svc.countCompanyActiveUsers(cid), 5);
+});
+
+test('Free-to-paid upgrade preserves exact companyId, employees, and history while unlocking paid limits', async () => {
+  const db = new InMemoryFirestore();
+  const pp = createMockPayPalClient();
+  const auth = createMockAuth();
+  const sentEmails: any[] = [];
+
+  const svc = new SaasService({
+    db: db as any,
+    paypal: pp.client,
+    auth,
+    sendEmails: async (p) => {
+      sentEmails.push(p);
+      return { provider: 'resend', sent: p.recipients.length, failed: 0 };
+    },
+  });
+
+  const reg = await svc.registerFreeCompany({
+    companyName: 'Grow From Free Co',
+    ownerName: 'Tariq Owner',
+    ownerEmail: 'tariq@growfree.test',
+    password: 'StrongPassword!123',
+    country: 'UAE',
+    acceptedTerms: true,
+    acceptedPrivacy: true,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+  });
+  const cid = reg.companyId;
+  const ownerUid = db.getDocData('companies', cid)!.ownerId as string;
+  const originalCreatedAt = db.getDocData('companies', cid)!.createdAt;
+  const emp2 = await svc.adminCreateCompanyUser({
+    companyId: cid,
+    actorUid: ownerUid,
+    userData: { email: 'emp2@growfree.test', name: 'Emp 2', role: 'employee' },
+    appOrigin: 'https://teamflow-absar.vercel.app',
+  });
+  db.seed('projects', 'proj_keep', { companyId: cid, name: 'Main Site', geofence: {}, assignedUserIds: [emp2.uid] });
+
+  // Upgrade via changeCompanyPlan (which routes Free seamlessly into startUpgradeFromFree)
+  const upgrade = await svc.changeCompanyPlan({
+    companyId: cid,
+    newPlanId: 'starter',
+    newBillingInterval: 'monthly',
+    actorUid: ownerUid,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+  });
+  assert.equal(upgrade.requiresApproval, true);
+  assert.ok(upgrade.approvalUrl);
+  assert.ok(upgrade.intentId);
+
+  // Before PayPal confirms payment, company MUST remain on Free (5 users)
+  assert.equal(db.getDocData('subscriptions', cid)!.planId, 'free');
+  assert.equal(db.getDocData('subscriptions', cid)!.maxActiveUsers, 5);
+
+  // Simulate PayPal completing $19/mo Starter payment
+  const intent = db.getDocData('checkout_intents', upgrade.intentId!)!;
+  assert.equal(intent.isUpgradeFromFree, true);
+  assert.equal(intent.upgradeCompanyId, cid);
+  const ppSub = pp.subs.get(intent.paypalSubscriptionId)!;
+  ppSub.status = 'ACTIVE';
+  ppSub.billing_info = {
+    next_billing_time: calculatePaidThrough(new Date(), 'monthly'),
+    last_payment: { time: new Date().toISOString(), amount: { currency_code: 'USD', value: '19.00' } },
+  };
+  pp.txs.set(intent.paypalSubscriptionId, [
+    {
+      id: 'SALE-UPG-19',
+      status: 'COMPLETED',
+      time: new Date().toISOString(),
+      amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: '19.00' } },
+    },
+  ]);
+
+  const verified = await svc.verifyCheckoutAndProvision({
+    intentId: intent.id,
+    appOrigin: 'https://teamflow-absar.vercel.app',
+    source: 'checkout_return',
+  });
+  assert.equal(verified.status, 'provisioned');
+  assert.equal(verified.companyId, cid);
+
+  // NO duplicate company created!
+  assert.equal(db.countDocs('companies'), 1);
+  const updatedSub = db.getDocData('subscriptions', cid)!;
+  const updatedComp = db.getDocData('companies', cid)!;
+  assert.equal(updatedSub.planId, 'starter');
+  assert.equal(updatedSub.billingInterval, 'monthly');
+  assert.equal(updatedSub.isFree, false);
+  assert.equal(updatedSub.maxActiveUsers, 20);
+  assert.equal(updatedSub.priceUsd, 19);
+  assert.ok(updatedSub.upgradedFromFreeAt);
+  assert.equal(updatedComp.createdAt, originalCreatedAt);
+  assert.equal(updatedComp.isFree, false);
+  assert.equal(updatedComp.maxActiveUsers, 20);
+  assert.equal(db.getDocData('users', emp2.uid)?.companyId, cid);
+  assert.equal(db.getDocData('projects', 'proj_keep')?.companyId, cid);
+  assert.ok(db.getDocData('billing_transactions', 'tx_SALE-UPG-19'));
+});
+
+test('loadPayPalConfig maps all 10 new PAYPAL_PLAN_* env vars, keeps legacy optional, and rejects non-paid plans', () => {
+  const newEnv: NodeJS.ProcessEnv = {
+    PAYPAL_ENV: 'sandbox',
+    PAYPAL_CLIENT_ID: 'cid',
+    PAYPAL_CLIENT_SECRET: 'csec',
+    PAYPAL_WEBHOOK_ID: 'whid',
+    PAYPAL_PLAN_STARTER_MONTHLY: 'P-NEW-SM',
+    PAYPAL_PLAN_STARTER_YEARLY: 'P-NEW-SY',
+    PAYPAL_PLAN_BASIC_MONTHLY: 'P-NEW-BM',
+    PAYPAL_PLAN_BASIC_YEARLY: 'P-NEW-BY',
+    PAYPAL_PLAN_STANDARD_MONTHLY: 'P-NEW-STM',
+    PAYPAL_PLAN_STANDARD_YEARLY: 'P-NEW-STY',
+    PAYPAL_PLAN_PRO_MONTHLY: 'P-NEW-PM',
+    PAYPAL_PLAN_PRO_YEARLY: 'P-NEW-PY',
+    PAYPAL_PLAN_BUSINESS_MONTHLY: 'P-NEW-BUM',
+    PAYPAL_PLAN_BUSINESS_YEARLY: 'P-NEW-BUY',
+  };
+
+  const cfg = loadPayPalConfig(newEnv);
+  assert.equal(cfg.configured, true);
+  assert.deepEqual(cfg.missingVars, []);
+  assert.equal(Object.keys(cfg.planIds).length, 10);
+  assert.deepEqual(cfg.legacyPlanIds, {});
+
+  const client = new PayPalRestClient(newEnv);
+  assert.equal(client.getPayPalPlanId('starter', 'monthly'), 'P-NEW-SM');
+  assert.equal(client.getPayPalPlanId('basic', 'yearly'), 'P-NEW-BY');
+  assert.equal(client.getPayPalPlanId('standard', 'monthly'), 'P-NEW-STM');
+  assert.equal(client.getPayPalPlanId('pro', 'yearly'), 'P-NEW-PY');
+  assert.equal(client.getPayPalPlanId('business', 'monthly'), 'P-NEW-BUM');
+  assert.throws(() => client.getPayPalPlanId('free', 'monthly'), /does not map/);
+  assert.throws(() => client.getPayPalPlanId('growth', 'monthly'), /does not map/);
+
+  // Optional legacy plan IDs resolve with historical prices/seats & isLegacy=true
+  const withLegacyEnv: NodeJS.ProcessEnv = {
+    ...newEnv,
+    PAYPAL_PLAN_LEGACY_STARTER_MONTHLY: 'P-OLD-SM-39',
+    PAYPAL_PLAN_GROWTH_MONTHLY: 'P-OLD-GM-89',
+    PAYPAL_PLAN_LEGACY_BUSINESS_YEARLY: 'P-OLD-BY-1590',
+  };
+  const legacyClient = new PayPalRestClient(withLegacyEnv);
+  assert.equal(legacyClient.getConfig().missingVars.length, 0);
+  assert.deepEqual(legacyClient.resolveTeamFlowPlanFromPayPalPlanId('P-OLD-SM-39'), {
+    planId: 'starter',
+    billingInterval: 'monthly',
+    isLegacy: true,
+    maxActiveUsers: 20,
+    priceUsd: 39,
+  });
+  assert.deepEqual(legacyClient.resolveTeamFlowPlanFromPayPalPlanId('P-OLD-GM-89'), {
+    planId: 'growth',
+    billingInterval: 'monthly',
+    isLegacy: true,
+    maxActiveUsers: 75,
+    priceUsd: 89,
+  });
+  assert.deepEqual(legacyClient.resolveTeamFlowPlanFromPayPalPlanId('P-OLD-BY-1590'), {
+    planId: 'business',
+    billingInterval: 'yearly',
+    isLegacy: true,
+    maxActiveUsers: 200,
+    priceUsd: 1590,
+  });
+  assert.deepEqual(legacyClient.resolveTeamFlowPlanFromPayPalPlanId('P-NEW-SM'), {
+    planId: 'starter',
+    billingInterval: 'monthly',
+    isLegacy: false,
+  });
+  assert.equal(legacyClient.resolveTeamFlowPlanFromPayPalPlanId('P-UNKNOWN'), null);
+});
+
+test('Legacy subscriptions reconcile without overwriting historical prices/seats and platform MRR values Free at $0', async () => {
+  const db = new InMemoryFirestore();
+  const pp = createMockPayPalClient();
+  const auth = createMockAuth();
+
+  const future = new Date(Date.now() + 20 * 86_400_000).toISOString();
+  // Seed legacy Starter ($39), legacy Growth ($89/75 seats), legacy Business ($159/200 seats), Free ($0), ABSAR (internal)
+  db.seed('companies', 'OLD_STARTER', { id: 'OLD_STARTER', name: 'Old Starter Co', ownerId: 'u_os' });
+  db.seed('subscriptions', 'OLD_STARTER', {
+    companyId: 'OLD_STARTER', planId: 'starter', billingInterval: 'monthly', status: 'active',
+    isInternal: false, maxActiveUsers: 20, priceUsd: 39, paypalSubscriptionId: 'I-OLD-ST', paidThrough: future,
+  });
+  db.seed('companies', 'OLD_GROWTH', { id: 'OLD_GROWTH', name: 'Old Growth Co', ownerId: 'u_og' });
+  db.seed('subscriptions', 'OLD_GROWTH', {
+    companyId: 'OLD_GROWTH', planId: 'growth', billingInterval: 'monthly', status: 'active',
+    isInternal: false, maxActiveUsers: 75, priceUsd: 89, paypalSubscriptionId: 'I-OLD-GR', paidThrough: future,
+  });
+  db.seed('companies', 'FREE_CO', { id: 'FREE_CO', name: 'Free Co', ownerId: 'u_fr' });
+  db.seed('subscriptions', 'FREE_CO', buildFreeSubscription({ companyId: 'FREE_CO', companyName: 'Free Co', ownerUid: 'u_fr', ownerEmail: 'fr@test.com' }));
+  db.seed('companies', 'ABSAR', { id: 'ABSAR', name: 'Absar', ownerId: 'u_ab' });
+  db.seed('subscriptions', 'ABSAR', buildAbsarInternalSubscription());
+
+  pp.subs.set('I-OLD-ST', { id: 'I-OLD-ST', plan_id: 'P-LEGACY-STARTER-M', status: 'ACTIVE', billing_info: { next_billing_time: future } });
+  pp.subs.set('I-OLD-GR', { id: 'I-OLD-GR', plan_id: 'P-GROWTH-M', status: 'ACTIVE', billing_info: { next_billing_time: future } });
+
+  const svc = new SaasService({
+    db: db as any,
+    paypal: pp.client,
+    auth,
+    sendEmails: async () => ({ provider: 'none', sent: 0, failed: 0 }),
+  });
+
+  await svc.reconcileCompanySubscription({ companyId: 'OLD_STARTER', actorUid: 'plat', actorType: 'platform_owner' });
+  assert.equal(db.getDocData('subscriptions', 'OLD_STARTER')!.priceUsd, 39);
+  assert.equal(db.getDocData('subscriptions', 'OLD_STARTER')!.maxActiveUsers, 20);
+
+  await svc.reconcileCompanySubscription({ companyId: 'OLD_GROWTH', actorUid: 'plat', actorType: 'platform_owner' });
+  assert.equal(db.getDocData('subscriptions', 'OLD_GROWTH')!.priceUsd, 89);
+  assert.equal(db.getDocData('subscriptions', 'OLD_GROWTH')!.maxActiveUsers, 75);
+
+  const dash = await svc.getPlatformDashboardData();
+  assert.equal(dash.metrics.estimatedMrrUsd, 39 + 89);
+  assert.equal(dash.metrics.planBreakdown.free, 1);
+  assert.equal(dash.metrics.planBreakdown.starter, 1);
+  assert.equal(dash.metrics.planBreakdown.growth, 1);
+  assert.equal(dash.metrics.planBreakdown.internal, 1);
+  assert.equal(getPlanMonthlyEquivalentUsd('free', 'free', 0), 0);
+  assert.equal(getPlanMonthlyEquivalentUsd('starter', 'monthly', 39), 39);
+  assert.equal(getPlanMonthlyEquivalentUsd('business', 'yearly', 1590), 132.5);
+});
+
+test('firestore.rules and dataService.getRecommendedRules() match on permanent Free rule and isFree protection', () => {
+  const rulesText = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+  const dataServiceText = fs.readFileSync(path.resolve(process.cwd(), 'services/dataService.ts'), 'utf8');
+
+  const freeOperationalSnippet =
+    "('planId' in s && s.planId == 'free' && 'isFree' in s && s.isFree == true && s.status == 'active' && 'maxActiveUsers' in s && s.maxActiveUsers is int && s.maxActiveUsers > 0 && s.maxActiveUsers <= 5)";
+  const companyLockSnippet = "'maxActiveUsers', 'isInternal', 'isFree'";
+
+  assert.ok(rulesText.includes(freeOperationalSnippet), 'firestore.rules missing permanent Free isSubRecordOperational clause');
+  assert.ok(dataServiceText.includes(freeOperationalSnippet), 'dataService.getRecommendedRules() missing permanent Free isSubRecordOperational clause');
+  assert.ok(rulesText.includes(companyLockSnippet), 'firestore.rules missing isFree in companies forbidden update keys');
+  assert.ok(dataServiceText.includes(companyLockSnippet), 'dataService.getRecommendedRules() missing isFree in companies forbidden update keys');
 });
