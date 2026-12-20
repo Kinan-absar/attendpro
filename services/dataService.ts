@@ -5039,10 +5039,10 @@ service cloud.firestore {
     }
 
     function isOwnerMigration(newData, oldData, u) {
-      return isCompanyAdmin(oldData.companyId) &&
+      return newData.diff(oldData).affectedKeys().hasOnly(['companyId']) &&
+        isCompanyAdmin(oldData.companyId) &&
         ownsCompany(oldData.companyId) &&
-        ownsCompany(newData.companyId) &&
-        newData.diff(oldData).affectedKeys().hasOnly(['companyId']);
+        ownsCompany(newData.companyId);
     }
 
     function isValidBaseRequestCreate(data, expectedCategory) {
@@ -5086,19 +5086,17 @@ service cloud.firestore {
 
     function canActData(reqData, u) {
       let cid = reqData.companyId;
-      let isAdminHere = isEffectiveAdminInCompany(cid, u);
-      return (reqData.currentStepAllowAdminOverride == true && isAdminHere) ||
-        ('currentStepSpecificUserId' in reqData &&
+      return ('currentStepSpecificUserId' in reqData &&
          reqData.currentStepSpecificUserId is string &&
          reqData.currentStepSpecificUserId == request.auth.uid) ||
-        (reqData.currentStepRole == 'admin' && isAdminHere) ||
+        ((reqData.currentStepAllowAdminOverride == true || reqData.currentStepRole == 'admin') &&
+         isEffectiveAdminInCompany(cid, u)) ||
         (u != null && hasSameCompany(u, cid) && 'workflowRoles' in u && u.workflowRoles is list && reqData.currentStepRole in u.workflowRoles) ||
         (hasActiveMembership(cid) && 'workflowRoles' in get(membershipDocPath(cid)).data && get(membershipDocPath(cid)).data.workflowRoles is list && reqData.currentStepRole in get(membershipDocPath(cid)).data.workflowRoles);
     }
 
     function isValidRequestDecision(newData, oldData, u) {
       let keys = newData.diff(oldData).affectedKeys();
-      let isAdminHere = isEffectiveAdminInCompany(oldData.companyId, u);
       return keys.hasOnly([
           'status', 'currentStepIndex', 'currentStepTitle', 'currentStepRole',
           'currentStepSpecificUserId', 'currentStepAllowAdminOverride', 'steps',
@@ -5108,7 +5106,7 @@ service cloud.firestore {
           (
             newData.status == 'cancelled' &&
             newData.currentStepIndex == -1 &&
-            (oldData.requesterId == request.auth.uid || isAdminHere)
+            (oldData.requesterId == request.auth.uid || isEffectiveAdminInCompany(oldData.companyId, u))
           ) ||
           (
             oldData.status == 'pending' &&
@@ -5173,9 +5171,7 @@ service cloud.firestore {
     }
 
     function isValidRequestUpdateForUser(newData, oldData, u) {
-      let isAdminHere = isEffectiveAdminInCompany(oldData.companyId, u);
       return isActiveCompanyMember(oldData.companyId) && (
-        isOwnerMigration(newData, oldData, u) ||
         (
           oldData.status in ['pending', 'returned'] &&
           newData.companyId == oldData.companyId &&
@@ -5189,18 +5185,19 @@ service cloud.firestore {
           newData.steps is list &&
           newData.steps.size() == oldData.steps.size() &&
           (
+            isValidRequestDecision(newData, oldData, u) ||
+            isValidRequestResubmit(newData, oldData) ||
             (
               oldData.status == 'pending' &&
-              isAdminHere &&
               newData.status == oldData.status &&
               newData.currentStepIndex == oldData.currentStepIndex &&
               newData.diff(oldData).affectedKeys().hasOnly(['viewerUids', 'steps', 'currentStepSpecificUserId', 'updatedAt']) &&
-              newData.viewerUids is list && newData.viewerUids.size() >= 1 && newData.viewerUids.size() <= 50
-            ) ||
-            isValidRequestDecision(newData, oldData, u) ||
-            isValidRequestResubmit(newData, oldData)
+              newData.viewerUids is list && newData.viewerUids.size() >= 1 && newData.viewerUids.size() <= 50 &&
+              isEffectiveAdminInCompany(oldData.companyId, u)
+            )
           )
-        )
+        ) ||
+        isOwnerMigration(newData, oldData, u)
       );
     }
 
