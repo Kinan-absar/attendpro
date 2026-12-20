@@ -272,7 +272,7 @@ export interface User {
   jobTitle?: string;           // Job title / designation
   joiningDate?: string;        // ISO YYYY-MM-DD
 
-  // ── WPS / Mudad Fields ──────────────────────────────────────────────────────
+  // ── Banking & Payroll Fields (Country-Neutral) ──────────────────────────────
   iqamaNumber?: string;        // 10-digit national/iqama ID
   bankCode?: string;           // 4-char bank short code e.g. RJHI
   ibanNumber?: string;         // 24-char SA IBAN e.g. SA1234567890123456789012
@@ -282,6 +282,13 @@ export interface User {
   // Note: deductions are calculated dynamically from attendance; stored here as
   // a manual override for fixed monthly deductions (e.g. GOSI employee share).
   fixedDeductions?: number;
+
+  // ── Multi-Tenant Payroll Override Fields (Optional, Backward-Compatible) ───
+  leavingDate?: string;              // ISO YYYY-MM-DD termination/last working day
+  contractualMonthlyHours?: number;  // Explicit monthly hours override (does not reinterpret legacy standardHours)
+  contractualDailyHours?: number;    // Explicit daily hours override
+  standardHoursUnit?: 'daily' | 'monthly' | 'unknown'; // Optional annotation for legacy standardHours
+  overtimeEligible?: boolean | null; // Explicit OT eligibility override (null/undefined falls back to !disableOvertime)
 }
 
 export type CompanyMembershipStatus = 'active' | 'pending' | 'suspended';
@@ -592,6 +599,9 @@ export interface ShiftSchedule {
   workingDays: string[];
   assignedUserIds: string[];
   disableAutoClose?: boolean;
+  paidBreakMinutes?: number;
+  unpaidBreakMinutes?: number;
+  crossesMidnight?: boolean;
 }
 
 export interface MonthlyReport {
@@ -630,4 +640,327 @@ export interface AIInsight {
   summary: string;
   suggestions: string[];
   trend: 'positive' | 'neutral' | 'negative';
+}
+
+// ── Multi-Tenant Payroll Policy & Calculation Engine Types ───────────────────
+
+export type PayrollCycleType = 'calendar_month' | 'custom_cutoff';
+export type ShortMonthRule = 'clamp_last_day' | 'rollover_next_month';
+export type RequiredHoursMode = 'shift_based' | 'fixed_monthly' | 'employee_override';
+export type DailyRateBasis = 'fixed_30' | 'calendar_days' | 'scheduled_working_days';
+export type HourlyRateBasis =
+  | 'fixed_monthly_hours'
+  | 'scheduled_period_hours'
+  | 'daily_hours_x_daily_denom';
+export type AbsenceDeductionMode = 'by_day' | 'by_hour' | 'day_plus_late_hours';
+export type OvertimeThresholdMode = 'daily' | 'weekly' | 'scheduled_period';
+export type OvertimeFormulaType =
+  | 'saudi_gross_plus_half_basic'
+  | 'gross_multiplier'
+  | 'basic_multiplier'
+  | 'custom_hourly_rate';
+export type RoundingMode = 'two_decimals' | 'half_up_whole' | 'none';
+export type PayrollPeriodStatus = 'draft' | 'finalized' | 'reopened';
+export type PayrollManualAbsentMode = 'additional' | 'override';
+
+export interface PayrollPolicy {
+  companyId: string;
+  version: number;
+  effectiveFrom: string; // ISO YYYY-MM-DD
+  isConfigured: boolean; // false for brand-new companies until admin confirms monetary payroll rules
+  isLegacyDefault?: boolean; // true only for synthesized in-memory fallback (never mutates DB)
+  presetName?: 'standard_calendar' | 'saudi_absar_legacy' | 'custom';
+
+  // 1. Payroll Cycle
+  cycleType: PayrollCycleType;
+  cutoffStartDay: number; // 1..31 (e.g. 26 for 26th -> 25th)
+  shortMonthRule: ShortMonthRule;
+  timezone: string; // IANA timezone, e.g. 'Asia/Riyadh', 'UTC'
+  paymentDay?: number | null; // Optional day of month for pay date metadata
+
+  // 2. Working Days & Expected Hours
+  defaultWorkingDays: string[]; // ['Sunday', 'Monday', ...]
+  requiredHoursMode: RequiredHoursMode;
+  defaultDailyHours: number; // Used when no shift assigned and mode requires a daily figure
+  defaultPaidBreakMinutes: number;
+  defaultUnpaidBreakMinutes: number;
+  fixedMonthlyRequiredHours: number | null; // Expected monthly hours when mode is 'fixed_monthly'
+  excludeFutureDatesInActivePeriod: boolean; // Prevents marking future dates as absent
+
+  // 3. Salary Structure & Rate Divisors (explicitly separated from expected hours!)
+  currency: string; // ISO 4217 e.g. 'USD', 'SAR', 'AED', 'EUR'
+  roundingMode: RoundingMode;
+  dailyRateBasis: DailyRateBasis;
+  hourlyRateBasis: HourlyRateBasis;
+  fixedMonthlyHoursDivisor: number | null; // e.g. 240 for ABSAR; NEVER assumed globally
+  prorateNewHiresAndLeavers: boolean;
+  includeHolidaysAsPaid: boolean;
+
+  // 4. Absence & Deductions
+  deductionsEnabled: boolean;
+  absenceDeductionMode: AbsenceDeductionMode;
+  graceLateMinutes: number;
+  manualAbsentMode: PayrollManualAbsentMode;
+  treatMissingCheckoutAsAbsence: boolean; // Always false by policy default; flag for review instead
+
+  // 5. Overtime
+  overtimeEnabled: boolean;
+  overtimeThresholdMode: OvertimeThresholdMode;
+  overtimeDailyThresholdHours: number;
+  overtimeWeeklyThresholdHours: number;
+  overtimeFormula: OvertimeFormulaType;
+  overtimeMultiplier: number; // e.g. 1.5 for generic multiplier formulas
+  overtimeCustomHourlyRate: number | null;
+  overtimeHolidayMultiplier: number | null; // optional multiplier for holiday/rest-day work
+  overtimeRequiresApproval: boolean;
+  allowOvertimeOffsetAbsence: boolean; // Must be explicitly opted in
+
+  // 6. Export & Formula Guardrails
+  /** @deprecated Ignored; kept optional solely for reading historical Firestore docs safely. */
+  wpsMudadEnabled?: boolean;
+  requireBasicSalaryForBasicFormulas: boolean; // True: block basic-based formulas & warn if missing
+
+  // Audit metadata
+  updatedAt?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  notes?: string;
+}
+
+export interface PayrollPolicyVersion {
+  id: string; // `${companyId}_v${version}`
+  companyId: string;
+  version: number;
+  effectiveFrom: string;
+  policy: PayrollPolicy;
+  changedByUid: string;
+  changedByName: string;
+  changeNote?: string;
+  createdAt: string;
+}
+
+export interface PayrollPeriodBounds {
+  periodKey: string; // Canonical YYYY-MM representing the period label (e.g. '2026-12' for Nov 26–Dec 25)
+  year: number;
+  monthIndex: number; // 0..11
+  monthName: string; // English full month name e.g. 'December'
+  startDate: string; // Inclusive ISO YYYY-MM-DD in company timezone
+  endDate: string;   // Inclusive ISO YYYY-MM-DD in company timezone
+  calendarDays: number;
+  cycleType: PayrollCycleType;
+  cutoffStartDay: number;
+  timezone: string;
+  paymentDate?: string | null;
+}
+
+export interface ApprovedLeaveEntry {
+  id?: string;
+  userId: string;
+  startDate: string; // Inclusive ISO YYYY-MM-DD
+  endDate: string;   // Inclusive ISO YYYY-MM-DD
+  isPaid: boolean;
+  leaveType?: string;
+}
+
+export interface PayrollAdjustmentInput {
+  otherDeductions: number;
+  reimbursements: number;
+  additionalEarnings?: number;
+  absentDays: number; // Manual absent days entry
+  approvedOvertimeHours?: number | null; // Approved recorded overtime (capped at rawOvertimeHours)
+  overtimeAdjustmentHours?: number | null; // Separately authorized extra overtime adjustment beyond recorded OT
+  overtimeAdjustmentReason?: string; // Required reason/authorization when overtimeAdjustmentHours > 0
+  unpaidLeaveDays?: number;
+  notes?: string;
+}
+
+export interface PayrollAdjustmentRecord extends PayrollAdjustmentInput {
+  id?: string;
+  companyId: string;
+  periodKey: string;
+  year: number;
+  month: string; // English month name for legacy compatibility
+  userId: string;
+  updatedAt?: string;
+  updatedByUid?: string;
+}
+
+export interface PayrollAuditLog {
+  id?: string;
+  companyId: string;
+  action: 'policy_changed' | 'adjustment_saved' | 'period_finalized' | 'period_reopened';
+  periodKey?: string;
+  actorUid: string;
+  actorName: string;
+  summary: string;
+  details: Record<string, any>;
+  createdAt: string;
+}
+
+export type PayrollWarningCode =
+  | 'POLICY_NOT_CONFIGURED'
+  | 'MISSING_SCHEDULE'
+  | 'AMBIGUOUS_LEGACY_HOURS'
+  | 'MISSING_BASIC_SALARY'
+  | 'MISSING_GROSS_SALARY'
+  | 'MISSING_CHECKOUT'
+  | 'FLAGGED_ATTENDANCE'
+  | 'UNPAID_BREAK_ESTIMATED'
+  | 'OVERTIME_PENDING_APPROVAL'
+  | 'ZERO_DENOMINATOR_GUARD'
+  | 'MANUAL_ABSENCE_OVERRIDE'
+  | 'NEGATIVE_NET_CLAMPED'
+  | 'MID_PERIOD_PRORATION'
+  | 'OUTSIDE_EMPLOYMENT_PERIOD'
+  | 'MISSING_OVERTIME_APPROVAL_INPUT'
+  | 'OVERTIME_APPROVAL_EXCEEDS_RECORDED'
+  | 'OVERTIME_ADJUSTMENT_APPLIED'
+  | 'OVERTIME_ADJUSTMENT_MISSING_REASON';
+
+export interface PayrollWarning {
+  code: PayrollWarningCode;
+  severity: 'info' | 'warning' | 'error';
+  userId?: string;
+  employeeName?: string;
+  message: string;
+}
+
+export interface PayrollEmployeeResult {
+  userId: string;
+  employeeId: string;
+  name: string;
+  department: string;
+  projectId: string; // Primary project ID or 'none'
+  projectHours: Record<string, number>;
+
+  // Employment bounds within period
+  activeStartDate: string | null;
+  activeEndDate: string | null;
+  isProrated: boolean;
+  employmentActiveDays: number;
+
+  // Layer 1: Raw Attendance
+  shiftCount: number;
+  incompleteShiftCount: number;
+  flaggedCount: number;
+  rawWorkedHours: number;
+  unpaidBreakHoursDeducted: number;
+  netWorkedHours: number;
+
+  // Layer 2: Schedule Compliance & Leave
+  scheduleSource: 'shift' | 'employee_override' | 'fixed_monthly' | 'policy_default' | 'missing';
+  workingDaysPerWeek: number;
+  scheduledWorkDays: number;
+  daysWorked: number;
+  holidayDays: number;
+  restDays: number;
+  paidLeaveDays: number;
+  unpaidLeaveDays: number;
+  unauthorizedAbsentDays: number;
+  manualAbsentDays: number;
+  totalChargedAbsentDays: number;
+  scheduledHours: number;
+  expectedHoursForWorkedDays: number;
+  shortHours: number;
+  normalHours: number;
+  rawOvertimeHours: number;
+  approvedOvertimeHours: number;
+  overtimeAdjustmentHours: number;
+  totalPayableOvertimeHours: number;
+  holidayWorkedHours: number;
+  restDayWorkedHours: number;
+  hoursDiff: number; // netWorkedHours - scheduledHours
+
+  // Layer 3: Compensation & Rates
+  basicSalary: number;
+  basicSalaryProvided: boolean;
+  housingAllowance: number;
+  otherAllowances: number;
+  grossSalary: number;
+  dailyRateDivisor: number;
+  hourlyRateDivisor: number;
+  dailyRate: number;
+  grossHourlyRate: number;
+  basicHourlyRate: number;
+  overtimeHourlyRate: number;
+  holidayOvertimeHourlyRate: number;
+
+  // Earnings & Deductions Breakdown
+  prorationAdjustment: number;
+  absenceDeduction: number;
+  shortHoursDeduction: number;
+  unpaidLeaveDeduction: number;
+  attendanceDeductionTotal: number;
+  fixedDeductions: number;
+  otherDeductions: number;
+  totalDeductions: number;
+  overtimePay: number;
+  holidayOvertimePay: number;
+  additionalEarnings: number;
+  reimbursements: number;
+  grossPayable: number;
+  netPayable: number;
+
+  // Flags & Audit
+  deductionsApplied: boolean;
+  overtimeApplied: boolean;
+  hasMissingBasicForFormula: boolean;
+  warnings: PayrollWarning[];
+  adjustments: PayrollAdjustmentInput;
+}
+
+export interface PayrollCalculationTotals {
+  employeeCount: number;
+  totalWorkedHours: number;
+  totalScheduledHours: number;
+  totalShortHours: number;
+  totalApprovedOvertimeHours: number;
+  totalOvertimeAdjustmentHours?: number;
+  totalPayableOvertimeHours?: number;
+  totalAbsentDays: number;
+  totalIncompleteShifts: number;
+  totalGrossSalary: number;
+  totalProrationAdjustment: number;
+  totalAbsenceDeduction: number;
+  totalShortHoursDeduction: number;
+  totalUnpaidLeaveDeduction: number;
+  totalFixedDeductions: number;
+  totalOtherDeductions: number;
+  totalDeductions: number;
+  totalOvertimePay: number;
+  totalAdditionalEarnings: number;
+  totalReimbursements: number;
+  totalNetPayable: number;
+}
+
+export interface PayrollCalculationResult {
+  companyId: string;
+  period: PayrollPeriodBounds;
+  policySnapshot: PayrollPolicy;
+  employees: PayrollEmployeeResult[];
+  totals: PayrollCalculationTotals;
+  warnings: PayrollWarning[];
+  generatedAt: string;
+}
+
+export interface PayrollPeriodSnapshot {
+  id: string; // `${companyId}_${periodKey}`
+  companyId: string;
+  periodKey: string;
+  period: PayrollPeriodBounds;
+  status: PayrollPeriodStatus;
+  policyVersion: number;
+  policySnapshot: PayrollPolicy;
+  totals: PayrollCalculationTotals;
+  employees: PayrollEmployeeResult[];
+  warnings: PayrollWarning[];
+  finalizedAt?: string;
+  finalizedByUid?: string;
+  finalizedByName?: string;
+  reopenedAt?: string;
+  reopenedByUid?: string;
+  reopenedByName?: string;
+  reopenReason?: string;
+  sourceDataIncomplete?: boolean;
+  updatedAt: string;
 }

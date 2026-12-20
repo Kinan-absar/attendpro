@@ -40,6 +40,12 @@ import {
   splitUserFields,
 } from '../utils/employeePrivateSync';
 import {
+  buildPayrollAdjustmentDocId,
+  getFallbackPayrollPolicyForCompany,
+  getPayrollPeriodForDate,
+  monthNameToPeriodKey,
+} from '../utils/payrollPeriod';
+import {
   AppNotification,
   ApprovalRole,
   ApprovalWorkflow,
@@ -56,6 +62,14 @@ import {
   MaterialRequestType,
   MonthlyReport,
   NotificationCapabilities,
+  ApprovedLeaveEntry,
+  PayrollAdjustmentInput,
+  PayrollAdjustmentRecord,
+  PayrollAuditLog,
+  PayrollPeriodBounds,
+  PayrollPeriodSnapshot,
+  PayrollPolicy,
+  PayrollPolicyVersion,
   Project,
   PushSubscriptionRecord,
   RequestAttachment,
@@ -151,6 +165,10 @@ const SETTINGS = 'settings';
 const HOLIDAYS = 'holidays';
 const BROADCASTS = 'broadcasts';
 const PAYROLL_ADJUSTMENTS = 'payroll_adjustments';
+const PAYROLL_POLICIES = 'payroll_policies';
+const PAYROLL_POLICY_VERSIONS = 'payroll_policy_versions';
+const PAYROLL_PERIODS = 'payroll_periods';
+const PAYROLL_AUDIT_LOGS = 'payroll_audit_logs';
 const COMPANIES = 'companies';
 const APPROVAL_WORKFLOWS = 'approval_workflows';
 const EMPLOYEE_REQUESTS = 'employee_requests';
@@ -2109,16 +2127,28 @@ class DataService {
 
   async getMonthlyReports(from?: Date, to?: Date, holidays: Holiday[] = []): Promise<MonthlyReport[]> {
     this.ensureAdmin();
-    const [allLogs, users] = await Promise.all([
+    const [allLogs, users, policy] = await Promise.all([
       this.getAllAttendance(),
-      this.getUsers()
+      this.getUsers(),
+      this.getCompanyPayrollPolicy(),
     ]);
-    return this.computeMonthlyReports(allLogs, users, holidays, from, to);
+    return this.computeMonthlyReports(allLogs, users, holidays, from, to, policy);
   }
 
-  computeMonthlyReports(allLogs: AttendanceRecord[], users: User[], holidays: Holiday[] = [], from?: Date, to?: Date): MonthlyReport[] {
+  computeMonthlyReports(
+    allLogs: AttendanceRecord[],
+    users: User[],
+    holidays: Holiday[] = [],
+    from?: Date,
+    to?: Date,
+    policyOverride?: PayrollPolicy
+  ): MonthlyReport[] {
+    const policy =
+      policyOverride ||
+      getFallbackPayrollPolicyForCompany(this.currentUser?.companyId || '');
     const grouped: Record<string, MonthlyReport> = {};
-    const userWorkDays: Record<string, Set<string>> = {}; 
+    const periodBoundsMap: Record<string, PayrollPeriodBounds> = {};
+    const userWorkDays: Record<string, Set<string>> = {};
 
     const start = from ? new Date(from) : null;
     if (start) start.setHours(0, 0, 0, 0);
@@ -2136,16 +2166,14 @@ class DataService {
       if (start && compareDate < start) return;
       if (end && compareDate > end) return;
 
-      let month = cin.getMonth();
-      let year = cin.getFullYear();
-      if (cin.getDate() >= 26) { month++; if (month === 12) { month = 0; year++; } }
-      const key = `${year}-${month}`;
-      const monthName = new Date(year, month).toLocaleString('en-US', { month: 'long' });
-      grouped[key] ??= { month: monthName, year, employees: [] };
-      
+      const bounds = getPayrollPeriodForDate(cin, policy);
+      const key = bounds.periodKey;
+      periodBoundsMap[key] = bounds;
+      grouped[key] ??= { month: bounds.monthName, year: bounds.year, employees: [] };
+
       const user = users.find(u => u.id === r.userId);
       if (!user) return;
-      
+
       const userKey = `${key}-${user.id}`;
       userWorkDays[userKey] ??= new Set();
       userWorkDays[userKey].add(this.toLocalDateString(cin));
@@ -2156,35 +2184,45 @@ class DataService {
         emp = { userId: user.id, name: user.name, totalHours: 0, shiftCount: 0, projectId: pId, flaggedCount: 0, absentDays: 0, daysWorked: 0 };
         grouped[key].employees.push(emp);
       }
-      
+
       emp.shiftCount++;
       const rawDuration = Number(r.duration);
       const calcDuration = cout ? (cout.getTime() - cin.getTime()) / 3600000 : 0;
       const finalDuration = (!isNaN(rawDuration) && rawDuration > 0) ? (rawDuration / 60) : calcDuration;
-      
+
       emp.totalHours += finalDuration;
       if (r.needsReview) emp.flaggedCount++;
     });
 
     if (start && end) {
-      let curr = new Date(start);
+      const curr = new Date(start);
       while (curr <= end) {
-        let m = curr.getMonth();
-        let y = curr.getFullYear();
-        if (curr.getDate() >= 26) { m++; if (m === 12) { m = 0; y++; } }
-        const key = `${y}-${m}`;
+        const bounds = getPayrollPeriodForDate(curr, policy);
+        const key = bounds.periodKey;
         if (!grouped[key]) {
-          const monthName = new Date(y, m).toLocaleString('en-US', { month: 'long' });
-          grouped[key] = { month: monthName, year: y, employees: [] };
+          periodBoundsMap[key] = bounds;
+          grouped[key] = { month: bounds.monthName, year: bounds.year, employees: [] };
         }
         curr.setMonth(curr.getMonth() + 1);
       }
     }
 
+    const dayAlias: Record<string, string> = {
+      sun: 'sunday', mon: 'monday', tue: 'tuesday', wed: 'wednesday',
+      thu: 'thursday', fri: 'friday', sat: 'saturday',
+    };
+    const workingDaysSet = new Set(
+      (policy.defaultWorkingDays || []).map(d => {
+        const clean = String(d).trim().toLowerCase();
+        return dayAlias[clean] || clean;
+      })
+    );
+    const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
     Object.entries(grouped).forEach(([key, report]) => {
-      const [year, month] = key.split('-').map(Number);
-      const cycleStart = new Date(year, month - 1, 26);
-      const cycleEnd = new Date(year, month, 25);
+      const bounds = periodBoundsMap[key];
+      const cycleStart = bounds ? new Date(`${bounds.startDate}T00:00:00`) : new Date(report.year, 0, 1);
+      const cycleEnd = bounds ? new Date(`${bounds.endDate}T23:59:59`) : new Date(report.year, 11, 31);
       const actualStart = start && start > cycleStart ? start : cycleStart;
       const actualEnd = end && end < cycleEnd ? end : cycleEnd;
 
@@ -2200,25 +2238,24 @@ class DataService {
         const current = new Date(actualStart);
 
         let expectedDaysCount = 0;
-        let actualDaysWorkedCount = workedDays.size;
+        const actualDaysWorkedCount = workedDays.size;
 
         while (current <= actualEnd) {
           const dateStr = this.toLocalDateString(current);
-          const isFriday = current.getDay() === 5;
+          const dayName = weekdayNames[current.getDay()];
+          const isRestDay = workingDaysSet.size > 0 && !workingDaysSet.has(dayName);
           const isHoliday = holidays.some(h => h.date === dateStr);
 
-          if (!isFriday && !isHoliday) {
+          if (!isRestDay && !isHoliday) {
             expectedDaysCount++;
           }
           current.setDate(current.getDate() + 1);
         }
 
-        let absentCount = 0;
-        if (actualDaysWorkedCount === 0) {
-          absentCount = 30;
-        } else {
-          absentCount = Math.max(0, expectedDaysCount - actualDaysWorkedCount);
-        }
+        // Never fabricate a 30-day absence when company policy is not yet configured
+        const absentCount = policy.isConfigured
+          ? Math.max(0, expectedDaysCount - actualDaysWorkedCount)
+          : 0;
 
         const userEntries = report.employees.filter(e => e.userId === user.id);
         userEntries.forEach((e, idx) => {
@@ -2863,45 +2900,373 @@ class DataService {
     }));
   }
 
-  /* 💸 PAYROLL ADJUSTMENTS */
-  async getPayrollAdjustments(year: number, month: string): Promise<Record<string, { otherDeductions: number, reimbursements: number, absentDays: number }>> {
+  /* 💸 PAYROLL POLICIES, PERIODS, AUDIT LOGS & ADJUSTMENTS */
+  async getCompanyPayrollPolicy(companyId?: string): Promise<PayrollPolicy> {
+    this.ensureAuth();
+    const cid = String(companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid) return getFallbackPayrollPolicyForCompany('');
+    try {
+      const snap = await getDoc(doc(db, PAYROLL_POLICIES, cid));
+      if (snap.exists()) {
+        const data = snap.data() as PayrollPolicy;
+        return {
+          ...getFallbackPayrollPolicyForCompany(cid),
+          ...data,
+          companyId: cid,
+          isLegacyDefault: false,
+        };
+      }
+    } catch (e) {
+      // Fall back cleanly without mutating production data
+    }
+    return getFallbackPayrollPolicyForCompany(cid);
+  }
+
+  async saveCompanyPayrollPolicy(
+    policyInput: PayrollPolicy,
+    changeNote?: string
+  ): Promise<PayrollPolicy> {
     this.ensureAdmin();
-    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
-    if (!companyId) return {};
+    const cid = String(policyInput.companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid) throw new Error('Active company ID is required to save payroll policy.');
+    const actorUid = this.currentUser?.id || '';
+    const actorName = this.currentUser?.name || this.currentUser?.email || 'Admin';
+    const nowIso = new Date().toISOString();
+
+    const saved = await runTransaction(db, async (tx) => {
+      const policyRef = doc(db, PAYROLL_POLICIES, cid);
+      const existingSnap = await tx.get(policyRef);
+      const prevData = existingSnap.exists() ? (existingSnap.data() as PayrollPolicy) : null;
+      const nextVersion = prevData ? Number(prevData.version || 1) + 1 : 1;
+
+      const nextPolicy: PayrollPolicy = {
+        ...policyInput,
+        companyId: cid,
+        version: nextVersion,
+        isConfigured: true,
+        isLegacyDefault: false,
+        updatedAt: nowIso,
+        updatedByUid: actorUid,
+        updatedByName: actorName,
+      };
+
+      const versionRef = doc(db, PAYROLL_POLICY_VERSIONS, `${cid}_v${nextVersion}`);
+      const versionDoc: PayrollPolicyVersion = {
+        id: `${cid}_v${nextVersion}`,
+        companyId: cid,
+        version: nextVersion,
+        effectiveFrom: nextPolicy.effectiveFrom,
+        policy: nextPolicy,
+        changedByUid: actorUid,
+        changedByName: actorName,
+        changeNote: changeNote || '',
+        createdAt: nowIso,
+      };
+
+      const auditRef = doc(collection(db, PAYROLL_AUDIT_LOGS));
+      const auditDoc: PayrollAuditLog = {
+        companyId: cid,
+        action: 'policy_changed',
+        actorUid,
+        actorName,
+        summary: `Payroll policy updated to v${nextVersion} (effective ${nextPolicy.effectiveFrom})`,
+        details: {
+          previousVersion: prevData?.version ?? null,
+          newVersion: nextVersion,
+          effectiveFrom: nextPolicy.effectiveFrom,
+          cycleType: nextPolicy.cycleType,
+          cutoffStartDay: nextPolicy.cutoffStartDay,
+          timezone: nextPolicy.timezone,
+          currency: nextPolicy.currency,
+          changeNote: changeNote || '',
+        },
+        createdAt: nowIso,
+      };
+
+      tx.set(policyRef, this.sanitize(nextPolicy));
+      tx.set(versionRef, this.sanitize(versionDoc));
+      tx.set(auditRef, this.sanitize(auditDoc));
+      return nextPolicy;
+    });
+
+    return saved;
+  }
+
+  async getPayrollPolicyVersions(companyId?: string): Promise<PayrollPolicyVersion[]> {
+    this.ensureAdmin();
+    const cid = String(companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid) return [];
+    const snap = await getDocs(
+      query(collection(db, PAYROLL_POLICY_VERSIONS), where('companyId', '==', cid))
+    );
+    return snap.docs
+      .map(d => ({ id: d.id, ...(d.data() as any) } as PayrollPolicyVersion))
+      .sort((a, b) => (b.version || 0) - (a.version || 0));
+  }
+
+  async getPayrollAuditLogs(companyId?: string): Promise<PayrollAuditLog[]> {
+    this.ensureAdmin();
+    const cid = String(companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid) return [];
+    const snap = await getDocs(
+      query(collection(db, PAYROLL_AUDIT_LOGS), where('companyId', '==', cid))
+    );
+    return snap.docs
+      .map(d => ({ id: d.id, ...(d.data() as any) } as PayrollAuditLog))
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  }
+
+  async getPayrollPeriodSnapshot(periodKey: string, companyId?: string): Promise<PayrollPeriodSnapshot | null> {
+    this.ensureAdmin();
+    const cid = String(companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid || !periodKey) return null;
+    const snap = await getDoc(doc(db, PAYROLL_PERIODS, `${cid}_${periodKey}`));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...(snap.data() as any) } as PayrollPeriodSnapshot;
+  }
+
+  async finalizePayrollPeriod(
+    periodKeyOrSnapshot:
+      | string
+      | (Pick<PayrollPeriodSnapshot, 'companyId' | 'periodKey'> & Record<string, any>),
+    companyId?: string
+  ): Promise<PayrollPeriodSnapshot> {
+    this.ensureAdmin();
+    const periodKey =
+      typeof periodKeyOrSnapshot === 'string' ? periodKeyOrSnapshot : periodKeyOrSnapshot.periodKey;
+    const rawCid =
+      typeof periodKeyOrSnapshot === 'string'
+        ? companyId || this.currentUser?.companyId
+        : periodKeyOrSnapshot.companyId || companyId || this.currentUser?.companyId;
+    const cid = String(rawCid || '').trim().toUpperCase();
+    if (!cid || !periodKey) {
+      throw new Error('Active company ID and periodKey are required to finalize payroll period.');
+    }
+
+    const idToken = await auth.currentUser?.getIdToken(true);
+    if (!idToken) {
+      throw new Error('Authentication required to finalize payroll period.');
+    }
+
+    const resp = await fetch('/api/payroll/periods/finalize', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Firebase-Auth': idToken,
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ companyId: cid, periodKey }),
+    });
+    const payload = await resp.json().catch(() => ({}));
+    if (!resp.ok || !payload?.snapshot) {
+      throw new Error(payload?.error || `Failed to finalize payroll period (${resp.status}).`);
+    }
+    return payload.snapshot as PayrollPeriodSnapshot;
+  }
+
+  async reopenPayrollPeriod(periodKey: string, reason: string, companyId?: string): Promise<void> {
+    this.ensureAdmin();
+    const cid = String(companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid || !periodKey) throw new Error('Company ID and periodKey are required.');
+    const trimmedReason = String(reason || '').trim();
+    if (trimmedReason.length < 3) {
+      throw new Error('A written reason (at least 3 characters) is required to reopen a finalized payroll period.');
+    }
+
+    const idToken = await auth.currentUser?.getIdToken(true);
+    if (!idToken) {
+      throw new Error('Authentication required to reopen payroll period.');
+    }
+
+    const resp = await fetch('/api/payroll/periods/reopen', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Firebase-Auth': idToken,
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ companyId: cid, periodKey, reason: trimmedReason }),
+    });
+    const payload = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(payload?.error || `Failed to reopen payroll period (${resp.status}).`);
+    }
+  }
+
+  async getApprovedLeaveRequestsForCompany(companyId?: string): Promise<ApprovedLeaveEntry[]> {
+    this.ensureAdmin();
+    const cid = String(companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid) return [];
+    const snap = await getDocs(
+      query(
+        collection(db, EMPLOYEE_REQUESTS),
+        where('companyId', '==', cid),
+        where('requestType', '==', 'leave'),
+        where('status', '==', 'approved')
+      )
+    );
+    return snap.docs
+      .map(d => {
+        const data = d.data() as any;
+        if (!data.requesterId || !data.startDate || !data.endDate) return null;
+        const leaveCat = String(data.leaveCategory || '').toLowerCase();
+        const isUnpaid = leaveCat.includes('unpaid') || leaveCat.includes('بدون راتب');
+        return {
+          id: d.id,
+          userId: data.requesterId,
+          startDate: String(data.startDate).slice(0, 10),
+          endDate: String(data.endDate).slice(0, 10),
+          isPaid: !isUnpaid,
+          leaveType: data.leaveCategory || 'leave',
+        } as ApprovedLeaveEntry;
+      })
+      .filter((x): x is ApprovedLeaveEntry => Boolean(x));
+  }
+
+  /**
+   * Loads payroll adjustments for a canonical periodKey (YYYY-MM).
+   * Reads BOTH new safe-ID docs (`${companyId}_${periodKey}_${userId}`) and
+   * legacy `${year}-${month}-${userId}` docs scoped strictly to `companyId`.
+   * New docs take precedence over legacy docs when both exist for the same user.
+   */
+  async getPayrollAdjustmentsForPeriod(
+    period: Pick<PayrollPeriodBounds, 'periodKey' | 'year' | 'monthName'>,
+    companyId?: string
+  ): Promise<Record<string, PayrollAdjustmentInput>> {
+    this.ensureAdmin();
+    const cid = String(companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid) return {};
     const q = query(
       collection(db, PAYROLL_ADJUSTMENTS),
-      where('companyId', '==', companyId),
-      where('year', '==', year),
-      where('month', '==', month)
+      where('companyId', '==', cid),
+      where('year', '==', period.year),
+      where('month', '==', period.monthName)
     );
     const snap = await getDocs(q);
-    const adjustments: Record<string, { otherDeductions: number, reimbursements: number, absentDays: number }> = {};
+    const adjustments: Record<string, PayrollAdjustmentInput> = {};
+    const matchedByPeriodKey = new Set<string>();
+
     snap.docs.forEach(d => {
-      const data = d.data();
+      const data = d.data() as any;
+      if (!data.userId) return;
+      const isCanonical = data.periodKey === period.periodKey;
+      if (matchedByPeriodKey.has(data.userId) && !isCanonical) return;
+      if (isCanonical) matchedByPeriodKey.add(data.userId);
       adjustments[data.userId] = {
         otherDeductions: Number(data.otherDeductions || 0),
         reimbursements: Number(data.reimbursements || 0),
-        absentDays: Number(data.absentDays || 0)
+        additionalEarnings: Number(data.additionalEarnings || 0),
+        absentDays: Number(data.absentDays || 0),
+        approvedOvertimeHours:
+          data.approvedOvertimeHours === undefined || data.approvedOvertimeHours === null
+            ? null
+            : Number(data.approvedOvertimeHours),
+        overtimeAdjustmentHours:
+          data.overtimeAdjustmentHours === undefined || data.overtimeAdjustmentHours === null
+            ? null
+            : Number(data.overtimeAdjustmentHours),
+        overtimeAdjustmentReason:
+          typeof data.overtimeAdjustmentReason === 'string' ? data.overtimeAdjustmentReason : '',
+        unpaidLeaveDays: Number(data.unpaidLeaveDays || 0),
+        notes: data.notes || '',
       };
     });
     return adjustments;
   }
 
-  async savePayrollAdjustment(year: number, month: string, userId: string, otherDeductions: number, reimbursements: number, absentDays: number) {
+  async savePayrollAdjustmentForPeriod(
+    period: Pick<PayrollPeriodBounds, 'periodKey' | 'year' | 'monthName'>,
+    userId: string,
+    input: PayrollAdjustmentInput,
+    companyId?: string
+  ): Promise<void> {
     this.ensureAdmin();
-    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
-    if (!companyId) throw new Error('Active company ID is required to save payroll adjustments.');
-    const docId = `${year}-${month}-${userId}`;
-    await setDoc(doc(db, PAYROLL_ADJUSTMENTS, docId), this.sanitize({
-      companyId,
-      year,
-      month,
+    const cid = String(companyId || this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!cid) throw new Error('Active company ID is required to save payroll adjustments.');
+
+    const periodRef = doc(db, PAYROLL_PERIODS, `${cid}_${period.periodKey}`);
+    const docId = buildPayrollAdjustmentDocId(cid, period.periodKey, userId);
+    const adjRef = doc(db, PAYROLL_ADJUSTMENTS, docId);
+    const auditRef = doc(collection(db, PAYROLL_AUDIT_LOGS));
+    const actorUid = this.currentUser?.id || '';
+    const actorName = this.currentUser?.name || this.currentUser?.email || 'Admin';
+    const nowIso = new Date().toISOString();
+
+    const record: Omit<PayrollAdjustmentRecord, 'id'> = {
+      companyId: cid,
+      periodKey: period.periodKey,
+      year: period.year,
+      month: period.monthName,
       userId,
-      otherDeductions: Number(otherDeductions),
-      reimbursements: Number(reimbursements),
-      absentDays: Number(absentDays),
-      updatedAt: serverTimestamp()
-    }), { merge: true });
+      otherDeductions: Number(input.otherDeductions || 0),
+      reimbursements: Number(input.reimbursements || 0),
+      additionalEarnings: Number(input.additionalEarnings || 0),
+      absentDays: Number(input.absentDays || 0),
+      approvedOvertimeHours:
+        input.approvedOvertimeHours === undefined || input.approvedOvertimeHours === null
+          ? null
+          : Number(input.approvedOvertimeHours),
+      overtimeAdjustmentHours:
+        input.overtimeAdjustmentHours === undefined || input.overtimeAdjustmentHours === null
+          ? null
+          : Number(input.overtimeAdjustmentHours),
+      overtimeAdjustmentReason: String(input.overtimeAdjustmentReason || '').trim(),
+      unpaidLeaveDays: Number(input.unpaidLeaveDays || 0),
+      notes: input.notes || '',
+      updatedAt: nowIso,
+      updatedByUid: actorUid,
+    };
+
+    await runTransaction(db, async (tx) => {
+      const periodSnap = await tx.get(periodRef);
+      if (periodSnap.exists() && (periodSnap.data() as any).status === 'finalized') {
+        throw new Error(`Payroll period ${period.periodKey} is finalized. Reopen it before editing adjustments.`);
+      }
+      tx.set(adjRef, this.sanitize(record), { merge: true });
+      tx.set(auditRef, this.sanitize({
+        companyId: cid,
+        action: 'adjustment_saved',
+        periodKey: period.periodKey,
+        actorUid,
+        actorName,
+        summary: `Updated payroll adjustment for user ${userId} in ${period.periodKey}`,
+        details: {
+          userId,
+          otherDeductions: record.otherDeductions,
+          reimbursements: record.reimbursements,
+          additionalEarnings: record.additionalEarnings,
+          absentDays: record.absentDays,
+          approvedOvertimeHours: record.approvedOvertimeHours,
+          overtimeAdjustmentHours: record.overtimeAdjustmentHours,
+          overtimeAdjustmentReason: record.overtimeAdjustmentReason,
+          unpaidLeaveDays: record.unpaidLeaveDays,
+        },
+        createdAt: nowIso,
+      }));
+    });
+  }
+
+  async getPayrollAdjustments(year: number, month: string): Promise<Record<string, { otherDeductions: number, reimbursements: number, absentDays: number }>> {
+    const pk = monthNameToPeriodKey(year, month) || `${year}-01`;
+    const res = await this.getPayrollAdjustmentsForPeriod({ periodKey: pk, year, monthName: month });
+    const out: Record<string, { otherDeductions: number, reimbursements: number, absentDays: number }> = {};
+    for (const [uid, adj] of Object.entries(res)) {
+      out[uid] = {
+        otherDeductions: adj.otherDeductions,
+        reimbursements: adj.reimbursements,
+        absentDays: adj.absentDays,
+      };
+    }
+    return out;
+  }
+
+  async savePayrollAdjustment(year: number, month: string, userId: string, otherDeductions: number, reimbursements: number, absentDays: number) {
+    const pk = monthNameToPeriodKey(year, month) || `${year}-01`;
+    await this.savePayrollAdjustmentForPeriod(
+      { periodKey: pk, year, monthName: month },
+      userId,
+      { otherDeductions, reimbursements, absentDays }
+    );
   }
 
   async resetAllSystemData(): Promise<void> {
@@ -4941,8 +5306,9 @@ service cloud.firestore {
     function sensitiveUserFields() {
       return [
         'grossSalary', 'basicSalary', 'housingAllowance', 'otherAllowances',
-        'fixedDeductions', 'standardHours', 'disableOvertime', 'disableDeductions',
+        'fixedDeductions', 'standardHours', 'disableOvertime', 'overtimeEligible', 'disableDeductions',
         'iqamaNumber', 'bankCode', 'ibanNumber', 'mobileNumber', 'joiningDate',
+        'leavingDate', 'contractualMonthlyHours', 'contractualDailyHours', 'standardHoursUnit',
         'isOnLeave', 'leaveStartDate', 'leaveEndDate'
       ];
     }
@@ -4956,8 +5322,9 @@ service cloud.firestore {
         data.keys().hasOnly([
           'userId', 'companyId',
           'grossSalary', 'basicSalary', 'housingAllowance', 'otherAllowances',
-          'fixedDeductions', 'standardHours', 'disableOvertime', 'disableDeductions',
+          'fixedDeductions', 'standardHours', 'disableOvertime', 'overtimeEligible', 'disableDeductions',
           'iqamaNumber', 'bankCode', 'ibanNumber', 'mobileNumber', 'joiningDate',
+          'leavingDate', 'contractualMonthlyHours', 'contractualDailyHours', 'standardHoursUnit',
           'isOnLeave', 'leaveStartDate', 'leaveEndDate', 'updatedAt'
         ]) &&
         data.userId == id &&
@@ -4968,7 +5335,11 @@ service cloud.firestore {
         (!('otherAllowances' in data) || (data.otherAllowances is number && data.otherAllowances >= 0)) &&
         (!('fixedDeductions' in data) || (data.fixedDeductions is number && data.fixedDeductions >= 0)) &&
         (!('standardHours' in data) || (data.standardHours is number && data.standardHours >= 0 && data.standardHours <= 744)) &&
+        (!('contractualMonthlyHours' in data) || data.contractualMonthlyHours == null || (data.contractualMonthlyHours is number && data.contractualMonthlyHours >= 0 && data.contractualMonthlyHours <= 744)) &&
+        (!('contractualDailyHours' in data) || data.contractualDailyHours == null || (data.contractualDailyHours is number && data.contractualDailyHours >= 0 && data.contractualDailyHours <= 24)) &&
+        (!('standardHoursUnit' in data) || data.standardHoursUnit == null || data.standardHoursUnit in ['daily', 'monthly', 'unknown']) &&
         (!('disableOvertime' in data) || data.disableOvertime is bool) &&
+        (!('overtimeEligible' in data) || data.overtimeEligible == null || data.overtimeEligible is bool) &&
         (!('disableDeductions' in data) || data.disableDeductions is bool) &&
         (!('isOnLeave' in data) || data.isOnLeave is bool) &&
         (!('iqamaNumber' in data) || data.iqamaNumber == null || (data.iqamaNumber is string && data.iqamaNumber.size() <= 32)) &&
@@ -4976,6 +5347,7 @@ service cloud.firestore {
         (!('ibanNumber' in data) || data.ibanNumber == null || (data.ibanNumber is string && data.ibanNumber.size() <= 40)) &&
         (!('mobileNumber' in data) || data.mobileNumber == null || (data.mobileNumber is string && data.mobileNumber.size() <= 40)) &&
         (!('joiningDate' in data) || data.joiningDate == null || (data.joiningDate is string && data.joiningDate.size() <= 20)) &&
+        (!('leavingDate' in data) || data.leavingDate == null || (data.leavingDate is string && data.leavingDate.size() <= 20)) &&
         (!('leaveStartDate' in data) || data.leaveStartDate == null || (data.leaveStartDate is string && data.leaveStartDate.size() <= 20)) &&
         (!('leaveEndDate' in data) || data.leaveEndDate == null || (data.leaveEndDate is string && data.leaveEndDate.size() <= 20));
     }
@@ -5696,7 +6068,29 @@ service cloud.firestore {
       allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
-    // PAYROLL ADJUSTMENTS — strictly company-admin only and isolated by companyId
+    function legacyMonthToNum(m) {
+      return m == 'January' ? '01' : m == 'February' ? '02' : m == 'March' ? '03' :
+             m == 'April' ? '04' : m == 'May' ? '05' : m == 'June' ? '06' :
+             m == 'July' ? '07' : m == 'August' ? '08' : m == 'September' ? '09' :
+             m == 'October' ? '10' : m == 'November' ? '11' : m == 'December' ? '12' : '';
+    }
+
+    function effectiveAdjPeriodKey(data) {
+      return ('periodKey' in data && data.periodKey is string && data.periodKey.size() == 7)
+        ? data.periodKey
+        : (('year' in data && data.year is int && 'month' in data && data.month is string && legacyMonthToNum(data.month) != '')
+          ? string(data.year) + '-' + legacyMonthToNum(data.month)
+          : '');
+    }
+
+    function isPayrollPeriodFinalized(cid, pk) {
+      return cid is string && cid.size() > 0 &&
+        pk is string && pk.size() > 0 &&
+        exists(/databases/$(database)/documents/payroll_periods/$(cid + '_' + pk)) &&
+        get(/databases/$(database)/documents/payroll_periods/$(cid + '_' + pk)).data.status == 'finalized';
+    }
+
+    // PAYROLL ADJUSTMENTS — strictly company-admin only, isolated by companyId, and locked when period is finalized
     match /payroll_adjustments/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
@@ -5707,16 +6101,87 @@ service cloud.firestore {
       allow create: if isValidId(id) &&
         isValidCompanyId(request.resource.data.companyId) &&
         isCompanyAdmin(request.resource.data.companyId) &&
-        request.resource.data.keys().hasAll(['companyId', 'userId', 'year', 'month']);
+        request.resource.data.keys().hasAll(['companyId', 'userId', 'year', 'month']) &&
+        effectiveAdjPeriodKey(request.resource.data) != '' &&
+        !isPayrollPeriodFinalized(request.resource.data.companyId, effectiveAdjPeriodKey(request.resource.data));
       allow update: if isValidId(id) &&
         isValidCompanyId(request.resource.data.companyId) &&
         isCompanyAdmin(resource.data.companyId) &&
+        !isPayrollPeriodFinalized(resource.data.companyId, effectiveAdjPeriodKey(resource.data)) &&
+        !isPayrollPeriodFinalized(request.resource.data.companyId, effectiveAdjPeriodKey(request.resource.data)) &&
         (
           request.resource.data.companyId == resource.data.companyId ||
           (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId)) ||
           isSuperAdmin()
         );
-      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
+      allow delete: if isValidId(id) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        !isPayrollPeriodFinalized(resource.data.companyId, effectiveAdjPeriodKey(resource.data));
+    }
+
+    // PAYROLL POLICIES — strictly company-admin only and isolated by companyId
+    match /payroll_policies/{companyId} {
+      allow get: if isValidCompanyId(companyId) && isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isValidCompanyId(companyId) &&
+        isCompanyAdmin(companyId) &&
+        request.resource.data.companyId == companyId &&
+        request.resource.data.keys().hasAll(['companyId', 'version', 'effectiveFrom', 'cycleType', 'timezone', 'currency']);
+      allow update: if isValidCompanyId(companyId) &&
+        isCompanyAdmin(companyId) &&
+        request.resource.data.companyId == resource.data.companyId &&
+        request.resource.data.companyId == companyId;
+      allow delete: if false;
+    }
+
+    // PAYROLL POLICY VERSIONS — immutable company-admin version history
+    match /payroll_policy_versions/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || (resource != null && isCompanyAdmin(resource.data.companyId))
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        request.resource.data.changedByUid == request.auth.uid &&
+        request.resource.data.keys().hasAll(['companyId', 'version', 'effectiveFrom', 'policy', 'changedByUid', 'changedByName', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    // PAYROLL PERIOD SNAPSHOTS — read-only to company admins; writes exclusively via trusted server Admin SDK
+    match /payroll_periods/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource == null && callerExists() && isActiveData(callerData()) && callerData().role == 'admin') ||
+        (resource != null && isCompanyAdmin(resource.data.companyId))
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create, update, delete: if false;
+    }
+
+    // PAYROLL AUDIT LOGS — immutable company-admin audit trail (period_finalized/reopened are server-only)
+    match /payroll_audit_logs/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || (resource != null && isCompanyAdmin(resource.data.companyId))
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.action in ['policy_changed', 'adjustment_saved'] &&
+        request.resource.data.keys().hasAll(['companyId', 'action', 'actorUid', 'actorName', 'summary', 'details', 'createdAt']);
+      allow update, delete: if false;
     }
 
     // COMPANIES — single-doc get allowed for pre-auth login/signup verification; bulk list blocked

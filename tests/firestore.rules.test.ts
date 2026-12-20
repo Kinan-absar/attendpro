@@ -988,7 +988,27 @@ describe('TeamFlow Firestore Security & Company Isolation', () => {
     await assertSucceeds(updateDoc(doc(adminA, 'employee_private', 'empA1'), {
       grossSalary: 6500,
       basicSalary: 4500,
+      overtimeEligible: true,
       updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(adminA, 'employee_private', 'empA1'), {
+      overtimeEligible: false,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(adminA, 'employee_private', 'empA1'), {
+      overtimeEligible: null,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(adminA, 'employee_private', 'empA1'), {
+      overtimeEligible: 'yes',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(empA, 'employee_private', 'empA1'), {
+      overtimeEligible: true,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(adminA, 'users', 'empA1'), {
+      overtimeEligible: true,
     }));
     await assertFails(getDoc(doc(adminA, 'employee_private', 'empB1')));
     await assertFails(getDocs(query(collection(adminA, 'employee_private'), where('companyId', '==', 'COMPB'))));
@@ -1347,6 +1367,142 @@ describe('TeamFlow Firestore Security & Company Isolation', () => {
     }));
     await assertFails(getDoc(doc(otherDb, 'users', uid)));
     await assertFails(getDoc(doc(otherDb, 'subscriptions', cid)));
+  });
+
+  // 17. Payroll period locks on adjustments, server-only period snapshots, and restricted audit logs
+  it('17. Locks payroll_adjustments on finalized periods (canonical + legacy) and blocks direct client payroll_periods writes', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'payroll_periods', 'COMPA_2026-06'), {
+        id: 'COMPA_2026-06',
+        companyId: 'COMPA',
+        periodKey: '2026-06',
+        period: { periodKey: '2026-06', startDate: '2026-06-01', endDate: '2026-06-30' },
+        status: 'finalized',
+        policyVersion: 1,
+        policySnapshot: { currency: 'USD' },
+        totals: { totalNetPayable: 1000 },
+        employees: [],
+      });
+      await setDoc(doc(db, 'payroll_periods', 'COMPA_2026-05'), {
+        id: 'COMPA_2026-05',
+        companyId: 'COMPA',
+        periodKey: '2026-05',
+        period: { periodKey: '2026-05', startDate: '2026-05-01', endDate: '2026-05-31' },
+        status: 'reopened',
+        policyVersion: 1,
+        policySnapshot: { currency: 'USD' },
+        totals: { totalNetPayable: 1000 },
+        employees: [],
+      });
+      await setDoc(doc(db, 'payroll_adjustments', 'COMPA_2026-06_empA1'), {
+        companyId: 'COMPA',
+        periodKey: '2026-06',
+        year: 2026,
+        month: 'June',
+        userId: 'empA1',
+        otherDeductions: 0,
+      });
+      await setDoc(doc(db, 'payroll_adjustments', 'legacy_2026_June_empA2'), {
+        companyId: 'COMPA',
+        year: 2026,
+        month: 'June',
+        userId: 'empA2',
+        otherDeductions: 0,
+      });
+    });
+
+    const adminADb = makeCtx('adminA', { email: 'admin-a@compa.test' }).firestore();
+    const adminBDb = makeCtx('adminB', { email: 'admin-b@compb.test' }).firestore();
+    const empADb = makeCtx('empA1', { email: 'emp-a1@compa.test' }).firestore();
+
+    // Direct client writes on payroll_periods MUST fail even for own company admin
+    await assertFails(setDoc(doc(adminADb, 'payroll_periods', 'COMPA_2026-07'), {
+      companyId: 'COMPA',
+      periodKey: '2026-07',
+      period: {},
+      status: 'finalized',
+      policyVersion: 1,
+      policySnapshot: {},
+      totals: { totalNetPayable: 999999 },
+      employees: [],
+    }));
+    await assertFails(updateDoc(doc(adminADb, 'payroll_periods', 'COMPA_2026-06'), { status: 'reopened' }));
+    await assertFails(deleteDoc(doc(adminADb, 'payroll_periods', 'COMPA_2026-06')));
+
+    // Finalized canonical adjustment cannot be created, updated, or deleted
+    await assertFails(setDoc(doc(adminADb, 'payroll_adjustments', 'COMPA_2026-06_empA3'), {
+      companyId: 'COMPA',
+      periodKey: '2026-06',
+      year: 2026,
+      month: 'June',
+      userId: 'empA3',
+    }));
+    await assertFails(updateDoc(doc(adminADb, 'payroll_adjustments', 'COMPA_2026-06_empA1'), { otherDeductions: 500 }));
+    await assertFails(deleteDoc(doc(adminADb, 'payroll_adjustments', 'COMPA_2026-06_empA1')));
+
+    // Finalized legacy adjustment (no periodKey, year+month only) is also blocked!
+    await assertFails(updateDoc(doc(adminADb, 'payroll_adjustments', 'legacy_2026_June_empA2'), { otherDeductions: 250 }));
+    await assertFails(deleteDoc(doc(adminADb, 'payroll_adjustments', 'legacy_2026_June_empA2')));
+
+    // Reopened/unfinalized adjustment allowed for own company admin, blocked for cross-company & employee
+    await assertSucceeds(setDoc(doc(adminADb, 'payroll_adjustments', 'COMPA_2026-05_empA1'), {
+      companyId: 'COMPA',
+      periodKey: '2026-05',
+      year: 2026,
+      month: 'May',
+      userId: 'empA1',
+      otherDeductions: 50,
+    }));
+    await assertFails(setDoc(doc(adminBDb, 'payroll_adjustments', 'COMPA_2026-05_empA9'), {
+      companyId: 'COMPA',
+      periodKey: '2026-05',
+      year: 2026,
+      month: 'May',
+      userId: 'empA9',
+    }));
+    await assertFails(setDoc(doc(empADb, 'payroll_adjustments', 'COMPA_2026-05_empA1'), {
+      companyId: 'COMPA',
+      periodKey: '2026-05',
+      year: 2026,
+      month: 'May',
+      userId: 'empA1',
+    }));
+
+    // Client cannot move a reopened adjustment into a finalized period
+    await assertFails(updateDoc(doc(adminADb, 'payroll_adjustments', 'COMPA_2026-05_empA1'), {
+      periodKey: '2026-06',
+      month: 'June',
+    }));
+
+    // Audit logs: client cannot forge period_finalized/period_reopened, can create adjustment_saved
+    await assertFails(setDoc(doc(adminADb, 'payroll_audit_logs', 'fake_fin'), {
+      companyId: 'COMPA',
+      action: 'period_finalized',
+      actorUid: 'adminA',
+      actorName: 'Admin A',
+      summary: 'Forged',
+      details: {},
+      createdAt: new Date().toISOString(),
+    }));
+    await assertFails(setDoc(doc(adminADb, 'payroll_audit_logs', 'fake_reopen'), {
+      companyId: 'COMPA',
+      action: 'period_reopened',
+      actorUid: 'adminA',
+      actorName: 'Admin A',
+      summary: 'Forged',
+      details: {},
+      createdAt: new Date().toISOString(),
+    }));
+    await assertSucceeds(setDoc(doc(adminADb, 'payroll_audit_logs', 'valid_adj'), {
+      companyId: 'COMPA',
+      action: 'adjustment_saved',
+      actorUid: 'adminA',
+      actorName: 'Admin A',
+      summary: 'Updated adjustment',
+      details: {},
+      createdAt: new Date().toISOString(),
+    }));
   });
 
 });

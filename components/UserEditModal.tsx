@@ -285,13 +285,36 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('grossSalarySR')}</label>
-                <input type="number" value={editingUser.grossSalary || ''} onChange={(e) => setEditingUser({ ...editingUser, grossSalary: parseFloat(e.target.value) || 0 })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="number" min="0" step="0.01" value={editingUser.grossSalary || ''} onChange={(e) => setEditingUser({ ...editingUser, grossSalary: parseFloat(e.target.value) || 0 })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('targetMonthlyHours')}</label>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">Fixed Monthly Deductions</label>
+                <input type="number" min="0" step="0.01" value={editingUser.fixedDeductions ?? ''} onChange={(e) => setEditingUser({ ...editingUser, fixedDeductions: parseFloat(e.target.value) || 0 })} placeholder="0.00" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">Contractual Monthly Hours Override</label>
+                <input type="number" min="0" max="744" step="0.5" value={editingUser.contractualMonthlyHours ?? ''} onChange={(e) => setEditingUser({ ...editingUser, contractualMonthlyHours: e.target.value === '' ? undefined : parseFloat(e.target.value) || 0 })} placeholder={t('globalDefaultPlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">Contractual Daily Hours Override</label>
+                <input type="number" min="0" max="24" step="0.5" value={editingUser.contractualDailyHours ?? ''} onChange={(e) => setEditingUser({ ...editingUser, contractualDailyHours: e.target.value === '' ? undefined : parseFloat(e.target.value) || 0 })} placeholder="8" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('targetMonthlyHours')} (Legacy)</label>
                 <input type="number" value={editingUser.standardHours || ''} onChange={(e) => setEditingUser({ ...editingUser, standardHours: parseFloat(e.target.value) || 0 })} placeholder={t('globalDefaultPlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">Leaving / Last Working Date</label>
+                <input type="date" value={editingUser.leavingDate || ''} onChange={(e) => setEditingUser({ ...editingUser, leavingDate: e.target.value || undefined })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+              </div>
             </div>
+
+            {Number(editingUser.grossSalary || 0) > 0 && !(Number(editingUser.basicSalary || 0) > 0) && (
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] font-semibold text-amber-900 flex items-start gap-2">
+                <i className="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 shrink-0"></i>
+                <span>Actual Basic Salary is not set. TeamFlow never estimates Basic Salary as Gross / 1.35 — enter the actual Basic Salary below to enable basic-based overtime formulas.</span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
@@ -320,6 +343,50 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                   <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all duration-300 shadow-sm ${editingUser.disableDeductions ? 'start-7' : 'start-1'}`}></div>
                 </button>
               </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-start">
+                  <p className="text-xs font-black text-slate-900">{t('overtimeEligibility')}</p>
+                  <p className="text-[10px] font-semibold text-slate-400">{t('overtimeEligibilitySub')}</p>
+                </div>
+                <select
+                  aria-label={t('overtimeEligibility')}
+                  value={
+                    editingUser.overtimeEligible === true
+                      ? 'eligible'
+                      : editingUser.overtimeEligible === false
+                        ? 'ineligible'
+                        : 'default'
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === 'eligible') {
+                      setEditingUser({ ...editingUser, overtimeEligible: true });
+                    } else if (val === 'ineligible') {
+                      setEditingUser({ ...editingUser, overtimeEligible: false });
+                    } else {
+                      // Preserve undefined if already unset so existing employees stay untouched;
+                      // write null only when explicitly clearing a previously saved boolean override.
+                      setEditingUser({
+                        ...editingUser,
+                        overtimeEligible: typeof editingUser.overtimeEligible === 'boolean' ? null : undefined,
+                      });
+                    }
+                  }}
+                  className="px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold text-xs text-slate-700 focus:ring-2 focus:ring-brand/25 outline-none shrink-0"
+                >
+                  <option value="default">{t('overtimeEligibilityDefault')}</option>
+                  <option value="eligible">{t('overtimeEligibilityYes')}</option>
+                  <option value="ineligible">{t('overtimeEligibilityNo')}</option>
+                </select>
+              </div>
+              {typeof editingUser.overtimeEligible === 'boolean' && (
+                <p className="text-[10px] font-semibold text-amber-700 text-start">
+                  {t('overtimeEligibilityOverridesLegacy')}
+                </p>
+              )}
             </div>
 
             {/* SUSPEND ACCESS TOGGLE */}
@@ -390,13 +457,13 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
             </div>
           </div>
 
-          {/* SECTION 4: WPS / MUDAD BANKING */}
+          {/* SECTION 4: BANKING & PAYROLL DETAILS */}
           <div className="space-y-3">
             <h3 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest border-b border-emerald-50 pb-2 flex items-center gap-2 text-start">
               <i className="fa-solid fa-building-columns text-xs"></i>
-              <span>{t('wpsMudadBankingInfo')}</span>
+              <span>{t('payrollBankingInfo')}</span>
             </h3>
-            <p className="text-[10px] font-semibold text-slate-400 -mt-2 text-start">{t('wpsSub')}</p>
+            <p className="text-[10px] font-semibold text-slate-400 -mt-2 text-start">{t('payrollBankingSub')}</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">
@@ -487,15 +554,6 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                 />
               </div>
             </div>
-
-            {(editingUser.iqamaNumber || editingUser.bankCode || editingUser.ibanNumber) && (
-              <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 animate-fadeIn">
-                <p className="text-[10px] font-black text-emerald-600 uppercase tracking-wider mb-1.5 text-start">{t('wpsFilePreview')}</p>
-                <code className="text-[10px] font-mono text-emerald-900 break-all block text-start" dir="ltr">
-                  {editingUser.iqamaNumber || '??????????'},{editingUser.bankCode || '????'},{editingUser.ibanNumber || 'SA????????????????????????'},{(editingUser.basicSalary || 0).toFixed(2)},{(editingUser.housingAllowance || 0).toFixed(2)},{(editingUser.otherAllowances || 0).toFixed(2)},0.00,{((editingUser.basicSalary || 0) + (editingUser.housingAllowance || 0) + (editingUser.otherAllowances || 0)).toFixed(2)}
-                </code>
-              </div>
-            )}
           </div>
         </div>
 

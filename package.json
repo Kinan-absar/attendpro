@@ -9,7 +9,7 @@
     "lint": "tsc --noEmit",
     "start": "node dist-server/server.cjs",
     "preview": "vite preview",
-    "test": "tsx --test tests/workflows.test.ts tests/employeeExcel.test.ts tests/notifications.test.ts tests/securityHardening.test.ts tests/saas.test.ts"
+    "test": "tsx --test tests/workflows.test.ts tests/employeeExcel.test.ts tests/notifications.test.ts tests/securityHardening.test.ts tests/saas.test.ts tests/payroll.test.ts"
   },
   "dependencies": {
     "@google/genai": "^1.40.0",

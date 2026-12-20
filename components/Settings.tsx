@@ -479,11 +479,11 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
               </div>
             </div>
 
-            {/* Saudi WPS Banking details */}
+            {/* Banking & Payroll details */}
             <div className="border-t border-slate-100 pt-6 space-y-4">
               <h3 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest flex items-center gap-2">
                 <i className="fa-solid fa-building-columns"></i>
-                <span>{t('saudiWpsMudadBankingDetails')}</span>
+                <span>{t('bankingPayrollDetails')}</span>
               </h3>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -954,6 +954,34 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         </div>
 
       </div>
+
+      {/* PAYROLL POLICY QUICK LINK (Admin Only) */}
+      {user.role === 'admin' && (
+        <div className="mt-8 p-6 bg-white border border-slate-200 rounded-[2rem] flex flex-col md:flex-row md:items-center justify-between gap-4 text-start shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center shrink-0">
+              <i className="fa-solid fa-scale-balanced"></i>
+            </div>
+            <div>
+              <h2 className="text-base font-black text-slate-900">
+                {isRtl ? 'إعدادات سياسة الرواتب' : 'Payroll Policy Settings'}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {isRtl
+                  ? 'اضبط دورة الرواتب، أيام العمل، قاسم الساعة واليوم، الغياب، والعمل الإضافي لكل شركة بشكل مستقل.'
+                  : 'Configure payroll cycle, working days, hourly/daily rate divisors, absence rules, and overtime per company.'}
+              </p>
+            </div>
+          </div>
+          <a
+            href="#/admin/payroll-settings"
+            className="px-5 py-2.5 bg-brand text-white text-xs font-black rounded-xl hover:bg-brand-hover transition-all whitespace-nowrap self-start md:self-auto inline-flex items-center gap-2"
+          >
+            <i className="fa-solid fa-sliders"></i>
+            <span>{isRtl ? 'فتح سياسة الرواتب' : 'Open Payroll Policy'}</span>
+          </a>
+        </div>
+      )}
 
       {/* DANGER ZONE (Admin Only) */}
       {user.role === 'admin' && (

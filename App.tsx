@@ -6,6 +6,7 @@ import { AppNotification, AttendanceRecord, SubscriptionRecord, User } from './t
 import Dashboard from './components/Dashboard';
 import History from './components/History';
 import AdminReports from './components/AdminReports';
+import AdminPayrollSettings from './components/AdminPayrollSettings';
 import Login from './components/Login';
 import ActiveEmployees from './components/ActiveEmployees';
 import AdminLocationSettings from './components/AdminLocationSettings';
@@ -119,6 +120,7 @@ const Navigation = ({
 
   if (user.role === 'admin') {
     links.push({ path: '/admin', label: t('navReports'), icon: 'fa-chart-pie' });
+    links.push({ path: '/admin/payroll-settings', label: isRtl ? 'سياسة الرواتب' : 'Payroll Policy', icon: 'fa-scale-balanced' });
     links.push({ path: '/admin/logs-export', label: t('navLogExport'), icon: 'fa-file-export' });
     links.push({ path: '/admin/active', label: t('navActive'), icon: 'fa-user-clock' });
     links.push({ path: '/admin/broadcasts', label: t('navNotices'), icon: 'fa-bullhorn' });
@@ -871,6 +873,7 @@ const App: React.FC = () => {
               {user.role === 'admin' && (
                 <>
                   <Route path="/admin" element={<AdminReports />} />
+                  <Route path="/admin/payroll-settings" element={<AdminPayrollSettings currentUser={user} />} />
                   <Route path="/admin/logs-export" element={<AdminLogExport />} />
                   <Route path="/admin/active" element={<ActiveEmployees />} />
                   <Route path="/admin/location" element={<AdminLocationSettings />} />

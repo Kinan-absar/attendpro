@@ -542,6 +542,63 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["action", "actorUid", "actorType", "createdAt"]
+    },
+    "PayrollPolicy": {
+      "title": "PayrollPolicy",
+      "description": "Company-specific payroll cycle, working hours, salary divisor, absence, and overtime configuration stored at payroll_policies/{companyId}.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "version": { "type": "number" },
+        "effectiveFrom": { "type": "string" },
+        "isConfigured": { "type": "boolean" },
+        "cycleType": { "type": "string", "enum": ["calendar_month", "custom_cutoff"] },
+        "cutoffStartDay": { "type": "number" },
+        "timezone": { "type": "string" },
+        "currency": { "type": "string" }
+      },
+      "required": ["companyId", "version", "effectiveFrom", "cycleType", "timezone", "currency"]
+    },
+    "PayrollPolicyVersion": {
+      "title": "PayrollPolicyVersion",
+      "description": "Immutable historical version snapshot of a company payroll policy.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "version": { "type": "number" },
+        "effectiveFrom": { "type": "string" },
+        "changedByUid": { "type": "string" },
+        "changedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "version", "effectiveFrom", "policy", "changedByUid", "changedByName", "createdAt"]
+    },
+    "PayrollPeriodSnapshot": {
+      "title": "PayrollPeriodSnapshot",
+      "description": "Immutable snapshot of a finalized or reopened payroll period stored at payroll_periods/{companyId}_{periodKey}.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "periodKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "finalized", "reopened"] },
+        "policyVersion": { "type": "number" }
+      },
+      "required": ["companyId", "periodKey", "period", "status", "policyVersion", "policySnapshot", "totals", "employees"]
+    },
+    "PayrollAuditLog": {
+      "title": "PayrollAuditLog",
+      "description": "Immutable company-admin audit log for payroll policy changes, adjustments, period finalizations, and reopens.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "enum": ["policy_changed", "adjustment_saved", "period_finalized", "period_reopened"] },
+        "periodKey": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "action", "actorUid", "actorName", "summary", "details", "createdAt"]
     }
   },
   "firestore": {
@@ -555,6 +612,10 @@
     "holidays/{holidayId}": { "schema": "Holiday", "description": "Company-isolated holidays." },
     "broadcasts/{broadcastId}": { "schema": "Broadcast", "description": "Company-isolated announcements." },
     "payroll_adjustments/{adjustmentId}": { "schema": "PayrollAdjustment", "description": "Company-isolated admin-only payroll adjustments." },
+    "payroll_policies/{companyId}": { "schema": "PayrollPolicy", "description": "Company-isolated admin-only active payroll policy." },
+    "payroll_policy_versions/{versionId}": { "schema": "PayrollPolicyVersion", "description": "Immutable versioned payroll policy history." },
+    "payroll_periods/{periodId}": { "schema": "PayrollPeriodSnapshot", "description": "Immutable finalized payroll period snapshots per company and periodKey." },
+    "payroll_audit_logs/{logId}": { "schema": "PayrollAuditLog", "description": "Immutable company-admin payroll audit logs." },
     "approval_workflows/{workflowId}": { "schema": "ApprovalWorkflow", "description": "Company-isolated approval workflows." },
     "employee_requests/{requestId}": { "schema": "EmployeeRequest", "description": "Company-isolated employee request submissions and approvals." },
     "material_requests/{requestId}": { "schema": "MaterialRequest", "description": "Company-isolated material requisition submissions and approvals." },

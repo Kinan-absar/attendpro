@@ -173,7 +173,46 @@ const AdminShiftManagement: React.FC = () => {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ms-1 text-start">{isRtl ? 'استراحة غير مدفوعة (دقيقة)' : 'Unpaid Break (min)'}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={240}
+                    value={editingShift.unpaidBreakMinutes ?? 0}
+                    onChange={(e) => setEditingShift({ ...editingShift, unpaidBreakMinutes: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ms-1 text-start">{isRtl ? 'استراحة مدفوعة (دقيقة)' : 'Paid Break (min)'}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={240}
+                    value={editingShift.paidBreakMinutes ?? 0}
+                    onChange={(e) => setEditingShift({ ...editingShift, paidBreakMinutes: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg font-mono text-sm"
+                  />
+                </div>
+              </div>
+
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4">
+                 <div className="flex items-center justify-between gap-3">
+                    <div className="text-start">
+                      <p className="text-xs font-black text-slate-900 uppercase">{isRtl ? 'وردية ليلية تعبر منتصف الليل' : 'Overnight Shift (Crosses Midnight)'}</p>
+                      <p className="text-[10px] font-semibold text-slate-400">{isRtl ? 'يحسب المدة الصحيحة للورديات الليلية' : 'Computes accurate hours across midnight boundaries'}</p>
+                    </div>
+                    <button 
+                      type="button"
+                      onClick={() => setEditingShift({ ...editingShift, crossesMidnight: !editingShift.crossesMidnight })}
+                      className={`w-12 h-6 rounded-full relative transition-all duration-300 shrink-0 ${editingShift.crossesMidnight ? 'bg-brand' : 'bg-slate-300'}`}
+                    >
+                      <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all duration-300 shadow-sm ${editingShift.crossesMidnight ? 'start-7' : 'start-1'}`}></div>
+                    </button>
+                 </div>
+                 <div className="h-px bg-slate-200/80"></div>
                  <div className="flex items-center justify-between gap-3">
                     <div className="text-start">
                       <p className="text-xs font-black text-slate-900 uppercase">{t('disableMidnightAutoClose')}</p>

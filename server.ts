@@ -22,6 +22,7 @@ import {
 import { PayPalRestClient, type PayPalClientLike } from './server/paypalClient.js';
 import { SaasService, type AuthAdminLike } from './server/saasService.js';
 import { createSaasRouter } from './server/saasRoutes.js';
+import { createPayrollRouter } from './server/payrollRoutes.js';
 import type {
   ApprovalRole,
   BaseRequestRecord,
@@ -1162,6 +1163,16 @@ Data (Durations in minutes): ${JSON.stringify(historySummary)}`,
       verifyBearerUser: (req, res) => verifyBearerUser(req, res, tokenVerifier),
       tryVerifyBearerUser,
       resolveOrigin: (req) => resolveTrustedOrigin(req, originOverrides),
+      platformOwnerUids: options?.platformOwnerUids,
+      platformOwnerEmail: options?.platformOwnerEmail,
+    })
+  );
+
+  app.use(
+    '/api/payroll',
+    createPayrollRouter({
+      db: activeDb,
+      verifyBearerUser: (req, res) => verifyBearerUser(req, res, tokenVerifier),
       platformOwnerUids: options?.platformOwnerUids,
       platformOwnerEmail: options?.platformOwnerEmail,
     })

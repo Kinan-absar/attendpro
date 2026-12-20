@@ -166,8 +166,9 @@ service cloud.firestore {
     function sensitiveUserFields() {
       return [
         'grossSalary', 'basicSalary', 'housingAllowance', 'otherAllowances',
-        'fixedDeductions', 'standardHours', 'disableOvertime', 'disableDeductions',
+        'fixedDeductions', 'standardHours', 'disableOvertime', 'overtimeEligible', 'disableDeductions',
         'iqamaNumber', 'bankCode', 'ibanNumber', 'mobileNumber', 'joiningDate',
+        'leavingDate', 'contractualMonthlyHours', 'contractualDailyHours', 'standardHoursUnit',
         'isOnLeave', 'leaveStartDate', 'leaveEndDate'
       ];
     }
@@ -181,8 +182,9 @@ service cloud.firestore {
         data.keys().hasOnly([
           'userId', 'companyId',
           'grossSalary', 'basicSalary', 'housingAllowance', 'otherAllowances',
-          'fixedDeductions', 'standardHours', 'disableOvertime', 'disableDeductions',
+          'fixedDeductions', 'standardHours', 'disableOvertime', 'overtimeEligible', 'disableDeductions',
           'iqamaNumber', 'bankCode', 'ibanNumber', 'mobileNumber', 'joiningDate',
+          'leavingDate', 'contractualMonthlyHours', 'contractualDailyHours', 'standardHoursUnit',
           'isOnLeave', 'leaveStartDate', 'leaveEndDate', 'updatedAt'
         ]) &&
         data.userId == id &&
@@ -193,7 +195,11 @@ service cloud.firestore {
         (!('otherAllowances' in data) || (data.otherAllowances is number && data.otherAllowances >= 0)) &&
         (!('fixedDeductions' in data) || (data.fixedDeductions is number && data.fixedDeductions >= 0)) &&
         (!('standardHours' in data) || (data.standardHours is number && data.standardHours >= 0 && data.standardHours <= 744)) &&
+        (!('contractualMonthlyHours' in data) || data.contractualMonthlyHours == null || (data.contractualMonthlyHours is number && data.contractualMonthlyHours >= 0 && data.contractualMonthlyHours <= 744)) &&
+        (!('contractualDailyHours' in data) || data.contractualDailyHours == null || (data.contractualDailyHours is number && data.contractualDailyHours >= 0 && data.contractualDailyHours <= 24)) &&
+        (!('standardHoursUnit' in data) || data.standardHoursUnit == null || data.standardHoursUnit in ['daily', 'monthly', 'unknown']) &&
         (!('disableOvertime' in data) || data.disableOvertime is bool) &&
+        (!('overtimeEligible' in data) || data.overtimeEligible == null || data.overtimeEligible is bool) &&
         (!('disableDeductions' in data) || data.disableDeductions is bool) &&
         (!('isOnLeave' in data) || data.isOnLeave is bool) &&
         (!('iqamaNumber' in data) || data.iqamaNumber == null || (data.iqamaNumber is string && data.iqamaNumber.size() <= 32)) &&
@@ -201,6 +207,7 @@ service cloud.firestore {
         (!('ibanNumber' in data) || data.ibanNumber == null || (data.ibanNumber is string && data.ibanNumber.size() <= 40)) &&
         (!('mobileNumber' in data) || data.mobileNumber == null || (data.mobileNumber is string && data.mobileNumber.size() <= 40)) &&
         (!('joiningDate' in data) || data.joiningDate == null || (data.joiningDate is string && data.joiningDate.size() <= 20)) &&
+        (!('leavingDate' in data) || data.leavingDate == null || (data.leavingDate is string && data.leavingDate.size() <= 20)) &&
         (!('leaveStartDate' in data) || data.leaveStartDate == null || (data.leaveStartDate is string && data.leaveStartDate.size() <= 20)) &&
         (!('leaveEndDate' in data) || data.leaveEndDate == null || (data.leaveEndDate is string && data.leaveEndDate.size() <= 20));
     }
@@ -921,7 +928,29 @@ service cloud.firestore {
       allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
-    // PAYROLL ADJUSTMENTS — strictly company-admin only and isolated by companyId
+    function legacyMonthToNum(m) {
+      return m == 'January' ? '01' : m == 'February' ? '02' : m == 'March' ? '03' :
+             m == 'April' ? '04' : m == 'May' ? '05' : m == 'June' ? '06' :
+             m == 'July' ? '07' : m == 'August' ? '08' : m == 'September' ? '09' :
+             m == 'October' ? '10' : m == 'November' ? '11' : m == 'December' ? '12' : '';
+    }
+
+    function effectiveAdjPeriodKey(data) {
+      return ('periodKey' in data && data.periodKey is string && data.periodKey.size() == 7)
+        ? data.periodKey
+        : (('year' in data && data.year is int && 'month' in data && data.month is string && legacyMonthToNum(data.month) != '')
+          ? string(data.year) + '-' + legacyMonthToNum(data.month)
+          : '');
+    }
+
+    function isPayrollPeriodFinalized(cid, pk) {
+      return cid is string && cid.size() > 0 &&
+        pk is string && pk.size() > 0 &&
+        exists(/databases/$(database)/documents/payroll_periods/$(cid + '_' + pk)) &&
+        get(/databases/$(database)/documents/payroll_periods/$(cid + '_' + pk)).data.status == 'finalized';
+    }
+
+    // PAYROLL ADJUSTMENTS — strictly company-admin only, isolated by companyId, and locked when period is finalized
     match /payroll_adjustments/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
@@ -932,16 +961,87 @@ service cloud.firestore {
       allow create: if isValidId(id) &&
         isValidCompanyId(request.resource.data.companyId) &&
         isCompanyAdmin(request.resource.data.companyId) &&
-        request.resource.data.keys().hasAll(['companyId', 'userId', 'year', 'month']);
+        request.resource.data.keys().hasAll(['companyId', 'userId', 'year', 'month']) &&
+        effectiveAdjPeriodKey(request.resource.data) != '' &&
+        !isPayrollPeriodFinalized(request.resource.data.companyId, effectiveAdjPeriodKey(request.resource.data));
       allow update: if isValidId(id) &&
         isValidCompanyId(request.resource.data.companyId) &&
         isCompanyAdmin(resource.data.companyId) &&
+        !isPayrollPeriodFinalized(resource.data.companyId, effectiveAdjPeriodKey(resource.data)) &&
+        !isPayrollPeriodFinalized(request.resource.data.companyId, effectiveAdjPeriodKey(request.resource.data)) &&
         (
           request.resource.data.companyId == resource.data.companyId ||
           (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId)) ||
           isSuperAdmin()
         );
-      allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
+      allow delete: if isValidId(id) &&
+        isCompanyAdmin(resource.data.companyId) &&
+        !isPayrollPeriodFinalized(resource.data.companyId, effectiveAdjPeriodKey(resource.data));
+    }
+
+    // PAYROLL POLICIES — strictly company-admin only and isolated by companyId
+    match /payroll_policies/{companyId} {
+      allow get: if isValidCompanyId(companyId) && isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(companyId)
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isValidCompanyId(companyId) &&
+        isCompanyAdmin(companyId) &&
+        request.resource.data.companyId == companyId &&
+        request.resource.data.keys().hasAll(['companyId', 'version', 'effectiveFrom', 'cycleType', 'timezone', 'currency']);
+      allow update: if isValidCompanyId(companyId) &&
+        isCompanyAdmin(companyId) &&
+        request.resource.data.companyId == resource.data.companyId &&
+        request.resource.data.companyId == companyId;
+      allow delete: if false;
+    }
+
+    // PAYROLL POLICY VERSIONS — immutable company-admin version history
+    match /payroll_policy_versions/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || (resource != null && isCompanyAdmin(resource.data.companyId))
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        request.resource.data.changedByUid == request.auth.uid &&
+        request.resource.data.keys().hasAll(['companyId', 'version', 'effectiveFrom', 'policy', 'changedByUid', 'changedByName', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    // PAYROLL PERIOD SNAPSHOTS — read-only to company admins; writes exclusively via trusted server Admin SDK
+    match /payroll_periods/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource == null && callerExists() && isActiveData(callerData()) && callerData().role == 'admin') ||
+        (resource != null && isCompanyAdmin(resource.data.companyId))
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create, update, delete: if false;
+    }
+
+    // PAYROLL AUDIT LOGS — immutable company-admin audit trail (period_finalized/reopened are server-only)
+    match /payroll_audit_logs/{id} {
+      allow get: if isValidId(id) && isAuthenticated() && (
+        isSuperAdmin() || (resource != null && isCompanyAdmin(resource.data.companyId))
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isValidId(id) &&
+        isValidCompanyId(request.resource.data.companyId) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.action in ['policy_changed', 'adjustment_saved'] &&
+        request.resource.data.keys().hasAll(['companyId', 'action', 'actorUid', 'actorName', 'summary', 'details', 'createdAt']);
+      allow update, delete: if false;
     }
 
     // COMPANIES — single-doc get allowed for pre-auth login/signup verification; bulk list blocked
