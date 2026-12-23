@@ -83,16 +83,16 @@ const ActiveEmployees: React.FC = () => {
   if (loading && active.length === 0) return (
     <div className="p-20 text-center">
       <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-      <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">{t('activeScanning')}</p>
+      <p className="text-slate-400 font-medium text-xs">{t('activeScanning')}</p>
     </div>
   );
 
   if (error) return (
     <div className="p-10 max-w-2xl mx-auto bg-rose-50 border border-rose-100 rounded-3xl text-center space-y-4">
       <i className="fa-solid fa-shield-halved text-4xl text-rose-500"></i>
-      <h3 className="text-lg font-black text-rose-900 uppercase">{t('activeAccessRestricted')}</h3>
+      <h3 className="text-lg font-semibold text-rose-900 ">{t('activeAccessRestricted')}</h3>
       <p className="text-sm text-rose-700 font-medium leading-relaxed">{error}</p>
-      <button onClick={load} className="px-6 py-2 bg-rose-600 text-white rounded-xl font-bold text-xs uppercase tracking-widest">{t('activeRetrySync')}</button>
+      <button onClick={load} className="px-6 py-2 bg-rose-600 text-white rounded-xl font-medium text-xs ">{t('activeRetrySync')}</button>
     </div>
   );
 
@@ -100,14 +100,14 @@ const ActiveEmployees: React.FC = () => {
     <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-8 animate-fadeIn pb-20 text-start">
       <div className="flex flex-wrap justify-between items-end gap-4">
         <div className="text-start">
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">{t('activeOperations')}</h1>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">{t('activeOperations')}</h1>
           <p className="text-slate-500">{t('activeSubtext')}</p>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={load} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-brand rounded-xl transition-all shadow-sm" title={t('refresh')}>
+          <button onClick={load} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-brand rounded-xl transition shadow-sm" title={t('refresh')}>
             <i className="fa-solid fa-rotate"></i>
           </button>
-          <div className="bg-brand text-white px-4 py-2 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-brand/10 flex items-center gap-2 animate-badgeIn">
+          <div className="bg-brand text-white px-4 py-2 rounded-2xl font-semibold text-xs shadow-lg flex items-center gap-2 animate-badgeIn">
             {active.length > 0 && (
               <span className="status-dot-live w-2 h-2 text-emerald-300" aria-hidden="true"></span>
             )}
@@ -119,22 +119,22 @@ const ActiveEmployees: React.FC = () => {
       </div>
 
       {active.length === 0 ? (
-        <div className="bg-white p-20 rounded-[2.5rem] border border-dashed border-slate-200 text-center">
+        <div className="bg-white p-20 rounded-3xl border border-dashed border-slate-200 text-center">
           <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
             <i className="fa-solid fa-moon text-slate-200 text-2xl"></i>
           </div>
-          <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">{t('noActiveStaff')}</p>
+          <p className="text-slate-400 font-medium text-xs">{t('noActiveStaff')}</p>
         </div>
       ) : (
-        <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/50 overflow-hidden">
+        <div className="bg-white rounded-3xl border border-slate-100 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-start">
               <thead>
                 <tr className="bg-slate-50/50">
-                  <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('activeColEmployee')}</th>
-                  <th className="px-6 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('activeColClockedInAt')}</th>
-                  <th className="px-6 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest text-center">{t('activeColSitePresence')}</th>
-                  <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-400 tracking-widest text-end">{t('activeColShiftDuration')}</th>
+                  <th className="px-2.5 md:px-8 py-5 text-2xs font-semibold text-slate-400 text-start">{t('activeColEmployee')}</th>
+                  <th className="px-2.5 md:px-6 py-5 text-2xs font-semibold text-slate-400 text-start">{t('activeColClockedInAt')}</th>
+                  <th className="px-2.5 md:px-6 py-5 text-2xs font-semibold text-slate-400 text-center">{t('activeColSitePresence')}</th>
+                  <th className="px-2.5 md:px-8 py-5 text-2xs font-semibold text-slate-400 text-end">{t('activeColShiftDuration')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -146,7 +146,7 @@ const ActiveEmployees: React.FC = () => {
 
                   return (
                     <tr key={a.user.id} className="hover:bg-slate-50/50 transition-colors group">
-                      <td className="px-8 py-5">
+                      <td className="px-2.5 md:px-8 py-5">
                         <div className="flex items-center gap-4 text-start">
                           <img 
                             src={a.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(a.user.name)}&background=random`} 
@@ -154,25 +154,25 @@ const ActiveEmployees: React.FC = () => {
                             alt="" 
                           />
                           <div className="min-w-0">
-                            <p className="font-bold text-slate-900 leading-tight truncate">{a.user.name}</p>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-0.5">{a.user.department}</p>
+                            <p className="font-medium text-slate-900 leading-tight truncate">{a.user.name}</p>
+                            <p className="text-2xs font-semibold text-slate-400 mt-0.5">{a.user.department}</p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-5 text-start">
+                      <td className="px-2.5 md:px-6 py-5 text-start">
                         <div className="flex flex-col">
-                           <span className="font-mono font-bold text-slate-700 tabular-nums" dir="ltr">
+                           <span className="font-mono font-medium text-slate-700 tabular-nums" dir="ltr">
                              {a.record.checkIn.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                            </span>
                            {lastExit && !isInside && (
-                             <span className="text-[8px] font-black text-rose-400 uppercase tracking-tighter">
+                             <span className="text-2xs font-semibold text-rose-400 ">
                                {t('activeLeftAt')} {lastExit.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                              </span>
                            )}
                         </div>
                       </td>
-                      <td className="px-6 py-5 text-center">
-                        <span className={`inline-flex items-center px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest gap-2 animate-badgeIn ${
+                      <td className="px-2.5 md:px-6 py-5 text-center">
+                        <span className={`inline-flex items-center px-3 py-1.5 rounded-xl text-2xs font-semibold gap-2 animate-badgeIn ${
                           isInside ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
                         }`}>
                           <span
@@ -183,8 +183,8 @@ const ActiveEmployees: React.FC = () => {
                           {isInside ? t('activeOnSite') : t('activeAway')}
                         </span>
                       </td>
-                      <td className="px-8 py-5 text-end">
-                        <span className="text-sm font-black text-brand font-mono tabular-nums" dir="ltr">
+                      <td className="px-2.5 md:px-8 py-5 text-end whitespace-nowrap">
+                        <span className="text-sm font-semibold text-brand font-mono tabular-nums" dir="ltr">
                           {getDuration(a.record.checkIn)}
                         </span>
                       </td>

@@ -129,7 +129,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
       onSubmit={onSubmit}
       maxWidthClass="max-w-3xl"
       ariaLabel={t('newMaterialRequestBtn')}
-      title={<h2 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">{t('newMaterialRequestBtn')}</h2>}
+      title={<h2 className="text-base sm:text-lg font-medium text-slate-900 leading-snug">{t('newMaterialRequestBtn')}</h2>}
       footer={
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center justify-center sm:justify-start gap-2.5 text-xs text-slate-500 tabular-nums">
@@ -256,7 +256,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
               onClick={() => onAppendRow(0)}
               className="text-xs font-semibold text-brand-accent-text hover:underline disabled:opacity-40 inline-flex items-center gap-1"
             >
-              <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+              <i className="fa-solid fa-plus text-2xs" aria-hidden="true" />
               <span>{t('addLineItemBtn')}</span>
             </button>
           </div>
@@ -266,7 +266,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
             {matItems.map((item, idx) => (
               <div key={item.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                  <span className="text-2xs font-semibold text-slate-500 tabular-nums">
                     {t('itemLabel')} #{idx + 1}
                   </span>
                   <button
@@ -290,7 +290,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                 />
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="min-w-0">
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                    <label className="block text-2xs font-medium text-slate-500 mb-1">
                       {t('qtyLabel')}
                     </label>
                     <input
@@ -313,7 +313,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                     />
                   </div>
                   <div className="min-w-0">
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                    <label className="block text-2xs font-medium text-slate-500 mb-1">
                       {t('unitLabelCol')}
                     </label>
                     <select
@@ -338,7 +338,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
               onClick={() => onAppendRow(0)}
               className="w-full h-10 rounded-xl border border-dashed border-slate-300 text-xs font-semibold text-brand-accent-text hover:bg-brand-accent-soft/60 hover:border-brand-accent disabled:opacity-40 inline-flex items-center justify-center gap-1.5 transition-colors"
             >
-              <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+              <i className="fa-solid fa-plus text-2xs" aria-hidden="true" />
               <span>{t('addLineItemBtn')}</span>
             </button>
           </div>
@@ -347,7 +347,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
           <div className="hidden md:block border border-slate-200 rounded-lg overflow-x-auto bg-white">
             <table className="w-full border-collapse text-start">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                <tr className="bg-slate-50 border-b border-slate-200 text-2xs font-semibold text-slate-500">
                   <th className="w-9 px-2 py-2 text-center border-e border-slate-200/70">#</th>
                   <th className="px-3 py-2 text-start border-e border-slate-200/70">{t('itemLabel')}</th>
                   <th className="w-24 px-2 py-2 text-center border-e border-slate-200/70">{t('qtyLabel')}</th>
@@ -358,7 +358,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
               <tbody>
                 {matItems.map((item, idx) => (
                   <tr key={item.id} className="border-b border-slate-100 last:border-b-0 focus-within:bg-slate-50/60">
-                    <td className="px-2 py-1 text-center text-[11px] font-mono text-slate-400 border-e border-slate-100 select-none tabular-nums">
+                    <td className="px-2 py-1 text-center text-2xs font-mono text-slate-400 border-e border-slate-100 select-none tabular-nums">
                       {idx + 1}
                     </td>
                     <td className="p-0 border-e border-slate-100">
@@ -430,7 +430,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-slate-400">{t('deliveryDateMinHint')}</p>
+          <p className="text-2xs text-slate-400">{t('deliveryDateMinHint')}</p>
         </div>
 
         {/* COLLAPSIBLE OPTIONAL NOTES & ATTACHMENTS */}
@@ -441,14 +441,14 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
             className="text-xs font-semibold text-slate-600 hover:text-brand inline-flex items-center gap-1.5 transition-colors"
           >
             <i
-              className={`fa-solid fa-chevron-right text-[10px] transition-transform ${
+              className={`fa-solid fa-chevron-right text-2xs transition-transform ${
                 optionalVisible ? 'rotate-90' : isRtl ? 'rotate-180' : ''
               }`}
               aria-hidden="true"
             />
             <span>{t('sectionSupportingInfo')}</span>
             {matAttachments.length > 0 && (
-              <span className="text-[11px] text-brand-accent-text tabular-nums">({matAttachments.length})</span>
+              <span className="text-2xs text-brand-accent-text tabular-nums">({matAttachments.length})</span>
             )}
           </button>
 
@@ -478,7 +478,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                         : BRAND_SECONDARY_BTN
                     }`}
                   >
-                    <i className="fa-solid fa-paperclip text-[10px]" aria-hidden="true" />
+                    <i className="fa-solid fa-paperclip text-2xs" aria-hidden="true" />
                     <span>{t('uploadAttachmentBtn')}</span>
                     <input
                       type="file"
@@ -508,7 +508,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                             aria-hidden="true"
                           />
                           <span className="text-xs font-medium text-slate-800 truncate">{att.name}</span>
-                          <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">
+                          <span className="text-2xs text-slate-400 shrink-0 tabular-nums">
                             {formatFileSizeKb(att.sizeBytes)}
                           </span>
                         </div>

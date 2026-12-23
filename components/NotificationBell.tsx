@@ -198,7 +198,7 @@ const NotificationBell: React.FC<Props> = ({
         onClick={() => setOpen((prev) => !prev)}
         aria-label={t('notificationsTitle')}
         aria-expanded={open}
-        className={`relative inline-flex items-center justify-center rounded-xl border transition-all ${
+        className={`relative inline-flex items-center justify-center rounded-xl border transition ${
           compact
             ? 'w-9 h-9 bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand hover:border-brand/25 shadow-sm'
             : 'w-10 h-10 bg-white border-slate-200 text-slate-700 hover:bg-brand-soft hover:text-brand hover:border-brand/25 shadow-sm'
@@ -207,7 +207,7 @@ const NotificationBell: React.FC<Props> = ({
         <i className="fa-solid fa-bell text-sm"></i>
         {badgeCount > 0 && (
           <span
-            className={`absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums shadow-sm animate-badgeIn animate-statusPulse ${
+            className={`absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-2xs font-semibold flex items-center justify-center tabular-nums shadow-sm animate-badgeIn ${
               unreadCount > 0 ? 'bg-rose-600 text-white' : 'bg-brand text-white'
             }`}
           >
@@ -225,8 +225,8 @@ const NotificationBell: React.FC<Props> = ({
           {/* Header */}
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70">
             <div className="text-start min-w-0">
-              <h3 className="text-sm font-black text-slate-900 truncate">{t('notificationsTitle')}</h3>
-              <p className="text-[11px] font-medium text-slate-500">
+              <h3 className="text-sm font-semibold text-slate-900 truncate">{t('notificationsTitle')}</h3>
+              <p className="text-2xs font-medium text-slate-500">
                 {unreadCount > 0
                   ? `${unreadCount} ${t('unreadCountLabel')}`
                   : t('allCaughtUpLabel')}
@@ -237,7 +237,7 @@ const NotificationBell: React.FC<Props> = ({
                 type="button"
                 onClick={handleMarkAllRead}
                 disabled={markingAll}
-                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-brand hover:bg-brand-soft disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-2xs font-medium text-brand hover:bg-brand-soft disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 {t('markAllReadBtn')}
               </button>
@@ -248,14 +248,14 @@ const NotificationBell: React.FC<Props> = ({
           {pendingApprovalsCount > 0 && (
             <div className="px-4 py-2.5 bg-brand-soft border-b border-brand/15 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 text-start">
-                <span className="w-7 h-7 rounded-lg bg-brand text-white text-xs font-black flex items-center justify-center shrink-0 tabular-nums animate-badgeIn animate-statusPulse">
+                <span className="w-7 h-7 rounded-lg bg-brand text-white text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums animate-badgeIn ">
                   {pendingApprovalsCount}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-brand truncate">
+                  <p className="text-xs font-medium text-brand truncate">
                     {t('pendingApprovalsAlertTitle')}
                   </p>
-                  <p className="text-[11px] text-brand truncate">
+                  <p className="text-2xs text-brand truncate">
                     {t('pendingApprovalsActionHint')}
                   </p>
                 </div>
@@ -263,7 +263,7 @@ const NotificationBell: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleReviewPending}
-                className="px-2.5 py-1.5 rounded-lg bg-brand text-white text-[11px] font-bold hover:bg-brand-hover whitespace-nowrap shrink-0"
+                className="px-2.5 py-1.5 rounded-lg bg-brand text-white text-2xs font-medium hover:bg-brand-hover whitespace-nowrap shrink-0"
               >
                 {t('reviewBtn')}
               </button>
@@ -277,8 +277,8 @@ const NotificationBell: React.FC<Props> = ({
                 <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
                   <i className="fa-regular fa-bell-slash text-sm"></i>
                 </div>
-                <p className="text-xs font-bold text-slate-700">{t('noNotificationsTitle')}</p>
-                <p className="text-[11px] text-slate-400">{t('noNotificationsSub')}</p>
+                <p className="text-xs font-medium text-slate-700">{t('noNotificationsTitle')}</p>
+                <p className="text-2xs text-slate-400">{t('noNotificationsSub')}</p>
               </div>
             ) : (
               notifications.map((notif) => {
@@ -299,21 +299,21 @@ const NotificationBell: React.FC<Props> = ({
                     </div>
                     <div className="flex-1 min-w-0 space-y-0.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-slate-900 truncate">{notif.title}</p>
-                        <span className="text-[10px] font-semibold text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
+                        <p className="text-xs font-medium text-slate-900 truncate">{notif.title}</p>
+                        <span className="text-2xs font-semibold text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
                           {formatTimestamp(notif.createdAt)}
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
                         {notif.message}
                       </p>
-                      <p className="text-[10px] font-bold text-brand inline-flex items-center gap-1 pt-0.5">
+                      <p className="text-2xs font-medium text-brand inline-flex items-center gap-1 pt-0.5">
                         <span>
                           {notif.type === 'account_activation_needed'
                             ? t('openStaffManagementLabel')
                             : t('openRequestLabel')}
                         </span>
-                        <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-[9px]`}></i>
+                        <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-2xs`}></i>
                       </p>
                     </div>
                     {!notif.read && (
@@ -330,12 +330,12 @@ const NotificationBell: React.FC<Props> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <i className="fa-solid fa-envelope text-brand text-xs shrink-0"></i>
-                <span className="text-[11px] font-bold text-slate-700 truncate">
+                <span className="text-2xs font-medium text-slate-700 truncate">
                   {t('primaryEmailAlertsShort')}
                 </span>
               </div>
               <span
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 animate-badgeIn ${
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-2xs font-medium shrink-0 animate-badgeIn ${
                   capabilities?.emailConfigured
                     ? 'bg-emerald-100 text-emerald-700'
                     : 'bg-slate-200 text-slate-600'
@@ -352,7 +352,7 @@ const NotificationBell: React.FC<Props> = ({
               <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
                 <div className="flex items-center gap-2 min-w-0">
                   <i className="fa-solid fa-mobile-screen-button text-slate-500 text-xs shrink-0"></i>
-                  <span className="text-[11px] font-medium text-slate-600 truncate">
+                  <span className="text-2xs font-medium text-slate-600 truncate">
                     {t('optionalPushShort')}
                   </span>
                 </div>
@@ -360,7 +360,7 @@ const NotificationBell: React.FC<Props> = ({
                   type="button"
                   onClick={handleToggleOptionalPush}
                   disabled={togglingPush}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all whitespace-nowrap shrink-0 ${
+                  className={`px-2.5 py-1 rounded-lg text-2xs font-medium border transition whitespace-nowrap shrink-0 ${
                     isPushEnabled
                       ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
                       : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -376,13 +376,13 @@ const NotificationBell: React.FC<Props> = ({
             )}
 
             {pushStatus?.iosNeedsInstall && (
-              <p className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+              <p className="text-2xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
                 {t('pushIosInstallHint')}
               </p>
             )}
 
             {pushNote && (
-              <p className="text-[10px] font-medium text-slate-600">{pushNote}</p>
+              <p className="text-2xs font-medium text-slate-600">{pushNote}</p>
             )}
           </div>
         </div>

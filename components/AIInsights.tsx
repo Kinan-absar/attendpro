@@ -36,7 +36,7 @@ const AIInsights: React.FC<Props> = ({ history }) => {
           <i className="fa-solid fa-sparkles text-2xl"></i>
         </div>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">AI Shift Analysis</h1>
+          <h1 className="text-2xl font-medium text-slate-900">AI Shift Analysis</h1>
           <p className="text-slate-500">Gemini-powered insights for your workplace habits</p>
         </div>
       </div>
@@ -59,7 +59,7 @@ const AIInsights: React.FC<Props> = ({ history }) => {
                 insight.trend === 'negative' ? 'bg-rose-50 border-rose-100 text-rose-900' :
                 'bg-slate-50 border-slate-100 text-slate-900'
               }`}>
-                <div className="flex items-center space-x-2 mb-2 font-bold uppercase text-xs">
+                <div className="flex items-center space-x-2 mb-2 font-medium text-xs">
                   <i className={`fa-solid ${insight.trend === 'positive' ? 'fa-arrow-trend-up' : insight.trend === 'negative' ? 'fa-arrow-trend-down' : 'fa-minus'}`}></i>
                   <span>Recent Trend: {insight.trend}</span>
                 </div>
@@ -68,11 +68,11 @@ const AIInsights: React.FC<Props> = ({ history }) => {
             </div>
 
             <div className="space-y-4">
-              <h3 className="font-bold text-slate-900">Personalized Recommendations</h3>
+              <h3 className="font-medium text-slate-900">Personalized Recommendations</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {insight.suggestions.map((s, i) => (
                   <div key={i} className="flex items-start space-x-3 p-4 bg-slate-50 rounded-xl">
-                    <div className="mt-1 w-5 h-5 flex-shrink-0 bg-violet-100 text-violet-600 rounded-full flex items-center justify-center text-[10px]">
+                    <div className="mt-1 w-5 h-5 flex-shrink-0 bg-violet-100 text-violet-600 rounded-full flex items-center justify-center text-2xs">
                       {i + 1}
                     </div>
                     <p className="text-sm text-slate-600 leading-snug">{s}</p>
@@ -84,7 +84,7 @@ const AIInsights: React.FC<Props> = ({ history }) => {
             <div className="pt-4 border-t border-slate-100 flex justify-center">
               <button 
                 onClick={fetchInsight}
-                className="px-6 py-2 bg-slate-900 text-white rounded-full text-sm font-bold hover:bg-slate-800 transition-colors"
+                className="px-6 py-2 bg-slate-900 text-white rounded-full text-sm font-medium hover:bg-slate-800 transition-colors"
               >
                 Re-analyze Habits
               </button>

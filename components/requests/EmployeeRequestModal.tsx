@@ -104,7 +104,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
       onSubmit={onSubmit}
       maxWidthClass="max-w-xl"
       ariaLabel={t('newEmployeeRequestBtn')}
-      title={<h2 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">{t('newEmployeeRequestBtn')}</h2>}
+      title={<h2 className="text-base sm:text-lg font-medium text-slate-900 leading-snug">{t('newEmployeeRequestBtn')}</h2>}
       footer={
         <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5">
           <button
@@ -254,7 +254,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
             className="py-1 text-xs font-semibold text-slate-600 hover:text-brand inline-flex items-center gap-1.5 transition-colors"
           >
             <i
-              className={`fa-solid fa-chevron-right text-[10px] transition-transform ${
+              className={`fa-solid fa-chevron-right text-2xs transition-transform ${
                 optionalVisible ? 'rotate-90' : isRtl ? 'rotate-180' : ''
               }`}
               aria-hidden="true"

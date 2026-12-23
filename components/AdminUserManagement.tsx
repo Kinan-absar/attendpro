@@ -150,7 +150,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
   if (loading) return (
     <div className="p-20 text-center">
       <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-      <p className="text-slate-400 font-black text-xs uppercase tracking-widest">{t('scanningPersonnel')}</p>
+      <p className="text-slate-400 font-semibold text-xs ">{t('scanningPersonnel')}</p>
     </div>
   );
 
@@ -158,14 +158,14 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
     <div className="space-y-8 animate-fadeIn pb-20 text-start" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 min-w-0">
         <div className="text-start min-w-0 flex-1">
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">{t('navStaff')}</h1>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">{t('navStaff')}</h1>
           <p className="text-slate-500 mt-1">{t('staffSub')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setShowBulkImport(true)}
-            className="h-11 px-5 bg-white border border-slate-200 text-slate-800 rounded-2xl font-bold text-sm shadow-sm hover:bg-slate-50 hover:border-brand/25 transition-all inline-flex items-center gap-2 whitespace-nowrap"
+            className="h-11 px-5 bg-white border border-slate-200 text-slate-800 rounded-2xl font-medium text-sm shadow-sm hover:bg-slate-50 hover:border-brand/25 transition inline-flex items-center gap-2 whitespace-nowrap"
           >
             <i className="fa-solid fa-file-excel text-emerald-600"></i>
             <span>{t('importEmployeesBtn')}</span>
@@ -176,7 +176,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
               setEditingUser({ name: '', email: '', employeeId: '', role: 'employee', workflowRoles: [], department: 'Operations', disabled: false, activationStatus: 'active' });
               setSearchTerm('');
             }}
-            className="h-11 px-6 bg-brand text-white rounded-2xl font-black text-sm shadow-lg hover:bg-brand-hover transition-all inline-flex items-center gap-2 whitespace-nowrap"
+            className="h-11 px-6 bg-brand text-white rounded-2xl font-semibold text-sm shadow-lg hover:bg-brand-hover transition inline-flex items-center gap-2 whitespace-nowrap"
           >
             <i className="fa-solid fa-user-plus"></i>
             <span>{t('addStaffBtn')}</span>
@@ -187,11 +187,11 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
       {counts.pending > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
           <div className="flex items-center gap-3 min-w-0 text-start">
-            <div className="w-9 h-9 rounded-xl bg-amber-500 text-white font-black text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm animate-statusPulse">
+            <div className="w-9 h-9 rounded-xl bg-amber-500 text-white font-semibold text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm ">
               {counts.pending}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-black text-amber-950">{t('pendingSignupsBanner')}</p>
+              <p className="text-sm font-semibold text-amber-950">{t('pendingSignupsBanner')}</p>
               <p className="text-xs text-amber-800">{t('pendingActivationModalNote')}</p>
             </div>
           </div>
@@ -199,7 +199,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
             <button
               type="button"
               onClick={() => setStatusFilter('pending')}
-              className="h-9 px-4 bg-amber-600 text-white rounded-xl text-xs font-bold hover:bg-amber-700 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
+              className="h-9 px-4 bg-amber-600 text-white rounded-xl text-xs font-medium hover:bg-amber-700 transition inline-flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
             >
               <span>{t('pendingActivationFilter')}</span>
               <span className="tabular-nums">({counts.pending})</span>
@@ -211,13 +211,13 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="relative group flex-1 max-w-md">
-            <i className="fa-solid fa-magnifying-glass absolute start-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-brand transition-all"></i>
+            <i className="fa-solid fa-magnifying-glass absolute start-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-brand transition"></i>
             <input 
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('searchStaffPlaceholder')}
-              className="w-full ps-11 pe-4 py-3 bg-white border border-slate-200 rounded-2xl font-semibold text-sm outline-none transition-all focus:ring-2 focus:ring-brand/25 focus:border-brand text-start"
+              className="w-full ps-11 pe-4 py-3 bg-white border border-slate-200 rounded-2xl font-semibold text-sm outline-none transition focus:ring-2 focus:ring-brand/25 focus:border-brand text-start"
             />
           </div>
 
@@ -236,7 +236,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1.5 ${
                     selected
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-500 hover:text-slate-800'
@@ -244,9 +244,9 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums animate-badgeIn ${
+                    className={`px-1.5 py-0.5 rounded-md text-2xs font-semibold tabular-nums animate-badgeIn ${
                       tab.id === 'pending' && tab.count > 0
-                        ? 'bg-amber-100 text-amber-800 animate-statusPulse'
+                        ? 'bg-amber-100 text-amber-800 '
                         : selected
                         ? 'bg-slate-100 text-slate-700'
                         : 'bg-slate-200/70 text-slate-500'
@@ -265,13 +265,13 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
             <table className="w-full text-start border-collapse">
               <thead>
                 <tr className="bg-slate-50/70 border-b border-slate-200">
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('employee')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('systemRole')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('assignedProjectsLabel')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('workflowApprovalRoles')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-start">{t('emailAddress')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-center">{t('status')}</th>
-                  <th className="px-6 py-4 text-[10px] font-black uppercase text-slate-400 tracking-widest text-end">{t('actions')}</th>
+                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('employee')}</th>
+                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('systemRole')}</th>
+                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('assignedProjectsLabel')}</th>
+                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('workflowApprovalRoles')}</th>
+                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('emailAddress')}</th>
+                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-center">{t('status')}</th>
+                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-end">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -306,10 +306,10 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                               alt="" 
                             />
                             <div className="text-start min-w-0">
-                              <p className="font-bold text-slate-900 leading-tight truncate">{u.name}</p>
+                              <p className="font-medium text-slate-900 leading-tight truncate">{u.name}</p>
                               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{u.department} · {u.employeeId}</p>
                               {u.managerName && (
-                                <p className="text-[11px] text-brand font-medium mt-0.5 truncate">
+                                <p className="text-2xs text-brand font-medium mt-0.5 truncate">
                                   {t('reportingManagerLabel')}: {u.managerName}
                                 </p>
                               )}
@@ -317,7 +317,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                           </div>
                         </td>
                         <td className="px-6 py-4 text-start">
-                          <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium whitespace-nowrap ${
                             u.role === 'admin' ? 'bg-brand-soft text-brand' : 'bg-slate-100 text-slate-600'
                           }`}>
                             {u.role === 'admin' ? t('adminSupervisor') : t('standardUser')}
@@ -348,19 +348,19 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                         </td>
                         <td className="px-6 py-4 text-center">
                           {accountState === 'pending' ? (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-amber-100 text-amber-800 animate-badgeIn animate-statusPulse">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium gap-1.5 whitespace-nowrap bg-amber-100 text-amber-800 animate-badgeIn ">
                               <span className="status-dot-live w-1.5 h-1.5 text-amber-600" aria-hidden="true"></span>
                               <i className="fa-solid fa-clock"></i>
                               {t('pendingBadge')}
                             </span>
                           ) : accountState === 'active' ? (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-emerald-50 text-emerald-700 animate-badgeIn">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium gap-1.5 whitespace-nowrap bg-emerald-50 text-emerald-700 animate-badgeIn">
                               <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>
                               <i className="fa-solid fa-circle-check"></i>
                               {t('active')}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider gap-1.5 whitespace-nowrap bg-rose-50 text-rose-700 animate-badgeIn">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium gap-1.5 whitespace-nowrap bg-rose-50 text-rose-700 animate-badgeIn">
                               <i className="fa-solid fa-circle-xmark"></i>
                               {t('suspended')}
                             </span>
@@ -373,7 +373,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                                 type="button"
                                 onClick={() => handleActivate(u)}
                                 disabled={activatingId === u.id}
-                                className="h-8 px-3 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 shadow-sm"
+                                className="h-8 px-3 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 transition inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 shadow-sm"
                               >
                                 {activatingId === u.id ? (
                                   <i className="fa-solid fa-circle-notch fa-spin text-xs"></i>
@@ -383,10 +383,10 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                                 <span>{t('activateAccountBtn')}</span>
                               </button>
                             )}
-                            <button type="button" onClick={() => setEditingUser(u)} className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-brand hover:border-brand/25 transition-all inline-flex items-center justify-center" title={t('edit')}>
+                            <button type="button" onClick={() => setEditingUser(u)} className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-brand hover:border-brand/25 transition inline-flex items-center justify-center" title={t('edit')}>
                               <i className="fa-solid fa-pen-to-square text-xs"></i>
                             </button>
-                            <button type="button" onClick={() => handleDelete(u.id)} className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 transition-all inline-flex items-center justify-center" title={t('delete')}>
+                            <button type="button" onClick={() => handleDelete(u.id)} className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 transition inline-flex items-center justify-center" title={t('delete')}>
                               <i className="fa-solid fa-trash-can text-xs"></i>
                             </button>
                           </div>

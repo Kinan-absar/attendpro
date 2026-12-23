@@ -47,30 +47,30 @@ const PendingApprovalsBanner = ({ count }: { count: number }) => {
   const location = useLocation();
   const { t, isRtl } = useLanguage();
 
-  if (count <= 0 || location.pathname === '/requests') {
+  if (count <= 0 || location.pathname === '/requests' || location.pathname === '/') {
     return null;
   }
 
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="mb-6 bg-brand-soft border border-brand/20 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden animate-fadeIn"
+      className="mb-6 bg-brand-soft rounded-2xl px-4 py-2.5 sm:py-3 flex items-center justify-between gap-3 print:hidden"
     >
       <div className="flex items-center gap-3 min-w-0 text-start">
-        <div className="w-9 h-9 rounded-xl bg-brand text-white font-black text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm animate-statusPulse">
+        <div className="w-9 h-9 rounded-xl bg-brand text-white font-semibold text-sm flex items-center justify-center shrink-0 tabular-nums shadow-sm ">
           {count}
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-black text-brand truncate">{t('pendingApprovalsAlertTitle')}</p>
-          <p className="text-xs text-brand truncate">{t('pendingApprovalsBannerSub')}</p>
+          <p className="text-sm font-semibold text-brand truncate">{t('pendingApprovalsAlertTitle')}</p>
+          <p className="hidden sm:block text-xs text-brand truncate">{t('pendingApprovalsBannerSub')}</p>
         </div>
       </div>
       <Link
         to="/requests?tab=approvals"
-        className="h-9 px-4 bg-brand text-white rounded-xl text-xs font-bold hover:bg-brand-hover transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
+        className="h-9 px-4 bg-brand text-white rounded-xl text-xs font-medium hover:bg-brand-hover transition inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
       >
-        <span>{t('reviewPendingBtn')}</span>
-        <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-[11px]`}></i>
+        <span className="hidden sm:inline">{t('reviewPendingBtn')}</span><span className="sm:hidden">{isRtl ? 'مراجعة' : 'Review'}</span>
+        <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-2xs`}></i>
       </Link>
     </div>
   );
@@ -82,8 +82,6 @@ const Navigation = ({
   pendingApprovalsCount,
   onLogout,
   onRefreshUser,
-  collapsed = false,
-  onToggleCollapse,
   isPlatformOwner = false,
 }: {
   user: User;
@@ -91,12 +89,9 @@ const Navigation = ({
   pendingApprovalsCount: number;
   onLogout: () => void;
   onRefreshUser?: () => void;
-  collapsed?: boolean;
-  onToggleCollapse?: () => void;
   isPlatformOwner?: boolean;
 }) => {
   const location = useLocation();
-  const navRef = useRef<HTMLDivElement>(null);
   const { t, isRtl } = useLanguage();
   const { showAlert } = useDialog();
 
@@ -113,196 +108,106 @@ const Navigation = ({
 
   const hasApprovalRole = userHasApprovalRole(user);
 
-  const links = [
-    { path: '/', label: t('navHome'), icon: 'fa-house' },
-    { path: '/requests', label: hasApprovalRole || pendingApprovalsCount > 0 ? t('navRequests') : t('navRequestsOnly'), icon: 'fa-inbox' },
-    { path: '/history', label: t('navMyLogs'), icon: 'fa-list' },
-  ];
+  type NavLink = { path: string; label: string };
+  type Space = { id: string; label: string; icon: string; links: NavLink[] };
+  const isAdmin = user.role === 'admin';
+  const requestsLabel = hasApprovalRole || pendingApprovalsCount > 0 ? t('navRequests') : t('navRequestsOnly');
 
-  if (user.role === 'admin') {
-    links.push({ path: '/admin', label: t('navReports'), icon: 'fa-chart-pie' });
-    links.push({ path: '/admin/payroll-settings', label: isRtl ? 'سياسة الرواتب' : 'Payroll Policy', icon: 'fa-scale-balanced' });
-    links.push({ path: '/admin/logs-export', label: t('navLogExport'), icon: 'fa-file-export' });
-    links.push({ path: '/admin/active', label: t('navActive'), icon: 'fa-user-clock' });
-    links.push({ path: '/admin/broadcasts', label: t('navNotices'), icon: 'fa-bullhorn' });
-    links.push({ path: '/admin/users', label: t('navStaff'), icon: 'fa-users-gear' });
-    links.push({ path: '/admin/workflows', label: t('navWorkflows'), icon: 'fa-diagram-project' });
-    links.push({ path: '/admin/shifts', label: t('navSchedules'), icon: 'fa-calendar-day' });
-    links.push({ path: '/admin/location', label: t('navWorksite'), icon: 'fa-location-dot' });
-    links.push({ path: '/admin/billing', label: isRtl ? 'الفوترة والاشتراك' : 'Billing', icon: 'fa-credit-card' });
-  }
-
+  // Every screen lives in one of a few places, so nobody scans fourteen links.
+  const spaces: Space[] = isAdmin
+    ? [
+        { id: 'today', label: isRtl ? 'اليوم' : 'Today', icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }, { path: '/admin/active', label: t('navActive') }, { path: '/history', label: t('navMyLogs') }] },
+        { id: 'requests', label: requestsLabel, icon: 'fa-inbox', links: [{ path: '/requests', label: requestsLabel }, { path: '/admin/workflows', label: t('navWorkflows') }] },
+        { id: 'people', label: isRtl ? 'الفريق' : 'People', icon: 'fa-users', links: [{ path: '/admin/users', label: t('navStaff') }, { path: '/admin/shifts', label: t('navSchedules') }, { path: '/admin/location', label: t('navWorksite') }, { path: '/admin/broadcasts', label: t('navNotices') }] },
+        { id: 'pay', label: isRtl ? 'الرواتب' : 'Pay', icon: 'fa-wallet', links: [{ path: '/admin', label: t('navReports') }, { path: '/admin/payroll-settings', label: isRtl ? 'سياسة الرواتب' : 'Payroll Policy' }, { path: '/admin/logs-export', label: t('navLogExport') }] },
+        { id: 'company', label: isRtl ? 'الشركة' : 'Company', icon: 'fa-building', links: [{ path: '/settings', label: t('navSettings') }, { path: '/admin/billing', label: isRtl ? 'الفوترة والاشتراك' : 'Billing' }] },
+      ]
+    : [
+        { id: 'today', label: t('navHome'), icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }] },
+        { id: 'requests', label: requestsLabel, icon: 'fa-inbox', links: [{ path: '/requests', label: requestsLabel }] },
+        { id: 'logs', label: t('navMyLogs'), icon: 'fa-clock-rotate-left', links: [{ path: '/history', label: t('navMyLogs') }] },
+        { id: 'company', label: t('navSettings'), icon: 'fa-gear', links: [{ path: '/settings', label: t('navSettings') }] },
+      ];
   if (isPlatformOwner) {
-    links.push({ path: '/platform-admin', label: isRtl ? 'مالك المنصة' : 'Platform Admin', icon: 'fa-globe' });
+    spaces[spaces.length - 1].links.push({ path: '/platform-admin', label: isRtl ? 'مالك المنصة' : 'Platform Admin' });
   }
 
-  // Settings is always the very last tab
-  links.push({ path: '/settings', label: t('navSettings'), icon: 'fa-gears' });
+  const current = spaces.find((s) => s.links.some((l) => l.path === location.pathname)) || spaces[0];
+  const badge = (id: string) => (id === 'requests' && pendingApprovalsCount > 0 ? <span className="count-dot">{pendingApprovalsCount > 99 ? '99+' : pendingApprovalsCount}</span> : null);
+
+  const subsRef = useRef<HTMLElement>(null);
+  useEffect(() => { subsRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [location.pathname]);
+
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { setAccountOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    if (!accountOpen) return;
+    const away = (e: MouseEvent) => { if (!accountRef.current?.contains(e.target as Node)) setAccountOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAccountOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [accountOpen]);
+
+  const avatar = user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'User')}`;
 
   return (
     <>
-      {/* Mobile Top Bar */}
-      <div className="md:hidden fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-md border-b border-slate-200 z-[90] print:hidden shadow-sm safe-top-header">
-        <div className="h-14 flex items-center justify-between gap-2 px-3 sm:px-4">
-          <div className="flex items-center min-w-0">
-            <BrandLogo variant="full" theme="light" size="sm" />
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <NotificationBell
-              user={user}
-              notifications={notifications}
-              pendingApprovalsCount={pendingApprovalsCount}
-              align="end"
-              compact
-            />
-            <PWAInstallButton compact />
-            <LanguageSelector align="end" />
-          </div>
-        </div>
-      </div>
-
-      <nav className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-[100] md:top-0 md:bottom-auto md:flex-col ${collapsed ? 'md:w-20' : 'md:w-64'} md:h-screen md:border-t-0 md:justify-start md:py-6 md:z-50 print:hidden shadow-[0_-4px_20px_rgba(0,0,0,0.05)] md:shadow-none transition-[width] duration-200 safe-bottom-nav flex ${
-        isRtl 
-          ? 'md:right-0 md:left-auto md:border-l' 
-          : 'md:left-0 md:right-auto md:border-r'
-      }`}>
-        <div className={`hidden md:flex flex-col ${collapsed ? 'px-3 items-center' : 'px-5'} mb-5 flex-shrink-0`}>
-          {collapsed ? (
-            <div className="flex flex-col items-center gap-3 mb-4 w-full">
-              <BrandLogo variant="compact" theme="light" size="md" />
-              {onToggleCollapse && (
-                <button
-                  type="button"
-                  onClick={onToggleCollapse}
-                  aria-label={isRtl ? 'توسيع القائمة الجانبية' : 'Expand sidebar'}
-                  title={isRtl ? 'توسيع القائمة الجانبية' : 'Expand sidebar'}
-                  className="w-8 h-8 rounded-xl border border-slate-200 text-slate-400 hover:text-[#142D4E] hover:bg-slate-50 flex items-center justify-center transition-colors"
-                >
-                  <i className={`fa-solid ${isRtl ? 'fa-chevron-left' : 'fa-chevron-right'} text-xs`}></i>
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <BrandLogo variant="full" theme="light" size="md" />
-              {onToggleCollapse && (
-                <button
-                  type="button"
-                  onClick={onToggleCollapse}
-                  aria-label={isRtl ? 'طي القائمة الجانبية' : 'Collapse sidebar'}
-                  title={isRtl ? 'طي القائمة الجانبية' : 'Collapse sidebar'}
-                  className="w-8 h-8 rounded-xl border border-slate-200 text-slate-400 hover:text-[#142D4E] hover:bg-slate-50 flex items-center justify-center transition-colors shrink-0"
-                >
-                  <i className={`fa-solid ${isRtl ? 'fa-chevron-right' : 'fa-chevron-left'} text-xs`}></i>
-                </button>
-              )}
-            </div>
-          )}
-
-          {collapsed ? (
-            <div className="flex flex-col items-center gap-3 mb-2">
-              <NotificationBell
-                user={user}
-                notifications={notifications}
-                pendingApprovalsCount={pendingApprovalsCount}
-                align="start"
-                compact
-              />
-              <img
-                src={user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'User')}`}
-                className="w-9 h-9 rounded-full border-2 border-white shadow-sm object-cover shrink-0"
-                alt={user.name || 'User'}
-                title={user.name || 'User'}
-              />
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-2 mb-4">
-                <LanguageSelector align="start" fullWidth />
-                <NotificationBell
-                  user={user}
-                  notifications={notifications}
-                  pendingApprovalsCount={pendingApprovalsCount}
-                  align="start"
-                  compact
-                />
-              </div>
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center gap-3">
-                <img src={user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'User')}`} className="w-9 h-9 rounded-full border-2 border-white shadow-sm object-cover shrink-0" alt="U" />
-                <div className="flex-1 min-w-0 text-start">
-                  <p className="text-xs font-black text-slate-900 truncate">{user.name || 'User'}</p>
-                  <p className="text-[10px] font-bold text-brand-accent-text uppercase tracking-widest">{user.role === 'admin' ? t('admin') : t('employee')}</p>
-                </div>
-              </div>
-              {user.role === 'admin' && (
-                <div className="mt-3 px-1 text-start">
-                  <label className="block text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1 ms-1">{t('activeCompany') || "Active Company"}</label>
-                  <select
-                    value={user.companyId || 'ABSAR'}
-                    onChange={handleCompanySwitch}
-                    className="w-full px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 outline-none cursor-pointer transition-all"
-                  >
-                    <option value={user.companyId}>{user.company || user.companyId}</option>
-                    {(user.allowedCompanies || []).filter(c => c !== user.companyId).map(c => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        <div 
-          ref={navRef}
-          className="flex flex-row md:flex-col overflow-x-auto overflow-y-hidden md:overflow-y-auto md:overflow-x-hidden md:flex-1 no-scrollbar flex-nowrap items-center md:items-stretch px-2 md:px-3 py-1 md:py-0 w-full"
-          style={{ WebkitOverflowScrolling: 'touch', justifyContent: 'flex-start' }}
-        >
-          {links.map((link) => {
-            const showPendingBadge = link.path === '/requests' && pendingApprovalsCount > 0;
-            return (
-              <Link
-                key={link.path}
-                to={link.path}
-                title={collapsed ? link.label : undefined}
-                aria-label={link.label}
-                className={`relative flex flex-col md:flex-row items-center ${
-                  collapsed ? 'justify-center md:px-0' : 'justify-center md:justify-start md:px-5 md:gap-4'
-                } space-y-1 md:space-y-0 px-4 py-2.5 md:py-3.5 rounded-2xl transition-all duration-300 flex-shrink-0 md:flex-shrink-1 min-w-[80px] md:min-w-0 md:w-full ${
-                  location.pathname === link.path ? 'text-brand md:bg-brand-soft font-bold scale-105 md:scale-100' : 'text-slate-400 hover:text-brand hover:bg-slate-50'
-                }`}
-              >
-                <i className={`fa-solid ${link.icon} text-lg md:text-xl`}></i>
-                <span className={`text-[10px] md:text-[15px] font-bold md:font-semibold whitespace-nowrap tracking-tight flex-1 text-start ${collapsed ? 'md:hidden' : ''}`}>
-                  {link.label}
-                </span>
-                {showPendingBadge && (
-                  <span className={`absolute top-1.5 end-3 ${collapsed ? 'md:top-1.5 md:end-2' : 'md:static'} px-1.5 py-0.5 rounded-full bg-brand text-white text-[10px] font-black leading-none tabular-nums animate-badgeIn animate-statusPulse`}>
-                    {pendingApprovalsCount > 99 ? '99+' : pendingApprovalsCount}
-                  </span>
-                )}
+      <header className="bar on-navy print:hidden">
+        <div className="max-w-[86rem] mx-auto h-16 px-4 md:px-8 flex items-center justify-between gap-4">
+          <Link to="/" aria-label={t('navHome')} className="shrink-0"><BrandLogo variant="full" theme="dark" size="sm" /></Link>
+          <nav aria-label={isRtl ? 'الأقسام' : 'Sections'} className="hidden min-[900px]:flex items-center gap-1">
+            {spaces.map((s) => (
+              <Link key={s.id} to={s.links[0].path} className="space" aria-current={s.id === current.id ? 'true' : undefined}>
+                <span>{s.label}</span>{badge(s.id)}
               </Link>
-            );
-          })}
-          
-          <button onClick={onLogout} className="flex flex-col md:hidden items-center justify-center space-y-1 px-4 py-2.5 rounded-2xl text-rose-500 flex-shrink-0 min-w-[80px]">
-            <i className="fa-solid fa-right-from-bracket text-lg"></i>
-            <span className="text-[10px] font-bold whitespace-nowrap tracking-tight">{t('navSignOut')}</span>
-          </button>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell user={user} notifications={notifications} pendingApprovalsCount={pendingApprovalsCount} align="end" compact />
+            <span className="hidden sm:block"><LanguageSelector align="end" light /></span>
+            <div className="relative" ref={accountRef}>
+              <button type="button" onClick={() => setAccountOpen((o) => !o)} aria-expanded={accountOpen} aria-label={isRtl ? 'الحساب' : 'Account'} className="block rounded-full">
+                <img src={avatar} alt="" className="w-10 h-10 rounded-full object-cover border-2 border-white" />
+              </button>
+              {accountOpen && (
+                <div className="absolute end-0 top-full mt-3 w-72 bg-white text-slate-900 rounded-2xl shadow-2xl p-5 space-y-4 text-start z-[180]">
+                  <div>
+                    <p className="text-lg font-semibold truncate">{user.name || 'User'}</p>
+                    <p className="text-sm text-slate-500">{isAdmin ? t('admin') : t('employee')}</p>
+                  </div>
+                  {isAdmin && (
+                    <label className="block text-sm text-slate-600">
+                      {t('activeCompany') || 'Active Company'}
+                      <select value={user.companyId || 'ABSAR'} onChange={handleCompanySwitch} className="mt-1.5 w-full h-11 px-3 bg-slate-100 rounded-xl font-medium text-slate-900 cursor-pointer">
+                        <option value={user.companyId}>{user.company || user.companyId}</option>
+                        {(user.allowedCompanies || []).filter((c) => c !== user.companyId).map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <div className="sm:hidden flex"><LanguageSelector align="start" fullWidth /></div>
+                  <PWAInstallButton />
+                  <button type="button" onClick={onLogout} className="w-full h-11 rounded-xl bg-slate-100 hover:bg-rose-50 text-rose-700 font-medium">{t('navSignOut')}</button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
+      </header>
 
-        <div className={`hidden md:block mt-auto ${collapsed ? 'px-3' : 'px-6'} pt-4 border-t border-slate-50 flex-shrink-0`}>
-          {!collapsed && <PWAInstallButton />}
-          <button
-            onClick={onLogout}
-            title={collapsed ? t('navSignOut') : undefined}
-            aria-label={t('navSignOut')}
-            className={`w-full flex items-center ${collapsed ? 'justify-center px-0' : 'gap-4 px-5'} py-3.5 rounded-2xl text-rose-500 hover:bg-rose-50 transition-all font-bold`}
-          >
-            <i className="fa-solid fa-right-from-bracket text-xl"></i>
-            {!collapsed && <span className="text-[15px] tracking-tight">{t('navSignOut')}</span>}
-          </button>
-        </div>
+      {current.links.length > 1 && (
+        <nav ref={subsRef} aria-label={current.label} className="subs max-w-[86rem] mx-auto px-4 md:px-8 pt-4 print:hidden">
+          {current.links.map((l) => <Link key={l.path} to={l.path} className="sub" aria-current={l.path === location.pathname ? 'page' : undefined}>{l.label}</Link>)}
+        </nav>
+      )}
+
+      <nav aria-label={isRtl ? 'الأقسام' : 'Sections'} className="tabbar on-navy print:hidden">
+        {spaces.map((s) => (
+          <Link key={s.id} to={s.links[0].path} aria-current={s.id === current.id ? 'true' : undefined}>
+            <i className={`fa-solid ${s.icon} text-lg`} aria-hidden="true"></i><span className="truncate max-w-full px-1">{s.label}</span>{badge(s.id)}
+          </Link>
+        ))}
       </nav>
     </>
   );
@@ -317,7 +222,6 @@ const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showPwaFirstOpenModal, setShowPwaFirstOpenModal] = useState(false);
   const [pwaPromptBusy, setPwaPromptBusy] = useState(false);
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
@@ -618,7 +522,7 @@ const App: React.FC = () => {
       <div className="min-h-screen flex flex-col items-center justify-center gap-5 bg-slate-50 px-6">
         <BrandLogo variant="full" theme="light" size="lg" />
         <div
-          className="w-8 h-8 border-[3px] border-[#142D4E]/20 border-t-[#14B8A6] rounded-full animate-spin"
+          className="w-8 h-8 border-[3px] border-brand/20 border-t-brand-accent rounded-full animate-spin"
           role="status"
           aria-label="Loading"
         />
@@ -660,8 +564,8 @@ const App: React.FC = () => {
           <LanguageSelector align="end" />
         </div>
 
-        <div className="max-w-md w-full bg-white rounded-[2.5rem] shadow-2xl shadow-slate-200 overflow-hidden animate-fadeIn">
-          <div className="bg-[#142D4E] px-8 py-7 text-center border-b-2 border-[#14B8A6]/40">
+        <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl overflow-hidden animate-fadeIn">
+          <div className="bg-brand px-8 py-7 text-center border-b-2 border-brand-accent/40">
             <div className="flex justify-center">
               <BrandLogo variant="full" theme="dark" size="lg" />
             </div>
@@ -679,7 +583,7 @@ const App: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <h1 className="text-xl font-black text-slate-900">
+              <h1 className="text-xl font-semibold text-slate-900">
                 {isPending ? t('pendingActivationTitle') : t('accountSuspendedTitle')}
               </h1>
               <p className="text-xs font-medium text-slate-600 leading-relaxed">
@@ -689,10 +593,10 @@ const App: React.FC = () => {
 
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-start space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-black text-slate-900 truncate">{user.name}</span>
+                <span className="text-sm font-semibold text-slate-900 truncate">{user.name}</span>
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 animate-badgeIn ${
-                    isPending ? 'bg-amber-100 text-amber-800 animate-statusPulse' : 'bg-rose-100 text-rose-700'
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-2xs font-medium shrink-0 animate-badgeIn ${
+                    isPending ? 'bg-amber-100 text-amber-800 ' : 'bg-rose-100 text-rose-700'
                   }`}
                 >
                   {isPending && <span className="status-dot-live w-1.5 h-1.5 text-amber-600" aria-hidden="true"></span>}
@@ -700,13 +604,13 @@ const App: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs font-medium text-slate-500 truncate" dir="ltr">{user.email}</p>
-              <p className="text-[11px] font-bold text-brand uppercase tracking-wider">
+              <p className="text-2xs font-medium text-brand ">
                 {user.company || user.companyId} ({user.companyId})
               </p>
             </div>
 
             {statusFeedback && (
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-900 text-start flex items-start gap-2">
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-medium text-amber-900 text-start flex items-start gap-2">
                 <i className="fa-solid fa-circle-info text-amber-600 mt-0.5 shrink-0"></i>
                 <span>{statusFeedback}</span>
               </div>
@@ -717,7 +621,7 @@ const App: React.FC = () => {
                 type="button"
                 onClick={handleCheckActivationStatus}
                 disabled={checkingStatus}
-                className="w-full py-3.5 bg-brand text-white rounded-2xl font-black text-xs uppercase tracking-wider hover:bg-brand-hover transition-all shadow-lg shadow-brand/15 disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                className="w-full py-3.5 bg-brand text-white rounded-2xl font-semibold text-xs hover:bg-brand-hover transition shadow-lg disabled:opacity-50 inline-flex items-center justify-center gap-2"
               >
                 {checkingStatus ? (
                   <>
@@ -735,7 +639,7 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full py-3 bg-white border border-slate-200 text-rose-600 rounded-2xl font-bold text-xs uppercase tracking-wider hover:bg-rose-50 transition-all inline-flex items-center justify-center gap-2"
+                className="w-full py-3 bg-white border border-slate-200 text-rose-600 rounded-2xl font-medium text-xs hover:bg-rose-50 transition inline-flex items-center justify-center gap-2"
               >
                 <i className="fa-solid fa-right-from-bracket"></i>
                 <span>{t('navSignOut')}</span>
@@ -800,7 +704,7 @@ const App: React.FC = () => {
                   <i className="fa-solid fa-bell text-lg"></i>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-base font-black text-slate-900">{t('pwaFirstOpenTitle')}</h3>
+                  <h3 className="text-base font-semibold text-slate-900">{t('pwaFirstOpenTitle')}</h3>
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">{t('pwaFirstOpenSub')}</p>
                 </div>
               </div>
@@ -808,11 +712,11 @@ const App: React.FC = () => {
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start min-w-0">
                   <i className="fa-solid fa-location-dot text-brand text-sm shrink-0"></i>
-                  <span className="text-xs font-bold text-slate-800 truncate">{t('pwaFirstOpenLocation')}</span>
+                  <span className="text-xs font-medium text-slate-800 truncate">{t('pwaFirstOpenLocation')}</span>
                 </div>
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start min-w-0">
                   <i className="fa-solid fa-mobile-screen-button text-brand text-sm shrink-0"></i>
-                  <span className="text-xs font-bold text-slate-800 truncate">{t('pwaFirstOpenPush')}</span>
+                  <span className="text-xs font-medium text-slate-800 truncate">{t('pwaFirstOpenPush')}</span>
                 </div>
               </div>
             </div>
@@ -822,7 +726,7 @@ const App: React.FC = () => {
                 type="button"
                 onClick={handleDismissPwaPermissions}
                 disabled={pwaPromptBusy}
-                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-50"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-medium hover:bg-slate-50 disabled:opacity-50"
               >
                 {t('pwaFirstOpenLaterBtn')}
               </button>
@@ -830,7 +734,7 @@ const App: React.FC = () => {
                 type="button"
                 onClick={handleAllowPwaPermissions}
                 disabled={pwaPromptBusy}
-                className="h-11 sm:h-10 sm:px-5 rounded-xl bg-brand text-white text-xs font-bold hover:bg-brand-hover disabled:opacity-50 inline-flex items-center justify-center gap-2 shadow-sm"
+                className="h-11 sm:h-10 sm:px-5 rounded-xl bg-brand text-white text-xs font-medium hover:bg-brand-hover disabled:opacity-50 inline-flex items-center justify-center gap-2 shadow-sm"
               >
                 {pwaPromptBusy ? (
                   <i className="fa-solid fa-circle-notch fa-spin"></i>
@@ -854,23 +758,17 @@ const App: React.FC = () => {
           }}
         />
       )}
-      <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 overflow-x-clip">
+      <div className="min-h-screen bg-slate-50 overflow-x-clip">
         <Navigation
           user={user}
           notifications={notifications}
           pendingApprovalsCount={pendingApprovalsCount}
           onLogout={handleLogout}
           onRefreshUser={refreshUser}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
           isPlatformOwner={isPlatformOwner}
         />
-        <main className={`flex-1 safe-main-offset min-w-0 md:min-h-screen transition-[padding] duration-200 ${
-          isRtl
-            ? (sidebarCollapsed ? 'md:pr-20 md:pl-0' : 'md:pr-64 md:pl-0')
-            : (sidebarCollapsed ? 'md:pl-20 md:pr-0' : 'md:pl-64 md:pr-0')
-        }`}>
-          <div className="w-full max-w-6xl mx-auto px-4 md:px-6 pt-6 md:pt-10 min-w-0">
+        <main className="safe-main-offset min-w-0">
+          <div className="w-full max-w-[86rem] mx-auto px-4 md:px-8 pt-4 md:pt-6 min-w-0">
             <SubscriptionBanner subscription={subscription} isAdmin={user.role === 'admin'} />
             <PendingApprovalsBanner count={pendingApprovalsCount} />
             <Routes>

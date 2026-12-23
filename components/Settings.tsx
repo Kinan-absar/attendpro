@@ -357,21 +357,21 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-8 pb-10 text-start">
       {/* HEADER SECTION */}
-      <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 animate-fadeIn">
+      <div className="bg-white p-8 rounded-3xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 animate-fadeIn">
         <div className="text-start">
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">{t('settingsHeader')}</h1>
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">{t('settingsSub')}</p>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">{t('settingsHeader')}</h1>
+          <p className="text-xs font-medium text-slate-400 mt-1">{t('settingsSub')}</p>
         </div>
         <div className="px-6 py-4 bg-brand-soft/60 rounded-3xl border border-brand/10 flex items-center gap-4 self-start md:self-auto">
           <div className="w-10 h-10 bg-brand rounded-2xl flex items-center justify-center text-white shrink-0">
             <i className="fa-solid fa-building text-lg"></i>
           </div>
           <div className="text-start">
-            <p className="text-[9px] font-black text-brand-accent-text uppercase tracking-widest">{t('activeCompany')}</p>
-            <p className="text-sm font-black text-slate-800 tracking-tight">{user.company || 'Absar Alomran Co.'}</p>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <p className="text-2xs font-semibold text-brand-accent-text ">{t('activeCompany')}</p>
+            <p className="text-sm font-semibold text-slate-800 tracking-tight">{user.company || 'Absar Alomran Co.'}</p>
+            <p className="text-2xs font-medium text-slate-400 ">
               {t('companyIdFieldLabel')}{' '}
-              <span className="font-black text-brand select-all bg-brand-soft/60 px-1.5 py-0.5 rounded" dir="ltr">{user.companyId || 'ABSAR'}</span>
+              <span className="font-semibold text-brand select-all bg-brand-soft/60 px-1.5 py-0.5 rounded" dir="ltr">{user.companyId || 'ABSAR'}</span>
             </p>
           </div>
         </div>
@@ -381,42 +381,42 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
         
         {/* LEFT AVATAR SELECTION PANEL */}
-        <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6">
+        <div className="bg-white p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6">
           <div className="flex flex-col items-center text-center space-y-4">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest w-full text-start ms-1">{t('profilePhotoLabel')}</p>
+            <p className="text-2xs font-semibold text-slate-400 w-full text-start ms-1">{t('profilePhotoLabel')}</p>
             <div className="relative group">
               <img 
                 src={avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'User')}`} 
-                className="w-32 h-32 rounded-[2.5rem] object-cover border-4 border-slate-50 shadow-md transition-transform group-hover:scale-105 duration-300"
+                className="w-32 h-32 rounded-3xl object-cover border-4 border-slate-50 shadow-md transition-transform group-hover:scale-105 duration-300"
                 alt="Profile avatar" 
                 referrerPolicy="no-referrer"
               />
-              <div className="absolute inset-0 bg-black/40 rounded-[2.5rem] opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity cursor-pointer duration-300">
+              <div className="absolute inset-0 bg-black/40 rounded-3xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity cursor-pointer duration-300">
                 <i className="fa-solid fa-camera text-white text-xl"></i>
               </div>
             </div>
             <div>
-              <h2 className="text-lg font-black text-slate-800 tracking-tight">{user.name}</h2>
-              <p className="text-[10px] font-black text-brand-accent-text uppercase tracking-widest mt-0.5">{user.role === 'admin' ? t('admin') : t('employee')}</p>
-              <p className="text-xs font-bold font-mono text-slate-400 mt-1 select-all" dir="ltr">{user.email}</p>
+              <h2 className="text-lg font-semibold text-slate-800 tracking-tight">{user.name}</h2>
+              <p className="text-2xs font-semibold text-brand-accent-text mt-0.5">{user.role === 'admin' ? t('admin') : t('employee')}</p>
+              <p className="text-xs font-medium font-mono text-slate-400 mt-1 select-all" dir="ltr">{user.email}</p>
             </div>
           </div>
 
           <div className="border-t border-slate-100 pt-5 space-y-3">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest text-start ms-1">{t('selectPresetAvatar')}</p>
+            <p className="text-2xs font-semibold text-slate-400 text-start ms-1">{t('selectPresetAvatar')}</p>
             <div className="grid grid-cols-4 gap-3">
               {presetAvatars.map((url, i) => (
                 <button
                   key={i}
                   type="button"
                   onClick={() => setAvatar(url)}
-                  className={`relative p-1 rounded-2xl border transition-all duration-300 hover:scale-110 overflow-hidden ${
-                    avatar === url ? 'border-brand bg-brand-soft/50 shadow-md shadow-brand/10' : 'border-slate-100 hover:border-slate-200 bg-slate-50'
+                  className={`relative p-1 rounded-2xl border transition duration-300 overflow-hidden ${
+                    avatar === url ? 'border-brand bg-brand-soft/50 shadow-md ' : 'border-slate-100 hover:border-slate-200 bg-slate-50'
                   }`}
                 >
                   <img src={url} className="w-full h-10 rounded-xl object-contain" alt={`preset-${i}`} referrerPolicy="no-referrer" />
                   {avatar === url && (
-                    <div className="absolute top-0 end-0 w-3.5 h-3.5 bg-brand text-white flex items-center justify-center rounded-es-lg text-[7px]">
+                    <div className="absolute top-0 end-0 w-3.5 h-3.5 bg-brand text-white flex items-center justify-center rounded-es-lg text-2xs">
                       <i className="fa-solid fa-check"></i>
                     </div>
                   )}
@@ -425,14 +425,14 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
             </div>
 
             <div className="pt-3">
-              <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('customPhotoUrl')}</label>
+              <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('customPhotoUrl')}</label>
               <input 
                 type="url" 
                 dir="ltr"
                 placeholder="https://example.com/avatar.jpg"
                 value={avatar.startsWith('http') && !presetAvatars.includes(avatar) ? avatar : ''}
                 onChange={(e) => setAvatar(e.target.value)}
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-xs focus:ring-2 focus:ring-brand/25 outline-none transition text-slate-700 text-start"
               />
             </div>
           </div>
@@ -442,14 +442,14 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         <div className="lg:col-span-2 space-y-8">
           
           {/* PROFILE FORM */}
-          <form onSubmit={handleUpdateProfile} className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 text-start">
-            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+          <form onSubmit={handleUpdateProfile} className="bg-white p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6 text-start">
+            <h2 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-3">
               <i className="fa-solid fa-circle-user text-brand"></i>
               <span>{t('personalInfoTitle')}</span>
             </h2>
 
             {profileMessage && (
-              <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
+              <div className={`p-4 rounded-2xl border text-xs font-medium flex items-center gap-3 animate-fadeIn ${
                 profileMessage.isError ? 'bg-rose-50 border-rose-100 text-rose-600' : 'bg-emerald-50 border-emerald-100 text-emerald-600'
               }`}>
                 <i className={`fa-solid ${profileMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base shrink-0`}></i>
@@ -459,36 +459,36 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('fullNameLabel')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('fullNameLabel')}</label>
                 <input 
                   type="text" 
                   value={name} 
                   onChange={(e) => setName(e.target.value)} 
-                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start" 
+                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-medium focus:ring-2 focus:ring-brand/25 outline-none transition text-slate-700 text-start" 
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('deptLabel')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('deptLabel')}</label>
                 <input 
                   type="text" 
                   value={department} 
                   readOnly 
                   disabled 
-                  className="w-full px-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-bold text-slate-500 cursor-not-allowed outline-none select-none text-start" 
+                  className="w-full px-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-medium text-slate-500 cursor-not-allowed outline-none select-none text-start" 
                 />
               </div>
             </div>
 
             {/* Banking & Payroll details */}
             <div className="border-t border-slate-100 pt-6 space-y-4">
-              <h3 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest flex items-center gap-2">
+              <h3 className="text-2xs font-semibold text-emerald-600 flex items-center gap-2">
                 <i className="fa-solid fa-building-columns"></i>
                 <span>{t('bankingPayrollDetails')}</span>
               </h3>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('iqamaLabel')}</label>
+                  <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('iqamaLabel')}</label>
                   <input
                     type="text"
                     dir="ltr"
@@ -496,11 +496,11 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     value={iqamaNumber}
                     onChange={(e) => setIqamaNumber(e.target.value.replace(/\D/g, ''))}
                     placeholder="1023456789"
-                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-medium focus:ring-2 focus:ring-emerald-500 outline-none transition text-start"
                   />
                 </div>
                 <div className="min-w-0">
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('bankCodeLabel')}</label>
+                  <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('bankCodeLabel')}</label>
                   <input
                     type="text"
                     dir="ltr"
@@ -508,11 +508,11 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     value={bankCode}
                     onChange={(e) => setBankCode(e.target.value)}
                     placeholder="e.g. RJHI, SNB, HSBC"
-                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-slate-700 text-start"
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-medium focus:ring-2 focus:ring-emerald-500 outline-none transition text-slate-700 text-start"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('ibanLabel')}</label>
+                  <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('ibanLabel')}</label>
                   <input
                     type="text"
                     dir="ltr"
@@ -520,7 +520,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     value={ibanNumber}
                     onChange={(e) => setIbanNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                     placeholder="SA1234567890123456789012"
-                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-medium focus:ring-2 focus:ring-emerald-500 outline-none transition text-start"
                   />
                 </div>
               </div>
@@ -530,7 +530,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="px-8 py-3.5 bg-brand text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-brand-hover transition-all shadow-xl shadow-brand/10 disabled:opacity-50 flex items-center gap-2"
+                className="px-8 py-3.5 bg-brand text-white font-semibold text-xs rounded-2xl hover:bg-brand-hover transition disabled:opacity-50 flex items-center gap-2"
               >
                 {savingProfile ? (
                   <>
@@ -549,17 +549,17 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
           {/* COMPANY SETTINGS FORM (Admin Only) */}
           {user.role === 'admin' && (
-            <form onSubmit={handleUpdateCompany} className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
-              <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+            <form onSubmit={handleUpdateCompany} className="bg-white p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
+              <h2 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-3">
                 <i className="fa-solid fa-building text-brand"></i>
                 <span>{t('companyProfileTitle')}</span>
               </h2>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">
+              <p className="text-2xs font-medium text-slate-400 -mt-4 ms-1 text-start">
                 {t('companyProfileSub')}
               </p>
 
               {companyMessage && (
-                <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
+                <div className={`p-4 rounded-2xl border text-xs font-medium flex items-center gap-3 animate-fadeIn ${
                   companyMessage.isError ? 'bg-rose-50 border-rose-100 text-rose-600' : 'bg-emerald-50 border-emerald-100 text-emerald-600'
                 }`}>
                   <i className={`fa-solid ${companyMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base shrink-0`}></i>
@@ -569,25 +569,25 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('companyDisplayName')}</label>
+                  <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('companyDisplayName')}</label>
                   <input 
                     type="text" 
                     value={companyName} 
                     onChange={(e) => setCompanyName(e.target.value)} 
-                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start" 
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-medium focus:ring-2 focus:ring-brand/25 outline-none transition text-slate-700 text-start" 
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('companyRegId')}</label>
+                  <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('companyRegId')}</label>
                   <input 
                     type="text" 
                     dir="ltr"
                     value={companyId} 
                     onChange={(e) => setCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} 
-                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start" 
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-medium font-mono focus:ring-2 focus:ring-brand/25 outline-none transition text-slate-700 text-start" 
                   />
-                  <p className="text-[9px] text-slate-400 mt-1.5 ms-1 leading-relaxed text-start">
-                    <span className="font-bold text-amber-500">{t('warning')}:</span> {t('companyWarning')}
+                  <p className="text-2xs text-slate-400 mt-1.5 ms-1 leading-relaxed text-start">
+                    <span className="font-medium text-amber-500">{t('warning')}:</span> {t('companyWarning')}
                   </p>
                 </div>
               </div>
@@ -596,7 +596,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                 <button
                   type="submit"
                   disabled={savingCompany}
-                  className="px-8 py-3.5 bg-brand text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-brand-hover transition-all shadow-xl shadow-brand/10 disabled:opacity-50 flex items-center gap-2"
+                  className="px-8 py-3.5 bg-brand text-white font-semibold text-xs rounded-2xl hover:bg-brand-hover transition disabled:opacity-50 flex items-center gap-2"
                 >
                   {savingCompany ? (
                     <>
@@ -616,28 +616,28 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
           {/* MULTI-COMPANY MANAGER (Admin Only) */}
           {user.role === 'admin' && (
-            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
-              <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+            <div className="bg-white p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
+              <h2 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-3">
                 <i className="fa-solid fa-arrows-spin text-emerald-600"></i>
                 <span>{t('multiCompanyTitle')}</span>
               </h2>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">
+              <p className="text-2xs font-medium text-slate-400 -mt-4 ms-1 text-start">
                 {t('multiCompanySub')}
               </p>
 
               {/* Company list / Context switch */}
               <div className="space-y-3">
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ms-1 text-start">{t('linkedCompanies')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-1 ms-1 text-start">{t('linkedCompanies')}</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Active Company */}
                   <div className="p-4 bg-emerald-50/60 border border-emerald-100/80 rounded-2xl flex items-center justify-between gap-3">
                     <div className="text-start min-w-0">
-                      <span className="inline-flex items-center gap-1.5 px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black rounded uppercase tracking-widest mb-1 animate-badgeIn">
+                      <span className="inline-flex items-center gap-1.5 px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-2xs font-semibold rounded mb-1 animate-badgeIn">
                         <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>
                         {t('activeContext')}
                       </span>
-                      <p className="font-bold text-xs text-slate-800 truncate">{user.company || 'Main Company'}</p>
-                      <p className="text-[10px] font-mono font-bold text-slate-400 mt-0.5" dir="ltr">{user.companyId}</p>
+                      <p className="font-medium text-xs text-slate-800 truncate">{user.company || 'Main Company'}</p>
+                      <p className="text-2xs font-mono font-medium text-slate-400 mt-0.5" dir="ltr">{user.companyId}</p>
                     </div>
                     <span className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
                       <i className="fa-solid fa-check"></i>
@@ -648,22 +648,22 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   {(user.allowedCompanies || []).filter(cid => cid !== user.companyId).map(cid => (
                     <div
                       key={cid}
-                      className="p-4 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/50 hover:border-slate-300 rounded-2xl flex items-center justify-between gap-3 group transition-all"
+                      className="p-4 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/50 hover:border-slate-300 rounded-2xl flex items-center justify-between gap-3 group transition"
                     >
                       <button
                         type="button"
                         onClick={() => handleSwitchCompanyContext(cid)}
                         className="flex-1 text-start outline-none min-w-0"
                       >
-                        <span className="inline-flex px-1.5 py-0.5 bg-slate-200 text-slate-600 text-[8px] font-black rounded uppercase tracking-widest mb-1">{t('clickToSwitch')}</span>
-                        <p className="font-bold text-xs text-slate-800 font-mono truncate">{cid}</p>
+                        <span className="inline-flex px-1.5 py-0.5 bg-slate-200 text-slate-600 text-2xs font-semibold rounded mb-1">{t('clickToSwitch')}</span>
+                        <p className="font-medium text-xs text-slate-800 font-mono truncate">{cid}</p>
                       </button>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleSwitchCompanyContext(cid)}
                           title={t('clickToSwitch')}
-                          className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-brand-soft flex items-center justify-center text-slate-400 hover:text-brand transition-all"
+                          className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-brand-soft flex items-center justify-center text-slate-400 hover:text-brand transition"
                         >
                           <i className="fa-solid fa-right-left text-xs"></i>
                         </button>
@@ -671,7 +671,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                           type="button"
                           onClick={() => handleUnlinkCompany(cid)}
                           title={t('unlinkBtn')}
-                          className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-50 flex items-center justify-center text-slate-400 hover:text-rose-600 transition-all"
+                          className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-50 flex items-center justify-center text-slate-400 hover:text-rose-600 transition"
                         >
                           <i className="fa-solid fa-link-slash text-xs"></i>
                         </button>
@@ -683,13 +683,13 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
               {/* Form to link a new company */}
               <form onSubmit={handleLinkCompany} className="border-t border-slate-100 pt-6 space-y-4">
-                <h3 className="text-[10px] font-black text-brand uppercase tracking-widest flex items-center gap-2">
+                <h3 className="text-2xs font-semibold text-brand flex items-center gap-2">
                   <i className="fa-solid fa-circle-plus"></i>
                   <span>{t('linkAnotherCompany')}</span>
                 </h3>
 
                 {linkMessage && (
-                  <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
+                  <div className={`p-4 rounded-2xl border text-xs font-medium flex items-center gap-3 animate-fadeIn ${
                     linkMessage.isError ? 'bg-rose-50 border-rose-100 text-rose-600' : 'bg-emerald-50 border-emerald-100 text-emerald-600'
                   }`}>
                     <i className={`fa-solid ${linkMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base shrink-0`}></i>
@@ -699,20 +699,20 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                   <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('companyIdFieldLinkLabel')}</label>
+                    <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('companyIdFieldLinkLabel')}</label>
                     <input
                       type="text"
                       dir="ltr"
                       placeholder="COMPANY2"
                       value={linkCompanyId}
                       onChange={(e) => setLinkCompanyId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                      className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-slate-700 text-start"
+                      className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-medium font-mono text-xs focus:ring-2 focus:ring-brand/25 outline-none transition text-slate-700 text-start"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={linkingCompany || !linkCompanyId.trim()}
-                    className="w-full px-6 py-3.5 bg-brand text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-brand-hover transition-all shadow-xl shadow-brand/10 disabled:opacity-40 flex items-center justify-center gap-2"
+                    className="w-full px-6 py-3.5 bg-brand text-white font-semibold text-xs rounded-2xl hover:bg-brand-hover transition disabled:opacity-40 flex items-center justify-center gap-2"
                   >
                     {linkingCompany ? (
                       <>
@@ -732,18 +732,18 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
           )}
 
           {/* NOTIFICATIONS & ALERT PREFERENCES */}
-          <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
-            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+          <div className="bg-white p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6 animate-fadeIn text-start">
+            <h2 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-3">
               <i className="fa-solid fa-bell text-brand"></i>
               <span>{t('notificationSettingsTitle')}</span>
             </h2>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">
+            <p className="text-2xs font-medium text-slate-400 -mt-4 ms-1 text-start">
               {t('notificationSettingsSub')}
             </p>
 
             {notifFeedback && (
               <div
-                className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
+                className={`p-4 rounded-2xl border text-xs font-medium flex items-center gap-3 animate-fadeIn ${
                   notifFeedback.isError
                     ? 'bg-rose-50 border-rose-100 text-rose-600'
                     : 'bg-emerald-50 border-emerald-100 text-emerald-600'
@@ -763,12 +763,12 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
               <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3 flex flex-col justify-between">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900 flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-900 flex items-center gap-2">
                       <i className="fa-solid fa-envelope text-brand"></i>
                       <span>{t('emailPrimaryTitle')}</span>
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold animate-badgeIn ${
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-2xs font-medium animate-badgeIn ${
                         notifCapabilities?.emailConfigured
                           ? 'bg-emerald-100 text-emerald-700'
                           : 'bg-amber-100 text-amber-800'
@@ -790,7 +790,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   type="button"
                   onClick={handleSendTestEmail}
                   disabled={sendingTestEmail || loadingNotifs}
-                  className="h-9 px-4 bg-brand text-white rounded-xl font-bold text-xs hover:bg-brand-hover transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 self-start"
+                  className="h-9 px-4 bg-brand text-white rounded-xl font-medium text-xs hover:bg-brand-hover transition disabled:opacity-50 inline-flex items-center justify-center gap-2 self-start"
                 >
                   <i className={`fa-solid ${sendingTestEmail ? 'fa-circle-notch fa-spin' : 'fa-paper-plane'}`}></i>
                   <span>{t('sendTestEmailBtn')}</span>
@@ -801,12 +801,12 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
               <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3 flex flex-col justify-between">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900 flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-900 flex items-center gap-2">
                       <i className="fa-solid fa-mobile-screen-button text-slate-700"></i>
                       <span>{t('optionalPushTitle')}</span>
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold animate-badgeIn ${
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-2xs font-medium animate-badgeIn ${
                         pushStatus?.permission === 'granted' && pushStatus.subscribed
                           ? 'bg-emerald-100 text-emerald-700'
                           : 'bg-slate-200 text-slate-600'
@@ -824,7 +824,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">{t('optionalPushDesc')}</p>
                   {pushStatus?.iosNeedsInstall && (
-                    <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    <p className="text-2xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                       {t('pushIosInstallHint')}
                     </p>
                   )}
@@ -832,7 +832,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     pushStatus?.permission === 'granted' &&
                     !pushStatus.subscribed &&
                     pushStatus?.pushApiSupported && (
-                      <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                      <p className="text-2xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                         {t('pushResyncNeededNote')}
                       </p>
                     )}
@@ -840,20 +840,20 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     notifCapabilities &&
                     notifCapabilities.pushPersistent === false &&
                     pushStatus?.subscribed && (
-                      <p className="text-[11px] font-medium text-slate-500">
+                      <p className="text-2xs font-medium text-slate-500">
                         {t('pushTempKeysNote')}
                       </p>
                     )}
                 </div>
                 {pushStatus?.supported === false ? (
-                  <p className="text-[11px] font-semibold text-slate-500">{t('pushUnsupportedNote')}</p>
+                  <p className="text-2xs font-semibold text-slate-500">{t('pushUnsupportedNote')}</p>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={handleToggleOptionalPush}
                       disabled={togglingPush || loadingNotifs || sendingTestPush}
-                      className={`h-9 px-4 rounded-xl font-bold text-xs border transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 ${
+                      className={`h-9 px-4 rounded-xl font-medium text-xs border transition disabled:opacity-50 inline-flex items-center justify-center gap-2 ${
                         pushStatus?.permission === 'granted' && pushStatus.subscribed
                           ? 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'
                           : 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800'
@@ -872,7 +872,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                         type="button"
                         onClick={handleSendTestPush}
                         disabled={sendingTestPush || togglingPush || loadingNotifs}
-                        className="h-9 px-4 rounded-xl font-bold text-xs bg-brand text-white hover:bg-brand-hover transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                        className="h-9 px-4 rounded-xl font-medium text-xs bg-brand text-white hover:bg-brand-hover transition disabled:opacity-50 inline-flex items-center justify-center gap-2"
                       >
                         <i className={`fa-solid ${sendingTestPush ? 'fa-circle-notch fa-spin' : 'fa-paper-plane'}`}></i>
                         <span>{sendingTestPush ? t('testingPushBtn') : t('sendTestPushBtn')}</span>
@@ -885,15 +885,15 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
           </div>
 
           {/* PASSWORD RESET FORM */}
-          <form onSubmit={handleUpdatePassword} className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6 text-start">
-            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+          <form onSubmit={handleUpdatePassword} className="bg-white p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6 text-start">
+            <h2 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-3">
               <i className="fa-solid fa-shield-halved text-rose-500"></i>
               <span>{t('passResetTitle')}</span>
             </h2>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest -mt-4 ms-1 text-start">{t('passResetSub')}</p>
+            <p className="text-2xs font-medium text-slate-400 -mt-4 ms-1 text-start">{t('passResetSub')}</p>
 
             {passwordMessage && (
-              <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-3 animate-fadeIn ${
+              <div className={`p-4 rounded-2xl border text-xs font-medium flex items-center gap-3 animate-fadeIn ${
                 passwordMessage.isError ? 'bg-rose-50 border-rose-100 text-rose-600' : 'bg-emerald-50 border-emerald-100 text-emerald-600'
               }`}>
                 <i className={`fa-solid ${passwordMessage.isError ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base shrink-0`}></i>
@@ -903,23 +903,23 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('newPassLabel')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('newPassLabel')}</label>
                 <input 
                   type="password" 
                   placeholder={t('min6CharsHint')}
                   value={newPassword} 
                   onChange={(e) => setNewPassword(e.target.value)} 
-                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-rose-500 outline-none transition-all text-start" 
+                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-medium focus:ring-2 focus:ring-rose-500 outline-none transition text-start" 
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('confirmPassLabel')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-1.5 ms-1 text-start">{t('confirmPassLabel')}</label>
                 <input 
                   type="password" 
                   placeholder={t('repeatPasswordHint')}
                   value={confirmPassword} 
                   onChange={(e) => setConfirmPassword(e.target.value)} 
-                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-rose-500 outline-none transition-all text-start" 
+                  className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-medium focus:ring-2 focus:ring-rose-500 outline-none transition text-start" 
                 />
               </div>
             </div>
@@ -928,7 +928,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
               <button
                 type="submit"
                 disabled={savingPassword}
-                className="px-8 py-3.5 bg-rose-500 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-rose-600 transition-all shadow-xl shadow-rose-100 disabled:opacity-50 flex items-center gap-2"
+                className="px-8 py-3.5 bg-rose-500 text-white font-semibold text-xs rounded-2xl hover:bg-rose-600 transition disabled:opacity-50 flex items-center gap-2"
               >
                 {savingPassword ? (
                   <>
@@ -951,13 +951,13 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
       {/* PAYROLL POLICY QUICK LINK (Admin Only) */}
       {user.role === 'admin' && (
-        <div className="mt-8 p-6 bg-white border border-slate-200 rounded-[2rem] flex flex-col md:flex-row md:items-center justify-between gap-4 text-start shadow-sm">
+        <div className="mt-8 p-6 bg-white border border-slate-200 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4 text-start shadow-sm">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center shrink-0">
               <i className="fa-solid fa-scale-balanced"></i>
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900">
+              <h2 className="text-base font-semibold text-slate-900">
                 {isRtl ? 'إعدادات سياسة الرواتب' : 'Payroll Policy Settings'}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -969,7 +969,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
           </div>
           <a
             href="#/admin/payroll-settings"
-            className="px-5 py-2.5 bg-brand text-white text-xs font-black rounded-xl hover:bg-brand-hover transition-all whitespace-nowrap self-start md:self-auto inline-flex items-center gap-2"
+            className="px-5 py-2.5 bg-brand text-white text-xs font-semibold rounded-xl hover:bg-brand-hover transition whitespace-nowrap self-start md:self-auto inline-flex items-center gap-2"
           >
             <i className="fa-solid fa-sliders"></i>
             <span>{isRtl ? 'فتح سياسة الرواتب' : 'Open Payroll Policy'}</span>
@@ -979,9 +979,9 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
       {/* DANGER ZONE (Admin Only) */}
       {user.role === 'admin' && (
-        <div className="mt-8 p-8 bg-rose-50/40 border border-rose-100 rounded-[2.5rem] space-y-6 text-start">
+        <div className="mt-8 p-8 bg-rose-50/40 border border-rose-100 rounded-3xl space-y-6 text-start">
           <div>
-            <h2 className="text-xl font-black text-rose-950 tracking-tight flex items-center gap-2">
+            <h2 className="text-xl font-semibold text-rose-950 tracking-tight flex items-center gap-2">
               <i className="fa-solid fa-triangle-exclamation text-rose-600"></i>
               <span>{t('dangerZoneTitle')}</span>
             </h2>
@@ -992,7 +992,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
 
           <div className="flex flex-col md:flex-row md:items-center justify-between p-6 bg-white border border-rose-100 rounded-2xl gap-4 shadow-sm">
             <div className="space-y-1 text-start">
-              <h3 className="font-bold text-slate-950 text-sm">{t('resetSystemTitle')}</h3>
+              <h3 className="font-medium text-slate-950 text-sm">{t('resetSystemTitle')}</h3>
               <p className="text-slate-500 text-xs max-w-xl leading-relaxed">
                 {t('resetSystemSub')}
               </p>
@@ -1000,7 +1000,7 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
             <button
               onClick={handleSystemReset}
               disabled={resetting}
-              className="px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs uppercase tracking-widest rounded-xl shadow-lg shadow-rose-100 transition-all flex-shrink-0 disabled:opacity-50"
+              className="px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-xl shadow-lg transition flex-shrink-0 disabled:opacity-50"
             >
               {resetting ? (
                 <span className="flex items-center gap-2">

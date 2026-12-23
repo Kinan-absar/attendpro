@@ -339,12 +339,12 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
               {t('navRequests')}
             </Link>
             <i
-              className={`fa-solid fa-chevron-right text-[9px] text-slate-300 ${isRtl ? 'rotate-180' : ''}`}
+              className={`fa-solid fa-chevron-right text-2xs text-slate-300 ${isRtl ? 'rotate-180' : ''}`}
               aria-hidden="true"
             />
             <span className="text-slate-700">{t('workflowsTitle')}</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-brand tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-medium text-brand tracking-tight">
             {t('workflowsTitle')}
           </h1>
         </div>
@@ -354,7 +354,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
           onClick={openNewEditor}
           className={`h-9 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${BRAND_PRIMARY_BTN}`}
         >
-          <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+          <i className="fa-solid fa-plus text-2xs" aria-hidden="true" />
           <span>{t('newWorkflowBtn')}</span>
         </button>
       </header>
@@ -412,7 +412,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                   onClick={openNewEditor}
                   className={`h-9 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${BRAND_PRIMARY_BTN}`}
                 >
-                  <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+                  <i className="fa-solid fa-plus text-2xs" aria-hidden="true" />
                   <span>{t('newWorkflowBtn')}</span>
                 </button>
               )
@@ -434,9 +434,9 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-sm font-bold text-slate-900">{wf.name}</h2>
+                        <h2 className="text-sm font-medium text-slate-900">{wf.name}</h2>
                         <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${
+                          className={`text-2xs font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${
                             wf.active
                               ? 'bg-emerald-50 border-emerald-200/80 text-emerald-700'
                               : 'bg-slate-100 border-slate-200 text-slate-500'
@@ -445,7 +445,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                           {wf.active ? t('workflowStatusActive') : t('inactiveLabel')}
                         </span>
                         {wf.isDefault && (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-brand-soft border border-brand/15 text-brand whitespace-nowrap">
+                          <span className="text-2xs font-semibold px-2 py-0.5 rounded-md bg-brand-soft border border-brand/15 text-brand whitespace-nowrap">
                             {t('defaultLabel')}
                           </span>
                         )}
@@ -473,7 +473,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                           <React.Fragment key={step.id || idx}>
                             {idx > 0 && (
                               <i
-                                className={`fa-solid fa-arrow-right text-[9px] text-slate-300 ${isRtl ? 'rotate-180' : ''}`}
+                                className={`fa-solid fa-arrow-right text-2xs text-slate-300 ${isRtl ? 'rotate-180' : ''}`}
                                 aria-hidden="true"
                               />
                             )}
@@ -497,7 +497,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                         onClick={() => openEditEditor(wf, null)}
                         className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${BRAND_PRIMARY_BTN}`}
                       >
-                        <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />
+                        <i className="fa-solid fa-pen text-2xs" aria-hidden="true" />
                         <span>{t('edit')}</span>
                       </button>
                       {!wf.isDefault && (
@@ -516,7 +516,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                         aria-label={t('duplicateBtn')}
                         className={`h-8 w-8 rounded-lg inline-flex items-center justify-center ${BRAND_SECONDARY_BTN}`}
                       >
-                        <i className="fa-regular fa-copy text-[11px]" aria-hidden="true" />
+                        <i className="fa-regular fa-copy text-2xs" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -532,7 +532,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                         aria-label={t('delete')}
                         className="h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 inline-flex items-center justify-center transition-colors shrink-0"
                       >
-                        <i className="fa-solid fa-trash-can text-[11px]" aria-hidden="true" />
+                        <i className="fa-solid fa-trash-can text-2xs" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -554,7 +554,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
         maxWidthClass="max-w-2xl"
         ariaLabel={editing?.id ? t('editWorkflowTitle') : t('newWorkflowBtn')}
         title={
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className="text-base font-medium text-slate-900">
             {editing?.id ? t('editWorkflowTitle') : t('newWorkflowBtn')}
           </h2>
         }
@@ -635,7 +635,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
             {/* VERTICAL APPROVAL STEPS LIST (ONLY ONE EXPANDED AT A TIME) */}
             <div className="space-y-2.5 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-slate-800">
+                <h3 className="text-xs font-medium text-slate-800">
                   {t('approvalStepsCount')} ({(editing.steps || []).length}/{MAX_WORKFLOW_STEPS})
                 </h3>
               </div>
@@ -665,21 +665,21 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                           className="flex items-center gap-3 min-w-0 flex-1 text-start"
                         >
                           <span
-                            className={`w-6 h-6 rounded-full text-[11px] font-bold inline-flex items-center justify-center shrink-0 tabular-nums ${
+                            className={`w-6 h-6 rounded-full text-2xs font-medium inline-flex items-center justify-center shrink-0 tabular-nums ${
                               isExpanded ? 'bg-brand text-white' : 'bg-slate-100 text-brand'
                             }`}
                           >
                             {idx + 1}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-slate-900 truncate">
+                            <p className="text-xs font-medium text-slate-900 truncate">
                               {(step.title || '').trim() || (
                                 <span className="text-slate-400 font-normal italic">
                                   {t('stepTitlePlaceholder')}
                                 </span>
                               )}
                             </p>
-                            <p className="text-[11px] text-slate-500 truncate">
+                            <p className="text-2xs text-slate-500 truncate">
                               {roleLabel(step.requiredRole)}
                               {step.specificUserName ? ` · ${step.specificUserName}` : ''}
                             </p>
@@ -695,7 +695,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                             aria-label={t('moveUpLabel')}
                             className="w-7 h-7 rounded-md text-slate-400 hover:text-brand hover:bg-slate-100 disabled:opacity-25 inline-flex items-center justify-center"
                           >
-                            <i className="fa-solid fa-arrow-up text-[10px]" aria-hidden="true" />
+                            <i className="fa-solid fa-arrow-up text-2xs" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
@@ -705,7 +705,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                             aria-label={t('moveDownLabel')}
                             className="w-7 h-7 rounded-md text-slate-400 hover:text-brand hover:bg-slate-100 disabled:opacity-25 inline-flex items-center justify-center"
                           >
-                            <i className="fa-solid fa-arrow-down text-[10px]" aria-hidden="true" />
+                            <i className="fa-solid fa-arrow-down text-2xs" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
@@ -715,7 +715,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                             aria-label={t('delete')}
                             className="w-7 h-7 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-25 inline-flex items-center justify-center"
                           >
-                            <i className="fa-solid fa-trash-can text-[10px]" aria-hidden="true" />
+                            <i className="fa-solid fa-trash-can text-2xs" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
@@ -725,7 +725,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                             className="w-7 h-7 rounded-md text-slate-400 hover:text-brand hover:bg-slate-100 inline-flex items-center justify-center"
                           >
                             <i
-                              className={`fa-solid fa-chevron-down text-[10px] transition-transform ${
+                              className={`fa-solid fa-chevron-down text-2xs transition-transform ${
                                 isExpanded ? 'rotate-180' : ''
                               }`}
                               aria-hidden="true"
@@ -827,7 +827,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                               onChange={(e) =>
                                 updateStep(idx, { allowAdminOverride: e.target.checked })
                               }
-                              className="w-4 h-4 rounded border-slate-300 accent-[#142D4E]"
+                              className="w-4 h-4 rounded border-slate-300 accent-brand"
                             />
                             <span>{t('allowAdminOverrideLabel')}</span>
                           </label>
@@ -844,7 +844,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                 onClick={addStep}
                 className="w-full h-9 rounded-lg border border-dashed border-slate-300 text-slate-600 hover:text-brand hover:border-brand disabled:opacity-40 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
-                <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+                <i className="fa-solid fa-plus text-2xs" aria-hidden="true" />
                 <span>{t('addStepBtn')}</span>
               </button>
             </div>
@@ -857,14 +857,14 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                 className="text-xs font-semibold text-slate-600 hover:text-brand inline-flex items-center gap-1.5 transition-colors"
               >
                 <i
-                  className={`fa-solid fa-chevron-right text-[10px] transition-transform ${
+                  className={`fa-solid fa-chevron-right text-2xs transition-transform ${
                     showAdvanced ? 'rotate-90' : ''
                   }`}
                   aria-hidden="true"
                 />
                 <span>{t('workflowAdvancedSection')}</span>
                 {selectedProjectIds.length > 0 && (
-                  <span className="text-[11px] text-brand-accent-text tabular-nums">
+                  <span className="text-2xs text-brand-accent-text tabular-nums">
                     ({selectedProjectIds.length} {t('workflowProjectsCountLabel')})
                   </span>
                 )}
@@ -878,7 +878,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                         type="checkbox"
                         checked={editing.active !== false}
                         onChange={(e) => setEditing({ ...editing, active: e.target.checked })}
-                        className="w-4 h-4 rounded border-slate-300 accent-[#142D4E]"
+                        className="w-4 h-4 rounded border-slate-300 accent-brand"
                       />
                       <span>{t('workflowActiveToggle')}</span>
                     </label>
@@ -887,7 +887,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                         type="checkbox"
                         checked={Boolean(editing.isDefault)}
                         onChange={(e) => setEditing({ ...editing, isDefault: e.target.checked })}
-                        className="w-4 h-4 rounded border-slate-300 accent-[#142D4E]"
+                        className="w-4 h-4 rounded border-slate-300 accent-brand"
                       />
                       <span>{t('makeDefaultForCategory')}</span>
                     </label>
@@ -925,7 +925,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                                 }`}
                               >
                                 <span>{p.name}</span>
-                                {checked && <i className="fa-solid fa-check text-[10px] text-brand-accent-light" aria-hidden="true" />}
+                                {checked && <i className="fa-solid fa-check text-2xs text-brand-accent-light" aria-hidden="true" />}
                               </button>
                             );
                           })}

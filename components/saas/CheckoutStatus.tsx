@@ -1,3 +1,4 @@
+import '../world/day.css';
 import React, { useEffect, useState } from 'react';
 import * as ReactRouterDOM from 'react-router-dom';
 import { BrandLogo } from '../BrandLogo';
@@ -64,8 +65,8 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
   const isFailed = mode === 'failed' || result?.status === 'failed';
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col" dir={isRtl ? 'rtl' : 'ltr'}>
-      <header className="bg-white border-b border-slate-200">
+    <div className="signup min-h-screen flex flex-col" dir={isRtl ? 'rtl' : 'ltr'}>
+      <header className="">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link to="/">
             <BrandLogo variant="full" theme="light" size="sm" />
@@ -78,14 +79,14 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
         <div className="max-w-lg w-full bg-white rounded-3xl border border-slate-200 shadow-lg p-8 text-center space-y-6">
           {verifying ? (
             <>
-              <div className="w-16 h-16 rounded-2xl mx-auto bg-[#142D4E]/10 text-[#142D4E] flex items-center justify-center text-2xl">
+              <div className="w-20 h-20 rounded-full mx-auto bg-brand/10 text-brand flex items-center justify-center text-2xl">
                 <i className="fa-solid fa-circle-notch fa-spin"></i>
               </div>
               <div className="space-y-2">
-                <h1 className="text-2xl font-black text-[#142D4E]">
+                <h1 className="text-brand">
                   {isAr ? 'جارٍ التحقق من دفعة PayPal...' : 'Verifying PayPal payment...'}
                 </h1>
-                <p className="text-sm text-slate-600">
+                <p className="text-base text-slate-700">
                   {isAr
                     ? 'نتحقق الآن مباشرة من PayPal قبل تفعيل مساحة عمل شركتك.'
                     : 'We are confirming your subscription directly with PayPal before provisioning your workspace.'}
@@ -94,14 +95,14 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
             </>
           ) : isProvisioned && result ? (
             <>
-              <div className="w-16 h-16 rounded-2xl mx-auto bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">
+              <div className="w-20 h-20 rounded-full mx-auto bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">
                 <i className="fa-solid fa-circle-check"></i>
               </div>
               <div className="space-y-2">
-                <h1 className="text-2xl font-black text-[#142D4E]">
+                <h1 className="text-brand">
                   {isAr ? 'تم تفعيل مساحة عمل شركتك!' : 'Your workspace is ready!'}
                 </h1>
-                <p className="text-sm text-slate-600">
+                <p className="text-base text-slate-700">
                   {isAr
                     ? `تم تجهيز شركة ${result.companyName} بنجاح.`
                     : `${result.companyName} has been provisioned and verified.`}
@@ -109,19 +110,19 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-start space-y-2 text-sm">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500 font-bold">{isAr ? 'رمز الشركة (Company ID)' : 'Company ID'}</span>
-                  <span className="font-mono font-black text-[#142D4E]" dir="ltr">{result.companyId}</span>
+                  <span className="text-slate-500 font-medium">{isAr ? 'رمز الشركة (Company ID)' : 'Company ID'}</span>
+                  <span className="font-mono font-semibold text-brand" dir="ltr">{result.companyId}</span>
                 </div>
                 {result.ownerEmail && (
                   <div className="flex justify-between gap-2">
-                    <span className="text-slate-500 font-bold">{isAr ? 'بريد المالك' : 'Owner Email'}</span>
-                    <span className="font-bold text-slate-900 truncate" dir="ltr">{result.ownerEmail}</span>
+                    <span className="text-slate-500 font-medium">{isAr ? 'بريد المالك' : 'Owner Email'}</span>
+                    <span className="font-medium text-slate-900 truncate" dir="ltr">{result.ownerEmail}</span>
                   </div>
                 )}
                 {result.maxActiveUsers && (
                   <div className="flex justify-between gap-2">
-                    <span className="text-slate-500 font-bold">{isAr ? 'حد المستخدمين النشطين' : 'Active User Limit'}</span>
-                    <span className="font-black text-emerald-700 tabular-nums">{result.maxActiveUsers}</span>
+                    <span className="text-slate-500 font-medium">{isAr ? 'حد المستخدمين النشطين' : 'Active User Limit'}</span>
+                    <span className="font-semibold text-emerald-700 tabular-nums">{result.maxActiveUsers}</span>
                   </div>
                 )}
               </div>
@@ -136,27 +137,27 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
               </p>
               <Link
                 to={`/login?companyId=${encodeURIComponent(result.companyId || '')}&email=${encodeURIComponent(result.ownerEmail || '')}`}
-                className="w-full py-3.5 rounded-2xl bg-[#142D4E] text-white text-sm font-black inline-flex items-center justify-center gap-2 hover:bg-[#1e3e69]"
+                className="pill w-full"
               >
                 <span>{isAr ? 'تسجيل الدخول إلى مساحة العمل' : 'Sign In to Workspace'}</span>
               </Link>
             </>
           ) : isCancel ? (
             <>
-              <div className="w-16 h-16 rounded-2xl mx-auto bg-amber-100 text-amber-700 flex items-center justify-center text-2xl">
+              <div className="w-20 h-20 rounded-full mx-auto bg-amber-100 text-amber-700 flex items-center justify-center text-2xl">
                 <i className="fa-solid fa-ban"></i>
               </div>
-              <h1 className="text-2xl font-black text-[#142D4E]">
+              <h1 className="text-brand">
                 {isAr ? 'تم إلغاء عملية الدفع' : 'Checkout cancelled'}
               </h1>
-              <p className="text-sm text-slate-600">
+              <p className="text-base text-slate-700">
                 {isAr
                   ? 'لم يتم خصم أي مبلغ ولم يتم إنشاء الشركة. يمكنك العودة واختيار الباقة في أي وقت.'
                   : 'No payment was charged and no company workspace was created. You can try again anytime.'}
               </p>
               <Link
                 to="/get-started"
-                className="w-full py-3.5 rounded-2xl bg-[#142D4E] text-white text-sm font-black inline-flex items-center justify-center"
+                className="pill w-full"
               >
                 {isAr ? 'المحاولة مرة أخرى' : 'Return to Checkout'}
               </Link>
@@ -164,18 +165,18 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
           ) : (
             <>
               <div
-                className={`w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-2xl ${
+                className={`w-20 h-20 rounded-full mx-auto flex items-center justify-center text-2xl ${
                   isFailed || error ? 'bg-rose-100 text-rose-700' : 'bg-brand-soft text-brand'
                 }`}
               >
                 <i className={`fa-solid ${isFailed || error ? 'fa-circle-exclamation' : 'fa-clock'}`}></i>
               </div>
-              <h1 className="text-2xl font-black text-[#142D4E]">
+              <h1 className="text-brand">
                 {isFailed || error
                   ? isAr ? 'تعذر إكمال التفعيل' : 'Activation not completed yet'
                   : isAr ? 'بانتظار تأكيد PayPal' : 'Awaiting PayPal confirmation'}
               </h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-base text-slate-700 leading-relaxed">
                 {error || result?.message}
               </p>
               <div className="flex flex-col sm:flex-row gap-3">
@@ -183,14 +184,14 @@ export const CheckoutStatus: React.FC<{ mode: 'success' | 'pending' | 'cancel' |
                   <button
                     type="button"
                     onClick={runVerification}
-                    className="flex-1 py-3 rounded-xl bg-[#142D4E] text-white text-xs font-black hover:bg-[#1e3e69]"
+                    className="flex-1 py-3 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover"
                   >
                     {isAr ? 'إعادة التحقق' : 'Re-verify Payment'}
                   </button>
                 )}
                 <Link
                   to="/get-started"
-                  className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center justify-center"
+                  className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-50 inline-flex items-center justify-center"
                 >
                   {isAr ? 'العودة للتسجيل' : 'Back to Checkout'}
                 </Link>

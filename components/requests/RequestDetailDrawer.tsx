@@ -1,4 +1,5 @@
 import React from 'react';
+import { RequestJourney } from './RouteMotion';
 import {
   EmployeeRequest,
   EmployeeRequestType,
@@ -207,7 +208,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
             {canViewProcurement && renderQuotationBadge(request)}
             <PriorityLabel priority={request.priority} />
           </div>
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+          <h2 className="text-lg sm:text-xl font-medium text-slate-900 leading-snug">
             {request.title}
           </h2>
         </div>
@@ -230,7 +231,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
             onClick={() => onPrint(request)}
             className={`h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${BRAND_SECONDARY_BTN}`}
           >
-            <i className="fa-solid fa-print text-[11px]" aria-hidden="true" />
+            <i className="fa-solid fa-print text-2xs" aria-hidden="true" />
             <span className="hidden sm:inline">{t('printFormBtn')}</span>
           </button>
         ) : undefined
@@ -262,7 +263,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 onClick={() => onPrint(request)}
                 className={`h-9 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${BRAND_PRIMARY_BTN}`}
               >
-                <i className="fa-solid fa-print text-[11px]" aria-hidden="true" />
+                <i className="fa-solid fa-print text-2xs" aria-hidden="true" />
                 <span>{t('printFormBtn')}</span>
               </button>
             )}
@@ -278,32 +279,33 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
       }
     >
       <div className="space-y-6">
+        <RequestJourney key={request.id} request={request} />
         {/* METADATA GRID */}
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3.5 p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 text-xs">
           <div>
-            <dt className="text-[11px] font-medium text-slate-400">{t('requesterLabel')}</dt>
+            <dt className="text-2xs font-medium text-slate-400">{t('requesterLabel')}</dt>
             <dd className="font-semibold text-slate-900 mt-0.5">{request.requesterName}</dd>
           </div>
           <div>
-            <dt className="text-[11px] font-medium text-slate-400">{t('department')}</dt>
+            <dt className="text-2xs font-medium text-slate-400">{t('department')}</dt>
             <dd className="font-semibold text-slate-900 mt-0.5">
               {request.requesterDepartment || '—'}
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] font-medium text-slate-400">{t('requestDateLabel')}</dt>
+            <dt className="text-2xs font-medium text-slate-400">{t('requestDateLabel')}</dt>
             <dd className="font-semibold text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
               {getRequestDisplayDate(request)}
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] font-medium text-slate-400">{t('projectSite')}</dt>
+            <dt className="text-2xs font-medium text-slate-400">{t('projectSite')}</dt>
             <dd className="font-semibold text-slate-900 mt-0.5">{request.projectName || '—'}</dd>
           </div>
 
           {!isMaterial && (
             <div>
-              <dt className="text-[11px] font-medium text-slate-400">{t('requestTypeLabel')}</dt>
+              <dt className="text-2xs font-medium text-slate-400">{t('requestTypeLabel')}</dt>
               <dd className="font-semibold text-slate-900 mt-0.5">
                 {getRequestTypeLabel(request)}
               </dd>
@@ -312,7 +314,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
 
           {!isMaterial && (request.startDate || request.endDate) && (
             <div className="col-span-2">
-              <dt className="text-[11px] font-medium text-slate-400">{t('period')}</dt>
+              <dt className="text-2xs font-medium text-slate-400">{t('period')}</dt>
               <dd className="font-semibold text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
                 {request.startDate || '—'} → {request.endDate || '—'}
               </dd>
@@ -321,8 +323,8 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
 
           {!isMaterial && typeof request.amount === 'number' && (
             <div>
-              <dt className="text-[11px] font-medium text-slate-400">{t('amountOptionalLabel')}</dt>
-              <dd className="font-bold text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
+              <dt className="text-2xs font-medium text-slate-400">{t('amountOptionalLabel')}</dt>
+              <dd className="font-medium text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
                 {request.amount.toFixed(2)} {request.currency || 'SAR'}
               </dd>
             </div>
@@ -331,14 +333,14 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
           {isMaterial && (
             <>
               <div>
-                <dt className="text-[11px] font-medium text-slate-400">{t('deliveryDateLabel')}</dt>
+                <dt className="text-2xs font-medium text-slate-400">{t('deliveryDateLabel')}</dt>
                 <dd className="font-semibold text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
                   {request.neededByDate || '—'}
                 </dd>
               </div>
               {request.deliveryLocation && (
                 <div className="col-span-2 sm:col-span-3">
-                  <dt className="text-[11px] font-medium text-slate-400">
+                  <dt className="text-2xs font-medium text-slate-400">
                     {t('deliveryLocationLabel')}
                   </dt>
                   <dd className="font-semibold text-slate-900 mt-0.5">
@@ -354,7 +356,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
         {request.status === 'returned' && (
           <div className="p-4 rounded-xl bg-amber-50/90 border border-amber-200 space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900">
                 <i className="fa-solid fa-rotate-left" aria-hidden="true" />
                 <span>{t('correctionBannerTitle')}</span>
               </span>
@@ -364,7 +366,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 </span>
               )}
               {request.currentStepTitle && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">
+                <span className="text-2xs font-semibold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">
                   {request.currentStepTitle}
                 </span>
               )}
@@ -380,7 +382,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
         {/* REJECTION REASON BANNER */}
         {request.status === 'rejected' && request.rejectionReason && (
           <div className="p-4 rounded-xl bg-rose-50/90 border border-rose-200 space-y-1">
-            <p className="text-xs font-bold text-rose-900 flex items-center gap-1.5">
+            <p className="text-xs font-medium text-rose-900 flex items-center gap-1.5">
               <i className="fa-solid fa-circle-xmark" aria-hidden="true" />
               <span>{t('rejectionReasonLabel')}</span>
             </p>
@@ -393,7 +395,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
         {/* LAST CORRECTION NOTE */}
         {request.status === 'pending' && request.resubmissionNote && (
           <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-1">
-            <p className="text-[11px] font-bold text-sky-900 uppercase tracking-wider flex items-center gap-1.5">
+            <p className="text-2xs font-medium text-sky-900 flex items-center gap-1.5">
               <i className="fa-solid fa-reply" aria-hidden="true" />
               <span>{t('lastCorrectionNoteLabel')}</span>
             </p>
@@ -405,21 +407,21 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
 
         {/* APPROVER ACTION BAR (Prominent when waiting on current user) */}
         {canAct && (
-          <div className="p-4 rounded-xl border border-[#142D4E]/25 bg-slate-50/70 space-y-3">
+          <div className="p-4 rounded-xl border border-brand/25 bg-slate-50/70 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
-                <h3 className="text-xs font-bold text-[#142D4E]">
+                <h3 className="text-xs font-medium text-brand">
                   {t('approverDecisionLabel')}
                   {request.currentStepTitle ? ` — ${request.currentStepTitle}` : ''}
                 </h3>
                 {request.currentStepRole && (
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-2xs text-slate-500 mt-0.5">
                     {getRoleDisplayLabel(request.currentStepRole, t)}
                   </p>
                 )}
               </div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0F766E]">
-                <span className="status-dot-live w-1.5 h-1.5 text-[#14B8A6]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 text-2xs font-semibold text-brand-accent-text">
+                <span className="status-dot-live w-1.5 h-1.5 text-brand-accent" aria-hidden="true" />
                 {t('actionRequiredBadge')}
               </span>
             </div>
@@ -439,7 +441,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 onClick={() => onRequestDecision('approve')}
                 className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
               >
-                <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
+                <i className="fa-solid fa-check text-2xs" aria-hidden="true" />
                 <span>{t('approveStepBtn')}</span>
               </button>
               <button
@@ -448,7 +450,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 onClick={() => onRequestDecision('return')}
                 className="h-9 px-4 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
               >
-                <i className="fa-solid fa-rotate-left text-[11px]" aria-hidden="true" />
+                <i className="fa-solid fa-rotate-left text-2xs" aria-hidden="true" />
                 <span>{t('returnForCorrectionBtn')}</span>
               </button>
               <button
@@ -457,7 +459,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 onClick={() => onRequestDecision('reject')}
                 className="h-9 px-4 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
               >
-                <i className="fa-solid fa-xmark text-[11px]" aria-hidden="true" />
+                <i className="fa-solid fa-xmark text-2xs" aria-hidden="true" />
                 <span>{t('rejectRequestBtn')}</span>
               </button>
             </div>
@@ -471,12 +473,12 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
             className="p-4 sm:p-5 rounded-xl bg-white border border-amber-300 space-y-4"
           >
             <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-amber-100">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <h3 className="text-sm font-medium text-slate-900 flex items-center gap-2">
                 <i className="fa-solid fa-pen-to-square text-amber-600" aria-hidden="true" />
                 <span>{t('editAndResubmitTitle')}</span>
               </h3>
               {request.currentStepTitle && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800">
+                <span className="text-2xs font-semibold px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800">
                   {request.currentStepTitle}
                 </span>
               )}
@@ -611,7 +613,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       onClick={onAddEditMatItem}
                       className={`h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 ${BRAND_SECONDARY_BTN}`}
                     >
-                      <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+                      <i className="fa-solid fa-plus text-2xs" aria-hidden="true" />
                       <span>{t('addLineItemBtn')}</span>
                     </button>
                   </div>
@@ -691,7 +693,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                           : BRAND_SECONDARY_BTN
                       }`}
                     >
-                      <i className="fa-solid fa-paperclip text-[10px]" aria-hidden="true" />
+                      <i className="fa-solid fa-paperclip text-2xs" aria-hidden="true" />
                       <span>{t('uploadAttachmentBtn')}</span>
                       <input
                         type="file"
@@ -756,7 +758,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 disabled={resubmitting}
                 className={`h-10 px-5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_PRIMARY_BTN}`}
               >
-                <i className="fa-solid fa-paper-plane text-[11px]" aria-hidden="true" />
+                <i className="fa-solid fa-paper-plane text-2xs" aria-hidden="true" />
                 <span>
                   {resubmitting
                     ? t('loading')
@@ -772,7 +774,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
         {/* DESCRIPTION */}
         {!canCorrect && request.description && (
           <section className="space-y-1.5">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+            <h3 className="text-xs font-medium text-slate-900 ">
               {t('requestDetailsLabel')}
             </h3>
             <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
@@ -792,10 +794,10 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
             return (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  <h3 className="text-xs font-medium text-slate-900 ">
                     {t('materialItemsTitle')}
                   </h3>
-                  <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                  <span className="text-2xs font-semibold text-slate-500 tabular-nums">
                     {request.items.length} {t('itemsCountLabel')}
                   </span>
                 </div>
@@ -815,7 +817,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                               {it.name}
                             </p>
                             {hasAnySku && it.sku && (
-                              <p className="text-[11px] font-mono text-slate-500 mt-0.5">{it.sku}</p>
+                              <p className="text-2xs font-mono text-slate-500 mt-0.5">{it.sku}</p>
                             )}
                           </div>
                           <span className="text-xs font-mono font-semibold text-slate-800 whitespace-nowrap shrink-0 tabular-nums">
@@ -823,7 +825,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                           </span>
                         </div>
                         {hasAnyCosts && (
-                          <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                          <p className="text-2xs font-mono text-slate-500 tabular-nums">
                             {t('unitCostShort')}: {(it.estimatedUnitCost || 0).toFixed(2)} ·{' '}
                             {t('subtotalLabel')}: {rowTotal.toFixed(2)}
                           </p>
@@ -832,7 +834,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                     );
                   })}
                   {hasAnyCosts && (
-                    <div className="px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-900">
+                    <div className="px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-medium text-slate-900">
                       <span>{t('estimatedTotalLabel')}</span>
                       <span className="font-mono tabular-nums" dir="ltr">
                         {request.totalEstimatedCost.toFixed(2)} {request.currency || 'SAR'}
@@ -846,7 +848,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                   <div className="overflow-x-auto">
                     <table className="w-full text-start border-collapse">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                        <tr className="bg-slate-50 border-b border-slate-200 text-2xs font-semibold text-slate-500">
                           <th className="w-10 px-3 py-2.5 text-center">{t('rowNumberShort')}</th>
                           <th className="px-4 py-2.5 text-start">{t('itemLabel')}</th>
                           {hasAnySku && (
@@ -867,7 +869,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                             (Number(it.quantity) || 0) * (Number(it.estimatedUnitCost) || 0);
                           return (
                             <tr key={it.id} className="hover:bg-slate-50/60">
-                              <td className="px-3 py-2.5 text-center text-[11px] font-mono text-slate-400 tabular-nums">
+                              <td className="px-3 py-2.5 text-center text-2xs font-mono text-slate-400 tabular-nums">
                                 {idx + 1}
                               </td>
                               <td className="px-4 py-2.5 text-xs font-semibold text-slate-900">
@@ -900,12 +902,12 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                           <tr className="bg-slate-50 border-t border-slate-200">
                             <td
                               colSpan={hasAnySku ? 5 : 4}
-                              className="px-4 py-2.5 text-xs font-bold text-slate-700 text-end"
+                              className="px-4 py-2.5 text-xs font-medium text-slate-700 text-end"
                             >
                               {t('estimatedTotalLabel')}
                             </td>
                             <td
-                              className="px-4 py-2.5 text-xs font-mono font-bold text-slate-900 text-end tabular-nums whitespace-nowrap"
+                              className="px-4 py-2.5 text-xs font-mono font-medium text-slate-900 text-end tabular-nums whitespace-nowrap"
                               dir="ltr"
                             >
                               {request.totalEstimatedCost.toFixed(2)} {request.currency || 'SAR'}
@@ -924,10 +926,10 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
         {isMaterial && (
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              <h3 className="text-xs font-medium text-slate-900 ">
                 {t('requesterAttachmentsTitle')}
               </h3>
-              <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+              <span className="text-2xs font-semibold text-slate-500 tabular-nums">
                 {(request.attachments || []).length}
               </span>
             </div>
@@ -944,13 +946,13 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       <i
                         className={`fa-solid ${
                           att.mimeType.startsWith('image/')
-                            ? 'fa-file-image text-[#142D4E]'
+                            ? 'fa-file-image text-brand'
                             : 'fa-file-pdf text-rose-500'
                         } text-sm shrink-0`}
                         aria-hidden="true"
                       />
                       <span className="text-xs font-medium text-slate-800 truncate">{att.name}</span>
-                      <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">
+                      <span className="text-2xs text-slate-400 shrink-0 tabular-nums">
                         {formatFileSizeKb(att.sizeBytes)}
                       </span>
                     </div>
@@ -965,7 +967,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                             att.dataUrl
                           )
                         }
-                        className="text-xs font-semibold text-[#142D4E] hover:underline"
+                        className="text-xs font-semibold text-brand hover:underline"
                       >
                         {t('previewBtn')}
                       </button>
@@ -995,7 +997,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               <section className="p-4 rounded-xl bg-slate-50/70 border border-slate-200 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    <h3 className="text-xs font-medium text-slate-900 ">
                       {t('quotationsSectionTitle')}
                     </h3>
                     {renderQuotationBadge(request)}
@@ -1042,7 +1044,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                           onClick={() => onToggleSingleSource(true)}
                           className={`h-9 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap disabled:opacity-50 ${BRAND_PRIMARY_BTN}`}
                         >
-                          <i className="fa-solid fa-star me-1.5 text-[10px] text-brand-accent-light" aria-hidden="true" />
+                          <i className="fa-solid fa-star me-1.5 text-2xs text-brand-accent-light" aria-hidden="true" />
                           {t('markSingleSourceBtn')}
                         </button>
                       </div>
@@ -1073,22 +1075,22 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[11px] font-mono font-bold text-[#142D4E] tabular-nums">
+                            <span className="text-2xs font-mono font-medium text-brand tabular-nums">
                               #{idx + 1}
                             </span>
                             <span className="text-xs font-semibold text-slate-900 truncate">
                               {quo.vendorName || quo.fileName}
                             </span>
                             {quo.vendorName && (
-                              <span className="text-[11px] text-slate-500 truncate">
+                              <span className="text-2xs text-slate-500 truncate">
                                 ({quo.fileName})
                               </span>
                             )}
-                            <span className="text-[11px] text-slate-400 tabular-nums">
+                            <span className="text-2xs text-slate-400 tabular-nums">
                               {formatFileSizeKb(quo.sizeBytes)}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-2xs text-slate-500">
                             {quo.uploadedByName} · {new Date(quo.uploadedAt).toLocaleString()}
                             {quo.notes ? ` · "${quo.notes}"` : ''}
                           </p>
@@ -1104,7 +1106,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                                 quo.dataUrl
                               )
                             }
-                            className="text-xs font-semibold text-[#142D4E] hover:underline"
+                            className="text-xs font-semibold text-brand hover:underline"
                           >
                             {t('previewBtn')}
                           </button>
@@ -1151,13 +1153,13 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       />
                     </div>
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[11px] text-slate-500">{t('attachFilesHint')}</span>
+                      <span className="text-2xs text-slate-500">{t('attachFilesHint')}</span>
                       <label
                         className={`h-9 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${BRAND_PRIMARY_BTN} ${
                           uploadingQuotation ? 'opacity-50 pointer-events-none' : ''
                         }`}
                       >
-                        <i className="fa-solid fa-file-arrow-up text-[11px]" aria-hidden="true" />
+                        <i className="fa-solid fa-file-arrow-up text-2xs" aria-hidden="true" />
                         <span>{uploadingQuotation ? t('loading') : t('uploadQuotationBtn')}</span>
                         <input
                           type="file"
@@ -1172,7 +1174,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 )}
 
                 {isMutableStage && !isPurchaseRep && !qStatus.isComplete && (
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-2xs text-slate-500">
                     {t('onlyPurchaseRepCanUploadQuotations')}
                   </p>
                 )}
@@ -1184,12 +1186,12 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
         {isMaterial && canViewProcurement && (
           <section className="p-4 rounded-xl bg-slate-50/70 border border-slate-200 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              <h3 className="text-xs font-medium text-slate-900 ">
                 {t('invoiceSectionTitle')}
               </h3>
               {request.status === 'approved' && (
                 <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-semibold border ${
                     request.invoice
                       ? 'bg-teal-50 text-teal-800 border-teal-200'
                       : 'bg-amber-50 text-amber-800 border-amber-200'
@@ -1210,7 +1212,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       <p className="text-xs font-semibold text-slate-900 truncate">
                         {request.invoice.name}
                       </p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-2xs text-slate-500">
                         {request.invoice.uploadedByName} ·{' '}
                         {new Date(request.invoice.uploadedAt).toLocaleString()} ·{' '}
                         {formatFileSizeKb(request.invoice.sizeBytes)}
@@ -1227,7 +1229,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                             request.invoice!.dataUrl
                           )
                         }
-                        className="text-xs font-semibold text-[#142D4E] hover:underline"
+                        className="text-xs font-semibold text-brand hover:underline"
                       >
                         {t('previewBtn')}
                       </button>
@@ -1251,7 +1253,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                         uploadingInvoice ? 'opacity-50 pointer-events-none' : ''
                       }`}
                     >
-                      <i className="fa-solid fa-file-invoice-dollar text-[11px]" aria-hidden="true" />
+                      <i className="fa-solid fa-file-invoice-dollar text-2xs" aria-hidden="true" />
                       <span>
                         {uploadingInvoice
                           ? t('loading')
@@ -1276,7 +1278,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
 
         {/* VISUAL APPROVAL WORKFLOW TIMELINE */}
         <section className="space-y-3">
-          <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+          <h3 className="text-xs font-medium text-slate-900 ">
             {t('approvalTimelineTitle')}
           </h3>
           <ApprovalTimeline steps={request.steps} currentStepIndex={request.currentStepIndex} />

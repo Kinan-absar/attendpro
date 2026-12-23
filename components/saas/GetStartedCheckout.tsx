@@ -1,3 +1,4 @@
+import '../world/day.css';
 import React, { useMemo, useState } from 'react';
 import * as ReactRouterDOM from 'react-router-dom';
 import { BrandLogo } from '../BrandLogo';
@@ -183,8 +184,8 @@ export const GetStartedCheckout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col" dir={isRtl ? 'rtl' : 'ltr'}>
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+    <div className="signup min-h-screen flex flex-col" dir={isRtl ? 'rtl' : 'ltr'}>
+      <header className=" sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center">
             <BrandLogo variant="full" theme="light" size="sm" />
@@ -193,7 +194,7 @@ export const GetStartedCheckout: React.FC = () => {
             <LanguageSelector align="end" />
             <Link
               to="/login"
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-[#142D4E] hover:bg-slate-100"
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-medium text-brand hover:bg-slate-100"
             >
               {isAr ? 'تسجيل الدخول' : 'Sign In'}
             </Link>
@@ -205,7 +206,7 @@ export const GetStartedCheckout: React.FC = () => {
         <div className="mb-6">
           <Link
             to="/pricing"
-            className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-[#142D4E]"
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-brand"
           >
             <i className={`fa-solid ${isRtl ? 'fa-arrow-right' : 'fa-arrow-left'}`}></i>
             <span>{isAr ? 'العودة للأسعار' : 'Back to pricing'}</span>
@@ -218,7 +219,7 @@ export const GetStartedCheckout: React.FC = () => {
               <i className="fa-solid fa-circle-check"></i>
             </div>
             <div className="space-y-2">
-              <h1 className="text-2xl font-black text-[#142D4E]">
+              <h1 className="text-2xl font-semibold text-brand">
                 {isAr ? 'مساحة عملك المجانية جاهزة!' : 'Your Free workspace is ready!'}
               </h1>
               <p className="text-sm text-slate-600">
@@ -229,16 +230,16 @@ export const GetStartedCheckout: React.FC = () => {
             </div>
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-start space-y-2 text-sm">
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500 font-bold">{isAr ? 'رمز الشركة (Company ID)' : 'Company ID'}</span>
-                <span className="font-mono font-black text-[#142D4E]" dir="ltr">{freeCreated.companyId}</span>
+                <span className="text-slate-500 font-medium">{isAr ? 'رمز الشركة (Company ID)' : 'Company ID'}</span>
+                <span className="font-mono font-semibold text-brand" dir="ltr">{freeCreated.companyId}</span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500 font-bold">{isAr ? 'بريد المالك' : 'Owner Email'}</span>
-                <span className="font-bold text-slate-900 truncate" dir="ltr">{freeCreated.ownerEmail}</span>
+                <span className="text-slate-500 font-medium">{isAr ? 'بريد المالك' : 'Owner Email'}</span>
+                <span className="font-medium text-slate-900 truncate" dir="ltr">{freeCreated.ownerEmail}</span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500 font-bold">{isAr ? 'حد المستخدمين النشطين' : 'Active User Limit'}</span>
-                <span className="font-black text-[#0F766E] tabular-nums">{freeCreated.maxActiveUsers}</span>
+                <span className="text-slate-500 font-medium">{isAr ? 'حد المستخدمين النشطين' : 'Active User Limit'}</span>
+                <span className="font-semibold text-brand-accent-text tabular-nums">{freeCreated.maxActiveUsers}</span>
               </div>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
@@ -248,7 +249,7 @@ export const GetStartedCheckout: React.FC = () => {
             </p>
             <Link
               to={`/login?companyId=${encodeURIComponent(freeCreated.companyId)}&email=${encodeURIComponent(freeCreated.ownerEmail)}`}
-              className="w-full py-3.5 rounded-2xl bg-[#142D4E] text-white text-sm font-black inline-flex items-center justify-center gap-2 hover:bg-[#1e3e69]"
+              className="pill w-full"
             >
               <span>{isAr ? 'تسجيل الدخول إلى مساحة العمل' : 'Sign In to Workspace'}</span>
             </Link>
@@ -258,18 +259,13 @@ export const GetStartedCheckout: React.FC = () => {
           {/* Registration Form */}
           <form
             onSubmit={handleSubmit}
-            className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6"
+            className="lg:col-span-7 rounded-3xl p-6 sm:p-10 space-y-7"
           >
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-[#0F766E]">
-                {isFreePlan
-                  ? isAr ? 'الباقة المجانية الدائمة' : 'Free Forever Workspace'
-                  : isAr ? 'تسجيل شركة جديدة' : 'Commercial Onboarding'}
-              </p>
-              <h1 className="text-2xl sm:text-3xl font-black text-[#142D4E] mt-1">
+              <h1 className="text-brand">
                 {isAr ? 'أنشئ مساحة عمل شركتك' : 'Create your company workspace'}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+              <p className="text-base text-slate-700 mt-4">
                 {isFreePlan
                   ? isAr
                     ? 'أنشئ مساحة عمل مجانية دائمة حتى 5 مستخدمين نشطين — دون PayPal أو بطاقة دفع.'
@@ -281,21 +277,21 @@ export const GetStartedCheckout: React.FC = () => {
             </div>
 
             {error && (
-              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-start gap-2.5">
+              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-start gap-2.5">
                 <i className="fa-solid fa-circle-exclamation mt-0.5 shrink-0"></i>
                 <span>{error}</span>
               </div>
             )}
 
             {sandboxWarning && (
-              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-start gap-2.5 leading-relaxed">
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-start gap-2.5 leading-relaxed">
                 <i className="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-amber-600"></i>
                 <span>{sandboxWarning}</span>
               </div>
             )}
 
             {existingAccountPrompt && (
-              <div className="p-4 rounded-2xl bg-brand-soft border border-brand/20 text-brand text-xs font-bold space-y-2">
+              <div className="p-4 rounded-2xl bg-brand-soft border border-brand/20 text-brand text-xs font-medium space-y-2">
                 <p>
                   {isAr
                     ? `يوجد حساب مسجل مسبقاً بالبريد (${existingAccountPrompt.email}). لحماية حسابك ومنع التكرار، يرجى تسجيل الدخول أولاً لربط الشركة الجديدة بحسابك.`
@@ -303,7 +299,7 @@ export const GetStartedCheckout: React.FC = () => {
                 </p>
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand text-white font-bold hover:bg-brand-hover"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand text-white font-medium hover:bg-brand-hover"
                 >
                   <span>{isAr ? 'الانتقال لتسجيل الدخول' : 'Go to Sign In'}</span>
                 </Link>
@@ -312,7 +308,7 @@ export const GetStartedCheckout: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-medium text-slate-800 mb-1.5">
                   {isAr ? 'اسم الشركة' : 'Company Name'} *
                 </label>
                 <input
@@ -323,12 +319,12 @@ export const GetStartedCheckout: React.FC = () => {
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder={isAr ? 'مثال: شركة التداول الحديثة' : 'e.g. Demo Trading Company'}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
+                  className="w-full px-4 h-12 rounded-xl border border-slate-300 text-base"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-medium text-slate-800 mb-1.5">
                   {isAr ? 'الاسم الكامل للمالك' : 'Owner Full Name'} *
                 </label>
                 <input
@@ -339,12 +335,12 @@ export const GetStartedCheckout: React.FC = () => {
                   value={ownerName}
                   onChange={(e) => setOwnerName(e.target.value)}
                   placeholder={isAr ? 'الاسم الكامل' : 'Full name'}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
+                  className="w-full px-4 h-12 rounded-xl border border-slate-300 text-base"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-medium text-slate-800 mb-1.5">
                   {isAr ? 'البريد الإلكتروني للعمل' : 'Work Email'} *
                 </label>
                 <input
@@ -354,12 +350,12 @@ export const GetStartedCheckout: React.FC = () => {
                   onChange={(e) => setOwnerEmail(e.target.value)}
                   placeholder="owner@company.com"
                   dir="ltr"
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
+                  className="w-full px-4 h-12 rounded-xl border border-slate-300 text-base"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-medium text-slate-800 mb-1.5">
                   {isAr ? 'الدولة' : 'Country'} *
                 </label>
                 <input
@@ -369,14 +365,14 @@ export const GetStartedCheckout: React.FC = () => {
                   maxLength={80}
                   value={country}
                   onChange={(e) => setCountry(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
+                  className="w-full px-4 h-12 rounded-xl border border-slate-300 text-base"
                 />
               </div>
 
               {!isAlreadySignedIn && (
                 <>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    <label className="block text-sm font-medium text-slate-800 mb-1.5">
                       {isAr ? 'كلمة المرور لحساب المسؤول' : 'Create Admin Password'} *
                     </label>
                     <input
@@ -389,12 +385,12 @@ export const GetStartedCheckout: React.FC = () => {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={isAr ? '8 أحرف على الأقل' : 'At least 8 characters'}
-                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
+                      className="w-full px-4 h-12 rounded-xl border border-slate-300 text-base"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    <label className="block text-sm font-medium text-slate-800 mb-1.5">
                       {isAr ? 'تأكيد كلمة المرور' : 'Confirm Password'} *
                     </label>
                     <input
@@ -407,11 +403,11 @@ export const GetStartedCheckout: React.FC = () => {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder={isAr ? 'أعد إدخال كلمة المرور' : 'Re-enter password'}
-                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#14B8A6]"
+                      className="w-full px-4 h-12 rounded-xl border border-slate-300 text-base"
                     />
                   </div>
 
-                  <p className="sm:col-span-2 text-[11px] font-semibold text-slate-500 leading-relaxed">
+                  <p className="sm:col-span-2 text-2xs font-semibold text-slate-500 leading-relaxed">
                     {isAr
                       ? 'تُحفظ كلمة مرورك بشكل مشفّر وآمن في خدمة المصادقة فقط ولا تُخزَّن في قاعدة البيانات أو تُرسل عبر البريد الإلكتروني. إذا كان بريدك مسجلاً مسبقاً، يرجى تسجيل الدخول أولاً.'
                       : 'Your password is stored strictly in Firebase Authentication (never in our database or emails). If your email already has an account, please sign in first to link your new company.'}
@@ -421,9 +417,9 @@ export const GetStartedCheckout: React.FC = () => {
             </div>
 
             {/* Plan & Interval selector */}
-            <div className="space-y-3 pt-2 border-t border-slate-100">
+            <div className="space-y-3 pt-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="text-xs font-black text-slate-700">
+                <label className="text-xs font-semibold text-slate-700">
                   {isAr ? 'الباقة ودورة الفوترة' : 'Plan & Billing Cycle'}
                 </label>
                 {!isFreePlan && (
@@ -431,8 +427,8 @@ export const GetStartedCheckout: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setBillingInterval('monthly')}
-                      className={`px-3 py-1 rounded-lg text-[11px] font-black ${
-                        billingInterval === 'monthly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
+                      className={`px-3 py-1 rounded-lg text-2xs font-semibold ${
+                        billingInterval === 'monthly' ? 'bg-brand text-white' : 'text-slate-600'
                       }`}
                     >
                       {isAr ? 'شهري' : 'Monthly'}
@@ -440,8 +436,8 @@ export const GetStartedCheckout: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setBillingInterval('yearly')}
-                      className={`px-3 py-1 rounded-lg text-[11px] font-black ${
-                        billingInterval === 'yearly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
+                      className={`px-3 py-1 rounded-lg text-2xs font-semibold ${
+                        billingInterval === 'yearly' ? 'bg-brand text-white' : 'text-slate-600'
                       }`}
                     >
                       {isAr ? 'سنوي' : 'Yearly'}
@@ -459,19 +455,19 @@ export const GetStartedCheckout: React.FC = () => {
                       type="button"
                       key={p.id}
                       onClick={() => setPlanId(p.id)}
-                      className={`p-3.5 rounded-2xl border text-start transition-all ${
+                      className={`p-3.5 rounded-2xl border text-start transition ${
                         active
-                          ? 'border-[#142D4E] bg-[#142D4E]/5 ring-1 ring-[#142D4E]'
-                          : 'border-slate-200 hover:border-slate-300'
+                          ? 'border-transparent bg-brand text-white'
+                          : 'border-transparent bg-slate-100 hover:bg-brand-soft'
                       }`}
                     >
-                      <div className="text-xs font-black text-[#142D4E]">
+                      <div className="text-sm font-semibold">
                         {isAr ? p.nameAr : p.nameEn}
                       </div>
-                      <div className="text-base font-black text-slate-900 mt-1 tabular-nums" dir="ltr">
+                      <div className="text-lg font-semibold mt-1 tabular-nums" dir="ltr">
                         {p.isFree ? (isAr ? '$0 دائم' : '$0 Free') : `$${price}/${billingInterval === 'yearly' ? 'yr' : 'mo'}`}
                       </div>
-                      <div className="text-[11px] text-slate-500 font-bold mt-0.5">
+                      <div className="text-xs mt-0.5 opacity-80">
                         {p.maxActiveUsers} {isAr ? 'مستخدم نشط' : 'active users'}
                       </div>
                     </button>
@@ -481,17 +477,17 @@ export const GetStartedCheckout: React.FC = () => {
             </div>
 
             {/* Legal acceptance */}
-            <div className="space-y-2.5 pt-2 border-t border-slate-100 text-xs text-slate-600">
+            <div className="space-y-3 pt-2 text-base text-slate-700">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={acceptedTerms}
                   onChange={(e) => setAcceptedTerms(e.target.checked)}
-                  className="mt-0.5 rounded border-slate-300 text-[#142D4E]"
+                  className="mt-0.5 rounded border-slate-300 text-brand"
                 />
                 <span>
                   {isAr ? 'أوافق على ' : 'I accept the '}
-                  <Link to="/terms" target="_blank" className="font-bold text-[#0F766E] underline">
+                  <Link to="/terms" target="_blank" className="font-medium text-brand-accent-text underline">
                     {isAr ? 'الشروط والأحكام' : 'Terms of Service'}
                   </Link>
                 </span>
@@ -501,11 +497,11 @@ export const GetStartedCheckout: React.FC = () => {
                   type="checkbox"
                   checked={acceptedPrivacy}
                   onChange={(e) => setAcceptedPrivacy(e.target.checked)}
-                  className="mt-0.5 rounded border-slate-300 text-[#142D4E]"
+                  className="mt-0.5 rounded border-slate-300 text-brand"
                 />
                 <span>
                   {isAr ? 'أوافق على ' : 'I accept the '}
-                  <Link to="/privacy" target="_blank" className="font-bold text-[#0F766E] underline">
+                  <Link to="/privacy" target="_blank" className="font-medium text-brand-accent-text underline">
                     {isAr ? 'سياسة الخصوصية' : 'Privacy Policy'}
                   </Link>
                 </span>
@@ -515,7 +511,7 @@ export const GetStartedCheckout: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-4 rounded-2xl bg-[#142D4E] text-white text-sm font-black hover:bg-[#1e3e69] transition-all shadow-lg shadow-[#142D4E]/20 disabled:opacity-50 inline-flex items-center justify-center gap-2.5"
+              className="pill w-full"
             >
               {submitting ? (
                 <>
@@ -528,14 +524,13 @@ export const GetStartedCheckout: React.FC = () => {
                 </>
               ) : isFreePlan ? (
                 <>
-                  <i className="fa-solid fa-rocket text-sm text-[#5EEAD4]"></i>
                   <span>
                     {isAr ? 'إنشاء مساحة عمل مجانية (دون بطاقة)' : 'Create Free Workspace (No card required)'}
                   </span>
                 </>
               ) : (
                 <>
-                  <i className="fa-brands fa-paypal text-base text-[#5EEAD4]"></i>
+                  <i className="fa-brands fa-paypal text-base text-brand-accent-light"></i>
                   <span>
                     {isAr
                       ? `متابعة الدفع عبر PayPal ($${amountUsd})`
@@ -547,49 +542,46 @@ export const GetStartedCheckout: React.FC = () => {
           </form>
 
           {/* Order Summary */}
-          <aside className="lg:col-span-5 bg-[#142D4E] text-white rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+          <aside className="on-navy lg:col-span-5 lg:sticky lg:top-8 bg-brand-dark text-white rounded-3xl p-6 sm:p-10 space-y-7">
             <div>
-              <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#5EEAD4]">
-                {isAr ? 'ملخص الباقة' : 'Order Summary'}
-              </p>
-              <h2 className="text-2xl font-black mt-1">
+              <h2 className="disp text-4xl">
                 {isAr ? selectedPlan.nameAr : selectedPlan.nameEn}
               </h2>
-              <p className="text-xs text-slate-300 mt-1">
+              <p className="text-base text-slate-100 mt-2">
                 {isAr ? selectedPlan.taglineAr : selectedPlan.taglineEn}
               </p>
             </div>
 
-            <div className="bg-white/10 rounded-2xl p-5 space-y-3 border border-white/10 text-sm">
+            <div className="space-y-3 text-base">
               <div className="flex justify-between">
-                <span className="text-slate-300">{isAr ? 'الدورة' : 'Billing cycle'}</span>
-                <span className="font-bold">
+                <span className="text-slate-100">{isAr ? 'الدورة' : 'Billing cycle'}</span>
+                <span className="font-medium">
                   {isFreePlan
                     ? isAr ? 'مجانية دائمة' : 'Free Forever'
                     : billingInterval === 'yearly' ? (isAr ? 'سنوي' : 'Yearly') : isAr ? 'شهري' : 'Monthly'}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-300">{isAr ? 'الحد الأقصى للمستخدمين' : 'Active user limit'}</span>
-                <span className="font-bold tabular-nums">{selectedPlan.maxActiveUsers}</span>
+                <span className="text-slate-100">{isAr ? 'الحد الأقصى للمستخدمين' : 'Active user limit'}</span>
+                <span className="font-medium tabular-nums">{selectedPlan.maxActiveUsers}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-300">{isAr ? 'بطاقة دفع مطلوبة' : 'Card required'}</span>
-                <span className="font-bold">
+                <span className="text-slate-100">{isAr ? 'بطاقة دفع مطلوبة' : 'Card required'}</span>
+                <span className="font-medium">
                   {isFreePlan ? (isAr ? 'لا' : 'No') : (isAr ? 'عبر PayPal' : 'Via PayPal')}
                 </span>
               </div>
               <div className="pt-3 border-t border-white/15 flex justify-between items-baseline">
-                <span className="font-black">{isAr ? 'الإجمالي المستحق اليوم' : 'Due today'}</span>
-                <span className="text-2xl font-black text-[#5EEAD4] tabular-nums" dir="ltr">
+                <span className="font-semibold">{isAr ? 'الإجمالي المستحق اليوم' : 'Due today'}</span>
+                <span className="disp text-4xl text-brand-accent-light tabular-nums" dir="ltr">
                   ${amountUsd} USD
                 </span>
               </div>
             </div>
 
-            <div className="space-y-2.5 text-xs text-slate-200">
+            <div className="space-y-3 text-sm text-slate-200">
               <div className="flex items-start gap-2.5">
-                <i className="fa-solid fa-shield-halved text-[#14B8A6] mt-0.5"></i>
+                <i className="fa-solid fa-shield-halved text-brand-accent mt-0.5"></i>
                 <span>
                   {isFreePlan
                     ? isAr
@@ -601,7 +593,7 @@ export const GetStartedCheckout: React.FC = () => {
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
-                <i className="fa-solid fa-envelope-circle-check text-[#14B8A6] mt-0.5"></i>
+                <i className="fa-solid fa-envelope-circle-check text-brand-accent mt-0.5"></i>
                 <span>
                   {isAr
                     ? 'ستصلك رسالة تأكيد تحتوي رمز شركتك الفريد للبدء فوراً.'

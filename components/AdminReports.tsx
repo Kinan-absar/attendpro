@@ -641,8 +641,8 @@ const AdminReports: React.FC = () => {
     return (
       <div dir={isRtl ? 'rtl' : 'ltr'} className="bg-white rounded-3xl p-10 text-center space-y-4 border border-rose-100 shadow-sm">
         <i className="fa-solid fa-triangle-exclamation text-3xl text-rose-500"></i>
-        <p className="font-bold text-slate-800">{error}</p>
-        <button onClick={loadBaseData} className="px-6 py-2.5 bg-brand text-white rounded-xl text-xs font-black">
+        <p className="font-medium text-slate-800">{error}</p>
+        <button onClick={loadBaseData} className="px-6 py-2.5 bg-brand text-white rounded-xl text-xs font-semibold">
           {t('activeRetrySync')}
         </button>
       </div>
@@ -654,7 +654,7 @@ const AdminReports: React.FC = () => {
       <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6 text-start">
         <button
           onClick={() => setSelectedEmployee(null)}
-          className="flex items-center gap-2 text-brand font-bold hover:text-brand-dark transition-colors no-print"
+          className="flex items-center gap-2 text-brand font-medium hover:text-brand-dark transition-colors no-print"
         >
           <i className={`fa-solid ${isRtl ? 'fa-arrow-right' : 'fa-arrow-left'}`}></i>
           <span>{t('backToReports')}</span>
@@ -676,7 +676,7 @@ const AdminReports: React.FC = () => {
       {/* HEADER */}
       <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">
             {isRtl ? 'تقارير الحضور والرواتب' : 'Attendance & Payroll Reports'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -689,7 +689,7 @@ const AdminReports: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 no-print">
           <Link
             to="/admin/payroll-settings"
-            className="h-10 px-4 bg-brand-soft text-brand border border-brand/20 rounded-xl font-black text-xs hover:bg-brand hover:text-white transition-all inline-flex items-center gap-2"
+            className="h-10 px-4 bg-brand-soft text-brand border border-brand/20 rounded-xl font-semibold text-xs hover:bg-brand hover:text-white transition inline-flex items-center gap-2"
           >
             <i className="fa-solid fa-scale-balanced"></i>
             <span>{isRtl ? 'سياسة الرواتب' : 'Payroll Policy'}</span>
@@ -698,7 +698,7 @@ const AdminReports: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowHolidayModal(true)}
-            className="h-10 px-4 bg-rose-50 text-rose-600 border border-rose-100 rounded-xl font-black text-xs hover:bg-rose-600 hover:text-white transition-all inline-flex items-center gap-2"
+            className="h-10 px-4 bg-rose-50 text-rose-600 border border-rose-100 rounded-xl font-semibold text-xs hover:bg-rose-600 hover:text-white transition inline-flex items-center gap-2"
           >
             <i className="fa-solid fa-calendar-star"></i>
             <span>{t('manageHolidaysBtn')}</span>
@@ -708,7 +708,7 @@ const AdminReports: React.FC = () => {
             type="button"
             onClick={loadBaseData}
             disabled={isSyncing}
-            className="h-10 px-4 bg-white text-slate-700 border border-slate-200 rounded-xl font-bold text-xs hover:bg-slate-50 inline-flex items-center gap-2"
+            className="h-10 px-4 bg-white text-slate-700 border border-slate-200 rounded-xl font-medium text-xs hover:bg-slate-50 inline-flex items-center gap-2"
           >
             <i className={`fa-solid ${isSyncing ? 'fa-circle-notch fa-spin' : 'fa-rotate'}`}></i>
             <span>{isSyncing ? t('syncing') : t('refresh')}</span>
@@ -718,11 +718,11 @@ const AdminReports: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowExportMenu(prev => !prev)}
-              className="h-10 px-4 bg-slate-900 text-white rounded-xl font-black text-xs hover:bg-slate-800 inline-flex items-center gap-2 shadow-sm"
+              className="h-10 px-4 bg-slate-900 text-white rounded-xl font-semibold text-xs hover:bg-slate-800 inline-flex items-center gap-2 shadow-sm"
             >
               <i className="fa-solid fa-file-export"></i>
               <span>{t('exportBtn')}</span>
-              <i className={`fa-solid fa-chevron-down text-[10px] transition-transform ${showExportMenu ? 'rotate-180' : ''}`}></i>
+              <i className={`fa-solid fa-chevron-down text-2xs transition-transform ${showExportMenu ? 'rotate-180' : ''}`}></i>
             </button>
             {showExportMenu && (
               <div className="absolute end-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-2xl z-[150] overflow-hidden">
@@ -730,7 +730,7 @@ const AdminReports: React.FC = () => {
                   type="button"
                   onClick={handlePrintReport}
                   disabled={viewTab === 'payroll' && !exportPermissions.canPrintPayrollReport}
-                  className="w-full text-start px-4 py-3.5 hover:bg-slate-50 flex items-center gap-3 text-xs font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="w-full text-start px-4 py-3.5 hover:bg-slate-50 flex items-center gap-3 text-xs font-medium text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <i className="fa-solid fa-print text-rose-500"></i>
                   <span>
@@ -746,7 +746,7 @@ const AdminReports: React.FC = () => {
                   type="button"
                   onClick={handleExportCsv}
                   disabled={!exportPermissions.canExportPayrollCsv}
-                  className="w-full text-start px-4 py-3.5 hover:bg-slate-50 flex items-center gap-3 text-xs font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="w-full text-start px-4 py-3.5 hover:bg-slate-50 flex items-center gap-3 text-xs font-medium text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <i className="fa-solid fa-file-csv text-emerald-600"></i>
                   <span>
@@ -766,13 +766,13 @@ const AdminReports: React.FC = () => {
         <div className="flex flex-wrap items-end gap-3 justify-between">
           <div className="flex flex-wrap items-end gap-3">
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">
+              <label className="block text-2xs font-semibold text-slate-400 mb-1">
                 {isRtl ? 'فترة الرواتب' : 'Payroll Period'}
               </label>
               <select
                 value={activePeriod?.periodKey || ''}
                 onChange={e => setSelectedPeriodKey(e.target.value)}
-                className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-brand/25"
+                className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-brand/25"
               >
                 {periodOptions.map(p => (
                   <option key={p.periodKey} value={p.periodKey}>
@@ -783,13 +783,13 @@ const AdminReports: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">
+              <label className="block text-2xs font-semibold text-slate-400 mb-1">
                 {isRtl ? 'الموظف' : 'Employee'}
               </label>
               <select
                 value={selectedEmployeeFilter}
                 onChange={e => setSelectedEmployeeFilter(e.target.value)}
-                className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none"
+                className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none"
               >
                 <option value="all">{isRtl ? 'جميع الموظفين' : 'All Employees'}</option>
                 {users.map(u => (
@@ -799,13 +799,13 @@ const AdminReports: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">
+              <label className="block text-2xs font-semibold text-slate-400 mb-1">
                 {isRtl ? 'المشروع' : 'Project'}
               </label>
               <select
                 value={selectedProjectFilter}
                 onChange={e => setSelectedProjectFilter(e.target.value)}
-                className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none"
+                className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none"
               >
                 <option value="all">{isRtl ? 'جميع المشاريع' : 'All Projects'}</option>
                 {projects.map(p => (
@@ -822,7 +822,7 @@ const AdminReports: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setViewTab('attendance')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                   viewTab === 'attendance' ? 'bg-white text-brand shadow-sm' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -831,7 +831,7 @@ const AdminReports: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setViewTab('payroll')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                   viewTab === 'payroll' ? 'bg-white text-brand shadow-sm' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -844,7 +844,7 @@ const AdminReports: React.FC = () => {
                 type="button"
                 onClick={handleReopenPeriod}
                 disabled={isFinalizing}
-                className="h-9 px-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-black hover:bg-amber-100 inline-flex items-center gap-1.5"
+                className="h-9 px-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold hover:bg-amber-100 inline-flex items-center gap-1.5"
               >
                 <i className="fa-solid fa-lock-open"></i>
                 <span>{isRtl ? 'إعادة فتح' : 'Reopen'}</span>
@@ -854,7 +854,7 @@ const AdminReports: React.FC = () => {
                 type="button"
                 onClick={handleFinalizePeriod}
                 disabled={isFinalizing || Boolean(leaveLoadError)}
-                className="h-9 px-3.5 rounded-xl bg-brand text-white text-xs font-black hover:bg-brand-hover inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className="h-9 px-3.5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <i className="fa-solid fa-lock"></i>
                 <span>{isRtl ? 'اعتماد الفترة' : 'Finalize Period'}</span>
@@ -864,7 +864,7 @@ const AdminReports: React.FC = () => {
         </div>
 
         {/* Policy Methodology Summary Strip */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-3 border-t border-slate-100 text-[11px] font-semibold text-slate-600">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-3 border-t border-slate-100 text-2xs font-semibold text-slate-600">
           <span className="inline-flex items-center gap-1.5">
             <i className="fa-solid fa-calendar-check text-brand"></i>
             <span className="font-mono" dir="ltr">{activePeriod.startDate} → {activePeriod.endDate}</span>
@@ -880,7 +880,7 @@ const AdminReports: React.FC = () => {
             <span>• {isRtl ? 'قاسم اليوم: 30' : 'Daily ÷30'}</span>
           )}
           {isPeriodFinalized && (
-            <span className="text-emerald-700 font-black">
+            <span className="text-emerald-700 font-semibold">
               <i className="fa-solid fa-shield-check me-1"></i>
               {isRtl ? 'فترة معتمدة ومقفلة' : 'FINALIZED SNAPSHOT'}
             </span>
@@ -894,7 +894,7 @@ const AdminReports: React.FC = () => {
           <div className="flex items-start gap-3 text-xs text-rose-900">
             <i className="fa-solid fa-circle-exclamation text-rose-600 mt-0.5"></i>
             <div>
-              <p className="font-black">
+              <p className="font-semibold">
                 {hasCompleteSnapshot
                   ? (isRtl ? 'تعذر تحديث الإجازات المعتمدة — تعرض الشاشة اللقطة المعتمدة المحفوظة' : 'Live approved leave sync failed — viewing verified finalized snapshot')
                   : (isRtl ? 'تعذر تحميل الإجازات المعتمدة — تم إيقاف الاعتماد والتصدير والطباعة المالية مؤقتاً' : 'Approved leave records failed to load — finalization, CSV export, and salary printing are paused')}
@@ -914,7 +914,7 @@ const AdminReports: React.FC = () => {
             type="button"
             onClick={loadBaseData}
             disabled={isSyncing}
-            className="no-print px-4 py-2 bg-rose-600 text-white rounded-xl text-xs font-black hover:bg-rose-700 whitespace-nowrap self-start sm:self-auto"
+            className="no-print px-4 py-2 bg-rose-600 text-white rounded-xl text-xs font-semibold hover:bg-rose-700 whitespace-nowrap self-start sm:self-auto"
           >
             {isRtl ? 'إعادة المحاولة' : 'Retry Sync'}
           </button>
@@ -927,7 +927,7 @@ const AdminReports: React.FC = () => {
           <div className="flex items-start gap-3 text-xs text-amber-900">
             <i className="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5"></i>
             <div>
-              <p className="font-black">
+              <p className="font-semibold">
                 {isRtl ? 'أكمل إعداد سياسة الرواتب لتفعيل الحسابات المالية' : 'Complete payroll policy setup to enable monetary calculations'}
               </p>
               <p className="mt-0.5">
@@ -939,7 +939,7 @@ const AdminReports: React.FC = () => {
           </div>
           <Link
             to="/admin/payroll-settings"
-            className="px-4 py-2 bg-amber-600 text-white rounded-xl text-xs font-black hover:bg-amber-700 whitespace-nowrap self-start sm:self-auto"
+            className="px-4 py-2 bg-amber-600 text-white rounded-xl text-xs font-semibold hover:bg-amber-700 whitespace-nowrap self-start sm:self-auto"
           >
             {isRtl ? 'إعداد السياسة الآن' : 'Configure Policy'}
           </Link>
@@ -954,7 +954,7 @@ const AdminReports: React.FC = () => {
             onClick={() => setShowWarningsDetail(prev => !prev)}
             className="w-full px-4 py-3 flex items-center justify-between text-xs hover:bg-slate-50 transition-colors"
           >
-            <span className="font-black text-slate-800 inline-flex items-center gap-2">
+            <span className="font-semibold text-slate-800 inline-flex items-center gap-2">
               <i className="fa-solid fa-circle-exclamation text-amber-500"></i>
               <span>
                 {isRtl
@@ -968,7 +968,7 @@ const AdminReports: React.FC = () => {
             <div className="px-4 pb-4 pt-1 max-h-52 overflow-y-auto space-y-1.5 border-t border-slate-100">
               {allWarnings.slice(0, 40).map((w, idx) => (
                 <div key={`${w.code}-${w.userId || 'global'}-${idx}`} className="text-xs flex items-start gap-2 text-slate-700">
-                  <span className={`font-black uppercase text-[10px] mt-0.5 ${w.severity === 'error' ? 'text-rose-600' : w.severity === 'warning' ? 'text-amber-600' : 'text-brand'}`}>
+                  <span className={`font-semibold text-2xs mt-0.5 ${w.severity === 'error' ? 'text-rose-600' : w.severity === 'warning' ? 'text-amber-600' : 'text-brand'}`}>
                     {w.code}
                   </span>
                   <span>{w.employeeName ? `${w.employeeName}: ` : ''}{w.message}</span>
@@ -983,22 +983,22 @@ const AdminReports: React.FC = () => {
       <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden card">
         <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-black text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900">
               {activePeriod.monthName} {activePeriod.year} — {viewTab === 'attendance' ? (isRtl ? 'ملخص الحضور' : 'Attendance Summary') : (isRtl ? 'كشف الرواتب' : 'Payroll Breakdown')}
             </h2>
-            <p className="text-[11px] font-bold text-slate-500">
+            <p className="text-2xs font-medium text-slate-500">
               {filteredCalculation.totals.employeeCount} {isRtl ? 'موظف' : 'employee(s)'} • {activePeriod.startDate} → {activePeriod.endDate}
             </p>
           </div>
           <div className="flex flex-wrap gap-4 text-xs font-mono" dir="ltr">
             <div>
               <span className="text-slate-400 me-1">Worked:</span>
-              <span className="font-black text-slate-900">{formatHoursToHHMM(filteredCalculation.totals.totalWorkedHours)}</span>
+              <span className="font-semibold text-slate-900">{formatHoursToHHMM(filteredCalculation.totals.totalWorkedHours)}</span>
             </div>
             {viewTab === 'payroll' && (
               <div>
                 <span className="text-slate-400 me-1">Net:</span>
-                <span className="font-black text-brand">{currency} {formatAmt(filteredCalculation.totals.totalNetPayable)}</span>
+                <span className="font-semibold text-brand">{currency} {formatAmt(filteredCalculation.totals.totalNetPayable)}</span>
               </div>
             )}
           </div>
@@ -1006,9 +1006,9 @@ const AdminReports: React.FC = () => {
 
         <div className="overflow-x-auto">
           {viewTab === 'attendance' ? (
-            <table className="w-full text-[11px] min-w-[780px]">
+            <table className="w-full text-2xs min-w-[780px]">
               <thead>
-                <tr className="bg-slate-50/60 text-slate-500 text-[10px] uppercase tracking-wider font-black">
+                <tr className="bg-slate-50/60 text-slate-500 text-2xs font-semibold">
                   <th className="px-4 py-3 text-start">{isRtl ? 'الموظف' : 'Employee'}</th>
                   <th className="px-2 py-3 text-center">{isRtl ? 'الورديات' : 'Shifts'}</th>
                   <th className="px-2 py-3 text-center">{isRtl ? 'غير مكتملة' : 'Incomplete'}</th>
@@ -1028,30 +1028,30 @@ const AdminReports: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => usersById[emp.userId] && setEditingUser(usersById[emp.userId])}
-                        className="font-bold text-brand hover:underline text-start"
+                        className="font-medium text-brand hover:underline text-start"
                       >
                         {emp.name}
                       </button>
-                      <div className="text-[10px] text-slate-400">{emp.employeeId || emp.department || emp.scheduleSource}</div>
+                      <div className="text-2xs text-slate-400">{emp.employeeId || emp.department || emp.scheduleSource}</div>
                     </td>
-                    <td className="px-2 py-2.5 text-center font-bold tabular-nums">{emp.shiftCount}</td>
+                    <td className="px-2 py-2.5 text-center font-medium tabular-nums">{emp.shiftCount}</td>
                     <td className="px-2 py-2.5 text-center tabular-nums">
                       {emp.incompleteShiftCount > 0 ? (
-                        <span className="font-black text-amber-600">{emp.incompleteShiftCount}</span>
+                        <span className="font-semibold text-amber-600">{emp.incompleteShiftCount}</span>
                       ) : (
                         <span className="text-slate-300">-</span>
                       )}
                     </td>
-                    <td className="px-2 py-2.5 text-end font-mono font-bold tabular-nums" dir="ltr">{formatHoursToHHMM(emp.netWorkedHours)}</td>
+                    <td className="px-2 py-2.5 text-end font-mono font-medium tabular-nums" dir="ltr">{formatHoursToHHMM(emp.netWorkedHours)}</td>
                     <td className="px-2 py-2.5 text-end font-mono text-slate-500 tabular-nums" dir="ltr">
                       {emp.scheduleSource === 'missing' ? '—' : formatHoursToHHMM(emp.scheduledHours)}
                     </td>
-                    <td className={`px-2 py-2.5 text-end font-mono font-bold tabular-nums ${emp.hoursDiff < -0.01 ? 'text-rose-500' : emp.hoursDiff > 0.01 ? 'text-emerald-600' : 'text-slate-400'}`} dir="ltr">
+                    <td className={`px-2 py-2.5 text-end font-mono font-medium tabular-nums ${emp.hoursDiff < -0.01 ? 'text-rose-500' : emp.hoursDiff > 0.01 ? 'text-emerald-600' : 'text-slate-400'}`} dir="ltr">
                       {emp.scheduleSource === 'missing' ? '—' : `${emp.hoursDiff > 0 ? '+' : emp.hoursDiff < 0 ? '-' : ''}${formatHoursToHHMM(Math.abs(emp.hoursDiff))}`}
                     </td>
-                    <td className="px-2 py-2.5 text-center font-bold tabular-nums">{emp.daysWorked}</td>
-                    <td className="px-2 py-2.5 text-center font-bold text-brand tabular-nums">{emp.paidLeaveDays || '-'}</td>
-                    <td className="px-2 py-2.5 text-center font-bold text-rose-600 tabular-nums">{emp.totalChargedAbsentDays || '-'}</td>
+                    <td className="px-2 py-2.5 text-center font-medium tabular-nums">{emp.daysWorked}</td>
+                    <td className="px-2 py-2.5 text-center font-medium text-brand tabular-nums">{emp.paidLeaveDays || '-'}</td>
+                    <td className="px-2 py-2.5 text-center font-medium text-rose-600 tabular-nums">{emp.totalChargedAbsentDays || '-'}</td>
                     <td className="px-4 py-2.5 text-end no-print">
                       <button
                         type="button"
@@ -1059,7 +1059,7 @@ const AdminReports: React.FC = () => {
                         className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 hover:text-brand"
                         title={t('logs') || 'Logs'}
                       >
-                        <i className="fa-solid fa-magnifying-glass-chart text-[10px]"></i>
+                        <i className="fa-solid fa-magnifying-glass-chart text-2xs"></i>
                       </button>
                     </td>
                   </tr>
@@ -1070,7 +1070,7 @@ const AdminReports: React.FC = () => {
             <>
               {!exportPermissions.canPrintPayrollReport && (
                 <div className="hidden print:block p-6 text-center border-2 border-rose-400 bg-rose-50 text-rose-900">
-                  <p className="text-sm font-black">
+                  <p className="text-sm font-semibold">
                     {exportPermissions.blockReasonCode === 'POLICY_NOT_CONFIGURED'
                       ? (isRtl
                           ? 'سياسة الرواتب غير مهيأة — لا يمكن طباعة كشف رواتب مالي'
@@ -1098,9 +1098,9 @@ const AdminReports: React.FC = () => {
                   </p>
                 </div>
               )}
-              <table className={`w-full text-[10px] min-w-[1050px] print:min-w-full ${!exportPermissions.canPrintPayrollReport ? 'print:hidden' : ''}`}>
+              <table className={`w-full text-2xs min-w-[1050px] print:min-w-full ${!exportPermissions.canPrintPayrollReport ? 'print:hidden' : ''}`}>
               <thead>
-                <tr className="bg-slate-50/70 text-slate-500 text-[9px] uppercase tracking-wider font-black">
+                <tr className="bg-slate-50/70 text-slate-500 text-2xs font-semibold">
                   <th className="px-3 py-3 text-start">{isRtl ? 'الموظف' : 'Employee'}</th>
                   <th className="px-2 py-3 text-end no-print">{isRtl ? 'ساعات' : 'Worked'}</th>
                   <th className="px-2 py-3 text-end">{isRtl ? 'الإجمالي' : 'Gross'}</th>
@@ -1125,24 +1125,24 @@ const AdminReports: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => usersById[emp.userId] && setEditingUser(usersById[emp.userId])}
-                        className="font-bold text-brand hover:underline text-start"
+                        className="font-medium text-brand hover:underline text-start"
                       >
                         {emp.name}
                       </button>
-                      <div className="flex items-center gap-1.5 text-[9px] text-slate-400">
+                      <div className="flex items-center gap-1.5 text-2xs text-slate-400">
                         <span>{emp.employeeId || emp.department}</span>
                         {emp.incompleteShiftCount > 0 && (
-                          <span className="text-amber-600 font-black">{emp.incompleteShiftCount} open</span>
+                          <span className="text-amber-600 font-semibold">{emp.incompleteShiftCount} open</span>
                         )}
                         {emp.warnings.some(w => w.code === 'MISSING_BASIC_SALARY') && (
-                          <span className="text-rose-500 font-black">No Basic</span>
+                          <span className="text-rose-500 font-semibold">No Basic</span>
                         )}
                       </div>
                     </td>
-                    <td className="px-2 py-2 text-end font-mono font-bold tabular-nums no-print" dir="ltr">
+                    <td className="px-2 py-2 text-end font-mono font-medium tabular-nums no-print" dir="ltr">
                       {formatHoursToHHMM(emp.netWorkedHours)}
                     </td>
-                    <td className="px-2 py-2 text-end font-mono font-bold text-slate-700 tabular-nums" dir="ltr">
+                    <td className="px-2 py-2 text-end font-mono font-medium text-slate-700 tabular-nums" dir="ltr">
                       {formatAmt(emp.grossSalary)}
                     </td>
                     <td className="px-2 py-2 text-end font-mono text-rose-500 tabular-nums" dir="ltr">
@@ -1156,12 +1156,12 @@ const AdminReports: React.FC = () => {
                         ? `-${formatAmt(emp.fixedDeductions + emp.otherDeductions + emp.prorationAdjustment + emp.unpaidLeaveDeduction)}`
                         : '-'}
                     </td>
-                    <td className="px-2 py-2 text-end font-mono font-bold text-emerald-600 tabular-nums" dir="ltr">
+                    <td className="px-2 py-2 text-end font-mono font-medium text-emerald-600 tabular-nums" dir="ltr">
                       {emp.overtimePay > 0 ? `+${formatAmt(emp.overtimePay)}` : '-'}
                     </td>
                     <td className="px-2 py-2 text-center">
                       <div className="flex flex-col items-center gap-0.5">
-                        <span className="text-[9px] font-black text-rose-500 tabular-nums">{emp.totalChargedAbsentDays}</span>
+                        <span className="text-2xs font-semibold text-rose-500 tabular-nums">{emp.totalChargedAbsentDays}</span>
                         <input
                           type="number"
                           step="0.5"
@@ -1169,7 +1169,7 @@ const AdminReports: React.FC = () => {
                           disabled={isPeriodFinalized}
                           value={adjustments[emp.userId]?.absentDays || ''}
                           onChange={e => handleAdjustmentChange(emp.userId, 'absentDays', parseFloat(e.target.value) || 0)}
-                          className="w-12 px-1 py-0.5 bg-rose-50 border border-rose-100 rounded text-center font-mono text-[9px] font-bold text-rose-700 outline-none disabled:opacity-50"
+                          className="w-12 px-1 py-0.5 bg-rose-50 border border-rose-100 rounded text-center font-mono text-2xs font-medium text-rose-700 outline-none disabled:opacity-50"
                           placeholder="0"
                         />
                       </div>
@@ -1177,7 +1177,7 @@ const AdminReports: React.FC = () => {
                     {effectivePolicyForPeriod.overtimeRequiresApproval && (
                       <td className="px-2 py-2 text-center no-print">
                         <div className="flex flex-col items-center gap-0.5">
-                          <span className="text-[8px] font-bold text-slate-400 tabular-nums" title="Recorded OT / Approved Recorded OT">
+                          <span className="text-2xs font-medium text-slate-400 tabular-nums" title="Recorded OT / Approved Recorded OT">
                             {isRtl ? `مسجل ${emp.rawOvertimeHours}س` : `Rec ${emp.rawOvertimeHours}h`}
                           </span>
                           <div className="flex items-center gap-1">
@@ -1195,7 +1195,7 @@ const AdminReports: React.FC = () => {
                                   e.target.value === '' ? null : parseFloat(e.target.value) || 0
                                 )
                               }
-                              className="w-12 px-1 py-0.5 bg-emerald-50 border border-emerald-100 rounded text-center font-mono text-[9px] font-bold text-emerald-700 outline-none disabled:opacity-50"
+                              className="w-12 px-1 py-0.5 bg-emerald-50 border border-emerald-100 rounded text-center font-mono text-2xs font-medium text-emerald-700 outline-none disabled:opacity-50"
                               placeholder={emp.rawOvertimeHours > 0 ? String(emp.rawOvertimeHours) : '0'}
                               title={`Approved recorded OT (capped at ${emp.rawOvertimeHours}h)`}
                             />
@@ -1203,7 +1203,7 @@ const AdminReports: React.FC = () => {
                               type="button"
                               disabled={isPeriodFinalized}
                               onClick={() => openOtAdjustmentModal(emp.userId)}
-                              className={`px-1 py-0.5 rounded text-[8px] font-black border disabled:opacity-40 ${
+                              className={`px-1 py-0.5 rounded text-2xs font-semibold border disabled:opacity-40 ${
                                 (emp.overtimeAdjustmentHours ?? 0) > 0
                                   ? 'bg-brand-soft text-brand border-brand/30'
                                   : 'bg-slate-50 text-slate-400 border-slate-200 hover:text-brand'
@@ -1223,7 +1223,7 @@ const AdminReports: React.FC = () => {
                         disabled={isPeriodFinalized}
                         value={adjustments[emp.userId]?.otherDeductions || ''}
                         onChange={e => handleAdjustmentChange(emp.userId, 'otherDeductions', parseFloat(e.target.value) || 0)}
-                        className="w-16 px-1.5 py-0.5 bg-rose-50 border border-rose-100 rounded text-end font-mono text-[9px] font-bold text-rose-700 outline-none disabled:opacity-50"
+                        className="w-16 px-1.5 py-0.5 bg-rose-50 border border-rose-100 rounded text-end font-mono text-2xs font-medium text-rose-700 outline-none disabled:opacity-50"
                         placeholder="0"
                       />
                     </td>
@@ -1234,11 +1234,11 @@ const AdminReports: React.FC = () => {
                         disabled={isPeriodFinalized}
                         value={adjustments[emp.userId]?.reimbursements || ''}
                         onChange={e => handleAdjustmentChange(emp.userId, 'reimbursements', parseFloat(e.target.value) || 0)}
-                        className="w-16 px-1.5 py-0.5 bg-emerald-50 border border-emerald-100 rounded text-end font-mono text-[9px] font-bold text-emerald-700 outline-none disabled:opacity-50"
+                        className="w-16 px-1.5 py-0.5 bg-emerald-50 border border-emerald-100 rounded text-end font-mono text-2xs font-medium text-emerald-700 outline-none disabled:opacity-50"
                         placeholder="0"
                       />
                     </td>
-                    <td className="px-3 py-2 text-end font-mono font-black text-slate-900 tabular-nums" dir="ltr">
+                    <td className="px-3 py-2 text-end font-mono font-semibold text-slate-900 tabular-nums" dir="ltr">
                       {formatAmt(emp.netPayable)}
                     </td>
                     <td className="px-3 py-2 text-end no-print">
@@ -1248,7 +1248,7 @@ const AdminReports: React.FC = () => {
                         className="w-6 h-6 rounded bg-slate-100 text-slate-400 hover:text-brand"
                         title={t('logs') || 'Logs'}
                       >
-                        <i className="fa-solid fa-magnifying-glass-chart text-[9px]"></i>
+                        <i className="fa-solid fa-magnifying-glass-chart text-2xs"></i>
                       </button>
                     </td>
                   </tr>
@@ -1262,12 +1262,12 @@ const AdminReports: React.FC = () => {
                   const groupNet = groupEmps.reduce((s, e) => s + e.netPayable, 0);
                   return (
                     <React.Fragment key={`print-grp-${pId}`}>
-                      <tr className="hidden print:table-row bg-slate-100 font-black">
-                        <td colSpan={10} className="px-3 py-1.5 text-start text-[9px] uppercase">{projectName}</td>
+                      <tr className="hidden print:table-row bg-slate-100 font-semibold">
+                        <td colSpan={10} className="px-3 py-1.5 text-start text-2xs ">{projectName}</td>
                       </tr>
                       {groupEmps.map(emp => (
                         <tr key={`print-${emp.userId}`} className="hidden print:table-row">
-                          <td className="px-3 py-1.5 text-start font-bold">{emp.name}</td>
+                          <td className="px-3 py-1.5 text-start font-medium">{emp.name}</td>
                           <td className="px-2 py-1.5 text-end font-mono">{formatAmt(emp.grossSalary)}</td>
                           <td className="px-2 py-1.5 text-end font-mono">{emp.absenceDeduction > 0 ? `-${formatAmt(emp.absenceDeduction)}` : '-'}</td>
                           <td className="px-2 py-1.5 text-end font-mono">{emp.shortHoursDeduction > 0 ? `-${formatAmt(emp.shortHoursDeduction)}` : '-'}</td>
@@ -1276,11 +1276,11 @@ const AdminReports: React.FC = () => {
                           <td className="px-2 py-1.5 text-center font-mono">{emp.totalChargedAbsentDays || '-'}</td>
                           <td className="px-2 py-1.5 text-center font-mono">{emp.otherDeductions > 0 ? `-${formatAmt(emp.otherDeductions)}` : '-'}</td>
                           <td className="px-2 py-1.5 text-center font-mono">{emp.reimbursements > 0 ? `+${formatAmt(emp.reimbursements)}` : '-'}</td>
-                          <td className="px-3 py-1.5 text-end font-mono font-black">{formatAmt(emp.netPayable)}</td>
+                          <td className="px-3 py-1.5 text-end font-mono font-semibold">{formatAmt(emp.netPayable)}</td>
                         </tr>
                       ))}
-                      <tr className="hidden print:table-row bg-slate-50 font-bold border-t border-slate-300">
-                        <td colSpan={9} className="px-3 py-1.5 text-end text-[8px] uppercase">{t('projectSubtotal') || 'Project Subtotal'}</td>
+                      <tr className="hidden print:table-row bg-slate-50 font-medium border-t border-slate-300">
+                        <td colSpan={9} className="px-3 py-1.5 text-end text-2xs ">{t('projectSubtotal') || 'Project Subtotal'}</td>
                         <td className="px-3 py-1.5 text-end font-mono">{currency} {formatAmt(groupNet)}</td>
                       </tr>
                     </React.Fragment>
@@ -1288,8 +1288,8 @@ const AdminReports: React.FC = () => {
                 })}
 
                 {/* Totals Row */}
-                <tr className="bg-slate-900 text-white font-black tfoot-print">
-                  <td className="px-3 py-3 text-start text-[10px] uppercase">{t('grandTotals') || 'Grand Totals'}</td>
+                <tr className="bg-slate-900 text-white font-semibold tfoot-print">
+                  <td className="px-3 py-3 text-start text-2xs ">{t('grandTotals') || 'Grand Totals'}</td>
                   <td className="px-2 py-3 text-end font-mono no-print" dir="ltr">{formatHoursToHHMM(filteredCalculation.totals.totalWorkedHours)}</td>
                   <td className="px-2 py-3 text-end font-mono" dir="ltr">{formatAmt(filteredCalculation.totals.totalGrossSalary)}</td>
                   <td className="px-2 py-3 text-end font-mono text-rose-300" dir="ltr">-{formatAmt(filteredCalculation.totals.totalAbsenceDeduction)}</td>
@@ -1328,13 +1328,13 @@ const AdminReports: React.FC = () => {
           <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 max-w-lg w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col relative animate-scaleIn">
             {holidayToDelete && (
               <div className="absolute inset-0 bg-white/95 z-[210] flex flex-col items-center justify-center p-6 text-center space-y-4">
-                <h3 className="text-base sm:text-lg font-black text-slate-900">{t('deleteOfficialHoliday')}</h3>
+                <h3 className="text-base sm:text-lg font-semibold text-slate-900">{t('deleteOfficialHoliday')}</h3>
                 <p className="text-xs text-slate-500">{holidayToDelete.name} ({holidayToDelete.date})</p>
                 <div className="grid grid-cols-2 gap-2.5 w-full max-w-xs">
                   <button
                     type="button"
                     onClick={() => setHolidayToDelete(null)}
-                    className="h-11 sm:h-10 px-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+                    className="h-11 sm:h-10 px-4 rounded-xl border border-slate-200 text-xs font-medium text-slate-600"
                   >
                     {t('cancel')}
                   </button>
@@ -1342,7 +1342,7 @@ const AdminReports: React.FC = () => {
                     type="button"
                     onClick={handleDeleteHoliday}
                     disabled={isDeletingHoliday}
-                    className="h-11 sm:h-10 px-4 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-50"
+                    className="h-11 sm:h-10 px-4 rounded-xl bg-rose-600 text-white text-xs font-medium disabled:opacity-50"
                   >
                     {isDeletingHoliday ? '...' : t('delete')}
                   </button>
@@ -1351,7 +1351,7 @@ const AdminReports: React.FC = () => {
             )}
 
             <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
-              <h3 className="text-base sm:text-lg font-black text-slate-900 truncate">{t('manageHolidaysBtn')}</h3>
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900 truncate">{t('manageHolidaysBtn')}</h3>
               <button type="button" onClick={() => setShowHolidayModal(false)} className="w-9 h-9 rounded-xl hover:bg-slate-100 flex items-center justify-center shrink-0">
                 <i className="fa-solid fa-xmark text-slate-500"></i>
               </button>
@@ -1364,20 +1364,20 @@ const AdminReports: React.FC = () => {
                   placeholder={isRtl ? 'اسم العطلة' : 'Holiday name'}
                   value={newHoliday.name}
                   onChange={e => setNewHoliday(h => ({ ...h, name: e.target.value }))}
-                  className="min-w-0 w-full h-11 sm:h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                  className="min-w-0 w-full h-11 sm:h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-brand/25"
                   required
                 />
                 <input
                   type="date"
                   value={newHoliday.date}
                   onChange={e => setNewHoliday(h => ({ ...h, date: e.target.value }))}
-                  className="min-w-0 w-full h-11 sm:h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                  className="min-w-0 w-full h-11 sm:h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-brand/25"
                   required
                 />
                 <button
                   type="submit"
                   disabled={isSavingHoliday}
-                  className="h-11 sm:h-10 px-4 bg-brand text-white rounded-xl text-xs font-black hover:bg-brand-hover disabled:opacity-50"
+                  className="h-11 sm:h-10 px-4 bg-brand text-white rounded-xl text-xs font-semibold hover:bg-brand-hover disabled:opacity-50"
                 >
                   {isSavingHoliday ? '...' : (isRtl ? 'إضافة' : 'Add')}
                 </button>
@@ -1390,8 +1390,8 @@ const AdminReports: React.FC = () => {
                   holidays.sort((a, b) => a.date.localeCompare(b.date)).map(h => (
                     <div key={h.id} className="py-2.5 flex items-center justify-between text-xs">
                       <div className="min-w-0">
-                        <p className="font-bold text-slate-800 truncate">{h.name}</p>
-                        <p className="font-mono text-[11px] text-slate-400">{h.date}</p>
+                        <p className="font-medium text-slate-800 truncate">{h.name}</p>
+                        <p className="font-mono text-2xs text-slate-400">{h.date}</p>
                       </div>
                       <button
                         type="button"
@@ -1433,7 +1433,7 @@ const AdminReports: React.FC = () => {
         >
           <form onSubmit={confirmReopenPeriod} className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
             <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
-              <h3 className="text-base sm:text-lg font-black text-slate-900">
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900">
                 {isRtl ? `إعادة فتح الفترة ${activePeriod.periodKey}` : `Reopen Period ${activePeriod.periodKey}`}
               </h3>
               <p className="text-xs text-slate-500">
@@ -1455,14 +1455,14 @@ const AdminReports: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowReopenModal(false)}
-                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600"
               >
                 {t('cancel')}
               </button>
               <button
                 type="submit"
                 disabled={isFinalizing}
-                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-amber-600 text-white text-xs font-black hover:bg-amber-700 disabled:opacity-50"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 disabled:opacity-50"
               >
                 {isFinalizing ? '...' : (isRtl ? 'تأكيد إعادة الفتح' : 'Confirm Reopen')}
               </button>
@@ -1486,7 +1486,7 @@ const AdminReports: React.FC = () => {
         >
           <form onSubmit={handleSaveOtAdjustment} className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
             <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
-              <h3 className="text-base sm:text-lg font-black text-slate-900">
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900">
                 {isRtl ? 'تعديل ساعات عمل إضافي معتمد' : 'Authorized Extra OT Adjustment'}
               </h3>
               <p className="text-xs text-slate-500">
@@ -1495,7 +1495,7 @@ const AdminReports: React.FC = () => {
                   : 'Use this only for separately authorized overtime hours beyond recorded attendance. A written reason is required.'}
               </p>
               <div>
-                <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">
+                <label className="block text-2xs font-semibold text-slate-500 mb-1">
                   {isRtl ? 'ساعات التعديل الإضافي' : 'Extra Overtime Hours'}
                 </label>
                 <input
@@ -1504,12 +1504,12 @@ const AdminReports: React.FC = () => {
                   min={0}
                   value={otAdjHoursInput}
                   onChange={e => setOtAdjHoursInput(e.target.value)}
-                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-medium outline-none focus:ring-2 focus:ring-brand/25"
                   placeholder="0"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">
+                <label className="block text-2xs font-semibold text-slate-500 mb-1">
                   {isRtl ? 'سبب الاعتماد (مطلوب)' : 'Authorization Reason (required)'}
                 </label>
                 <textarea
@@ -1525,13 +1525,13 @@ const AdminReports: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setOtModalUserId(null)}
-                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600"
               >
                 {t('cancel')}
               </button>
               <button
                 type="submit"
-                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-brand text-white text-xs font-black hover:bg-brand-hover"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover"
               >
                 {isRtl ? 'حفظ التعديل' : 'Save Adjustment'}
               </button>

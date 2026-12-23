@@ -255,14 +255,14 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-400 mb-1">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-400 mb-1">
             <Link to="/admin" className="hover:text-brand transition-colors">
               {isRtl ? 'تقارير الرواتب والحضور' : 'Reports & Payroll'}
             </Link>
-            <i className={`fa-solid ${isRtl ? 'fa-chevron-left' : 'fa-chevron-right'} text-[9px]`}></i>
+            <i className={`fa-solid ${isRtl ? 'fa-chevron-left' : 'fa-chevron-right'} text-2xs`}></i>
             <span className="text-brand">{isRtl ? 'سياسة الرواتب' : 'Payroll Policy'}</span>
           </div>
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">
             {isRtl ? 'إعدادات سياسة الرواتب' : 'Payroll Policy Settings'}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
@@ -275,7 +275,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             to="/admin"
-            className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-2 transition-all"
+            className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50 inline-flex items-center gap-2 transition"
           >
             <i className={`fa-solid ${isRtl ? 'fa-arrow-right' : 'fa-arrow-left'}`}></i>
             <span>{isRtl ? 'العودة للتقارير' : 'Back to Reports'}</span>
@@ -284,7 +284,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="h-10 px-5 rounded-xl bg-brand text-white text-xs font-black hover:bg-brand-hover disabled:opacity-50 inline-flex items-center gap-2 shadow-sm transition-all"
+            className="h-10 px-5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover disabled:opacity-50 inline-flex items-center gap-2 shadow-sm transition"
           >
             <i className={`fa-solid ${saving ? 'fa-circle-notch fa-spin' : 'fa-floppy-disk'}`}></i>
             <span>{saving ? (isRtl ? 'جاري الحفظ...' : 'Saving...') : (isRtl ? 'حفظ كإصدار جديد' : 'Save New Version')}</span>
@@ -297,7 +297,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3">
           <i className="fa-solid fa-circle-info text-amber-600 mt-0.5"></i>
           <div className="text-xs text-amber-900 leading-relaxed">
-            <p className="font-black">
+            <p className="font-semibold">
               {isRtl ? 'سياسة الرواتب غير مكتملة الإعداد' : 'Payroll policy setup required'}
             </p>
             <p className="mt-0.5">
@@ -312,7 +312,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
       {/* Quick Presets */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="text-xs">
-          <p className="font-black text-slate-800">{isRtl ? 'قوالب سريعة للبدء' : 'Quick Starting Presets'}</p>
+          <p className="font-semibold text-slate-800">{isRtl ? 'قوالب سريعة للبدء' : 'Quick Starting Presets'}</p>
           <p className="text-slate-500 mt-0.5">
             {isRtl
               ? `الإصدار الحالي: v${policy.version} • تاريخ السريان: ${policy.effectiveFrom}${policy.isLegacyDefault ? ' (افتراضي تلقائي)' : ''}`
@@ -323,14 +323,14 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
           <button
             type="button"
             onClick={() => applyPreset('calendar')}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-brand-soft hover:border-brand/30 text-xs font-bold text-slate-700 transition-all"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-brand-soft hover:border-brand/30 text-xs font-medium text-slate-700 transition"
           >
             {isRtl ? 'شهر ميلادي قياسي (1–31)' : 'Standard Calendar Month (1–31)'}
           </button>
           <button
             type="button"
             onClick={() => applyPreset('saudi_26_25')}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-brand-soft hover:border-brand/30 text-xs font-bold text-slate-700 transition-all"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-brand-soft hover:border-brand/30 text-xs font-medium text-slate-700 transition"
           >
             {isRtl ? 'دورة 26–25 (240 ساعة / 30 يوم)' : '26–25 Cycle (240h / Fixed 30d)'}
           </button>
@@ -346,13 +346,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                 key={sec.key}
                 type="button"
                 onClick={() => setActiveSection(sec.key)}
-                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap inline-flex items-center gap-2 transition-all ${
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap inline-flex items-center gap-2 transition ${
                   activeSection === sec.key
                     ? 'bg-brand text-white shadow-sm'
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                <i className={`fa-solid ${sec.icon} text-[11px]`}></i>
+                <i className={`fa-solid ${sec.icon} text-2xs`}></i>
                 <span>{isRtl ? sec.labelAr : sec.labelEn}</span>
               </button>
             ))}
@@ -363,7 +363,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
             {activeSection === 'cycle' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">{isRtl ? 'دورة الرواتب والمنطقة الزمنية' : 'Payroll Cycle & Timezone'}</h2>
+                  <h2 className="text-lg font-semibold text-slate-900">{isRtl ? 'دورة الرواتب والمنطقة الزمنية' : 'Payroll Cycle & Timezone'}</h2>
                   <p className="text-xs text-slate-500 mt-1">
                     {isRtl
                       ? 'تحديد بداية ونهاية كل فترة رواتب بدون فرض دورة 26–25 على جميع الشركات.'
@@ -375,21 +375,21 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                   <button
                     type="button"
                     onClick={() => setPolicy(p => ({ ...p, cycleType: 'calendar_month', cutoffStartDay: 1, presetName: 'custom' }))}
-                    className={`p-4 rounded-2xl border-2 text-start transition-all ${
+                    className={`p-4 rounded-2xl border-2 text-start transition ${
                       policy.cycleType === 'calendar_month' ? 'border-brand bg-brand-soft/40' : 'border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    <p className="font-black text-sm text-slate-900">{isRtl ? 'الشهر الميلادي' : 'Calendar Month'}</p>
+                    <p className="font-semibold text-sm text-slate-900">{isRtl ? 'الشهر الميلادي' : 'Calendar Month'}</p>
                     <p className="text-xs text-slate-500 mt-1">{isRtl ? 'من اليوم 1 حتى آخر يوم في الشهر (افتراضي للشركات الجديدة)' : '1st to last day of month (default for new companies)'}</p>
                   </button>
                   <button
                     type="button"
                     onClick={() => setPolicy(p => ({ ...p, cycleType: 'custom_cutoff', cutoffStartDay: p.cutoffStartDay > 1 ? p.cutoffStartDay : 26, presetName: 'custom' }))}
-                    className={`p-4 rounded-2xl border-2 text-start transition-all ${
+                    className={`p-4 rounded-2xl border-2 text-start transition ${
                       policy.cycleType === 'custom_cutoff' ? 'border-brand bg-brand-soft/40' : 'border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    <p className="font-black text-sm text-slate-900">{isRtl ? 'تاريخ قطع مخصص' : 'Custom Cutoff Day'}</p>
+                    <p className="font-semibold text-sm text-slate-900">{isRtl ? 'تاريخ قطع مخصص' : 'Custom Cutoff Day'}</p>
                     <p className="text-xs text-slate-500 mt-1">{isRtl ? 'مثال: من 26 الشهر السابق حتى 25 الشهر الحالي' : 'Example: 26th of previous month to 25th of current month'}</p>
                   </button>
                 </div>
@@ -397,7 +397,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                 {policy.cycleType === 'custom_cutoff' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                      <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                         {isRtl ? 'يوم بداية الدورة (1–31)' : 'Cutoff Start Day (1–31)'}
                       </label>
                       <input
@@ -406,17 +406,17 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                         max={31}
                         value={policy.cutoffStartDay}
                         onChange={e => setPolicy(p => ({ ...p, cutoffStartDay: Math.max(1, Math.min(31, Number(e.target.value) || 1)), presetName: 'custom' }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                      <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                         {isRtl ? 'قاعدة الأشهر القصيرة (29/30/31)' : 'Short-Month Handling (29/30/31)'}
                       </label>
                       <select
                         value={policy.shortMonthRule}
                         onChange={e => setPolicy(p => ({ ...p, shortMonthRule: e.target.value as any, presetName: 'custom' }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                       >
                         <option value="clamp_last_day">{isRtl ? 'تثبيت على آخر يوم في الشهر' : 'Clamp to last day of month'}</option>
                         <option value="rollover_next_month">{isRtl ? 'الترحيل إلى الشهر التالي' : 'Roll over to next month'}</option>
@@ -427,13 +427,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'المنطقة الزمنية للشركة' : 'Company Timezone'}
                     </label>
                     <select
                       value={policy.timezone}
                       onChange={e => setPolicy(p => ({ ...p, timezone: e.target.value, presetName: 'custom' }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       {COMMON_TIMEZONES.map(tz => (
                         <option key={tz} value={tz}>{tz}</option>
@@ -441,7 +441,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'تاريخ الصرف (اختياري)' : 'Payment Day (Optional)'}
                     </label>
                     <input
@@ -451,26 +451,26 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       value={policy.paymentDay ?? ''}
                       placeholder="28"
                       onChange={e => setPolicy(p => ({ ...p, paymentDay: e.target.value ? Math.max(1, Math.min(31, Number(e.target.value))) : null }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'تاريخ سريان السياسة' : 'Effective From'}
                     </label>
                     <input
                       type="date"
                       value={policy.effectiveFrom}
                       onChange={e => setPolicy(p => ({ ...p, effectiveFrom: e.target.value }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     />
                   </div>
                 </div>
 
                 {currentPeriodPreview && (
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-slate-600">{isRtl ? 'معاينة الدورة الحالية:' : 'Current Period Preview:'}</span>
-                    <span className="font-mono font-black text-brand" dir="ltr">
+                    <span className="font-medium text-slate-600">{isRtl ? 'معاينة الدورة الحالية:' : 'Current Period Preview:'}</span>
+                    <span className="font-mono font-semibold text-brand" dir="ltr">
                       {currentPeriodPreview.periodKey} ({currentPeriodPreview.startDate} → {currentPeriodPreview.endDate} • {currentPeriodPreview.calendarDays}d)
                     </span>
                   </div>
@@ -482,7 +482,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
             {activeSection === 'hours' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">{isRtl ? 'أيام العمل والساعات المطلوبة' : 'Working Days & Expected Hours'}</h2>
+                  <h2 className="text-lg font-semibold text-slate-900">{isRtl ? 'أيام العمل والساعات المطلوبة' : 'Working Days & Expected Hours'}</h2>
                   <p className="text-xs text-slate-500 mt-1">
                     {isRtl
                       ? 'يتم فصل الساعات المتوقعة عن قاسم سعر الساعة وقاسم سعر اليوم بوضوح.'
@@ -491,7 +491,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-2">
+                  <label className="block text-2xs font-semibold text-slate-500 mb-2">
                     {isRtl ? 'أيام العمل الافتراضية في الأسبوع' : 'Default Working Days of Week'}
                   </label>
                   <div className="flex flex-wrap gap-2">
@@ -502,7 +502,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                           key={day}
                           type="button"
                           onClick={() => toggleWorkingDay(day)}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                          className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
                             active
                               ? 'bg-brand text-white border-brand shadow-sm'
                               : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
@@ -517,13 +517,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'مصدر الساعات المطلوبة' : 'Expected Hours Source'}
                     </label>
                     <select
                       value={policy.requiredHoursMode}
                       onChange={e => setPolicy(p => ({ ...p, requiredHoursMode: e.target.value as any, presetName: 'custom' }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       <option value="shift_based">{isRtl ? 'مشتق من جدول الورديات' : 'Shift-derived schedule'}</option>
                       <option value="fixed_monthly">{isRtl ? 'ساعات شهرية ثابتة' : 'Fixed monthly target'}</option>
@@ -533,7 +533,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                   {policy.requiredHoursMode === 'fixed_monthly' && (
                     <div>
-                      <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                      <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                         {isRtl ? 'الهدف الشهري الثابت (ساعة)' : 'Fixed Monthly Target (Hours)'}
                       </label>
                       <input
@@ -542,13 +542,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                         max={744}
                         value={policy.fixedMonthlyRequiredHours ?? ''}
                         onChange={e => setPolicy(p => ({ ...p, fixedMonthlyRequiredHours: e.target.value ? Number(e.target.value) : null, presetName: 'custom' }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                       />
                     </div>
                   )}
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'ساعات العمل اليومية الافتراضية' : 'Default Daily Scheduled Hours'}
                     </label>
                     <input
@@ -558,12 +558,12 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       max={24}
                       value={policy.defaultDailyHours}
                       onChange={e => setPolicy(p => ({ ...p, defaultDailyHours: Math.max(1, Math.min(24, Number(e.target.value) || 8)), presetName: 'custom' }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'استراحة غير مدفوعة (دقيقة/يوم)' : 'Default Unpaid Break (min/day)'}
                     </label>
                     <input
@@ -572,12 +572,12 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       max={240}
                       value={policy.defaultUnpaidBreakMinutes}
                       onChange={e => setPolicy(p => ({ ...p, defaultUnpaidBreakMinutes: Math.max(0, Number(e.target.value) || 0) }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'استراحة مدفوعة (دقيقة/يوم)' : 'Default Paid Break (min/day)'}
                     </label>
                     <input
@@ -586,7 +586,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       max={240}
                       value={policy.defaultPaidBreakMinutes}
                       onChange={e => setPolicy(p => ({ ...p, defaultPaidBreakMinutes: Math.max(0, Number(e.target.value) || 0) }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     />
                   </div>
                 </div>
@@ -599,7 +599,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                     className="mt-1 accent-brand"
                   />
                   <div className="text-xs">
-                    <p className="font-bold text-slate-800">{isRtl ? 'استبعاد الأيام المستقبلية من الغياب خلال الفترة الجارية' : 'Exclude future dates from absence in active periods'}</p>
+                    <p className="font-medium text-slate-800">{isRtl ? 'استبعاد الأيام المستقبلية من الغياب خلال الفترة الجارية' : 'Exclude future dates from absence in active periods'}</p>
                     <p className="text-slate-500">{isRtl ? 'يمنع احتساب الأيام القادمة التي لم تأتِ بعد كغياب.' : 'Prevents upcoming days that have not occurred yet from being marked absent.'}</p>
                   </div>
                 </label>
@@ -610,7 +610,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
             {activeSection === 'rates' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">{isRtl ? 'قواعد الراتب ومعدلات اليوم والساعة' : 'Salary Structure & Rate Divisors'}</h2>
+                  <h2 className="text-lg font-semibold text-slate-900">{isRtl ? 'قواعد الراتب ومعدلات اليوم والساعة' : 'Salary Structure & Rate Divisors'}</h2>
                   <p className="text-xs text-slate-500 mt-1">
                     {isRtl
                       ? 'يستخدم النظام الراتب الأساسي والبدلات الفعلية فقط. لن يتم تقدير الأساسي بقسمة الإجمالي على 1.35 أبداً.'
@@ -620,13 +620,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'العملة' : 'Payroll Currency'}
                     </label>
                     <select
                       value={policy.currency}
                       onChange={e => setPolicy(p => ({ ...p, currency: e.target.value }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       {COMMON_CURRENCIES.map(c => (
                         <option key={c} value={c}>{c}</option>
@@ -635,13 +635,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'تقريب المبالغ النهائية' : 'Monetary Rounding'}
                     </label>
                     <select
                       value={policy.roundingMode}
                       onChange={e => setPolicy(p => ({ ...p, roundingMode: e.target.value as any }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       <option value="two_decimals">{isRtl ? 'منزلتان عشريتان (0.00)' : 'Two decimals (0.00)'}</option>
                       <option value="half_up_whole">{isRtl ? 'أقرب عدد صحيح' : 'Nearest whole unit'}</option>
@@ -650,13 +650,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'أساس حساب أجر اليوم' : 'Daily Rate Divisor'}
                     </label>
                     <select
                       value={policy.dailyRateBasis}
                       onChange={e => setPolicy(p => ({ ...p, dailyRateBasis: e.target.value as any, presetName: 'custom' }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       <option value="fixed_30">{isRtl ? 'ثابت: 30 يوماً' : 'Fixed 30 days'}</option>
                       <option value="calendar_days">{isRtl ? 'أيام الشهر الفعلية (28–31)' : 'Actual calendar days (28–31)'}</option>
@@ -665,13 +665,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'أساس حساب أجر الساعة' : 'Hourly Rate Divisor'}
                     </label>
                     <select
                       value={policy.hourlyRateBasis}
                       onChange={e => setPolicy(p => ({ ...p, hourlyRateBasis: e.target.value as any, presetName: 'custom' }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       <option value="scheduled_period_hours">{isRtl ? 'ساعات الفترة المجدولة' : 'Scheduled period hours'}</option>
                       <option value="fixed_monthly_hours">{isRtl ? 'قاسم ساعات شهري ثابت (مثل 240)' : 'Fixed monthly hours (e.g. 240)'}</option>
@@ -681,7 +681,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                   {policy.hourlyRateBasis === 'fixed_monthly_hours' && (
                     <div>
-                      <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                      <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                         {isRtl ? 'قاسم الساعات الشهري الثابت' : 'Fixed Monthly Hours Divisor'}
                       </label>
                       <input
@@ -691,7 +691,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                         value={policy.fixedMonthlyHoursDivisor ?? ''}
                         placeholder="240"
                         onChange={e => setPolicy(p => ({ ...p, fixedMonthlyHoursDivisor: e.target.value ? Number(e.target.value) : null, presetName: 'custom' }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                       />
                     </div>
                   )}
@@ -706,7 +706,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       className="mt-1 accent-brand"
                     />
                     <div className="text-xs">
-                      <p className="font-bold text-slate-800">{isRtl ? 'احتساب نسبي للمعينين الجدد ومنتهي الخدمة خلال الفترة' : 'Prorate mid-period hires and leavers'}</p>
+                      <p className="font-medium text-slate-800">{isRtl ? 'احتساب نسبي للمعينين الجدد ومنتهي الخدمة خلال الفترة' : 'Prorate mid-period hires and leavers'}</p>
                       <p className="text-slate-500">{isRtl ? 'يعتمد على تاريخ المباشرة وتاريخ نهاية الخدمة في ملف الموظف.' : 'Uses joiningDate and leavingDate inside the employee profile.'}</p>
                     </div>
                   </label>
@@ -719,7 +719,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       className="mt-1 accent-brand"
                     />
                     <div className="text-xs">
-                      <p className="font-bold text-slate-800">{isRtl ? 'إلزام توفر الراتب الأساسي الفعلي للمعادلات المعتمدة عليه' : 'Require actual basic salary for basic-dependent formulas'}</p>
+                      <p className="font-medium text-slate-800">{isRtl ? 'إلزام توفر الراتب الأساسي الفعلي للمعادلات المعتمدة عليه' : 'Require actual basic salary for basic-dependent formulas'}</p>
                       <p className="text-slate-500">{isRtl ? 'يمنع تقدير الأساسي من الإجمالي ويظهر تحذيراً للمراجعة.' : 'Blocks basic-salary-based OT when missing and emits a clear review warning.'}</p>
                     </div>
                   </label>
@@ -731,7 +731,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
             {activeSection === 'absence' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">{isRtl ? 'الغياب والخصومات' : 'Absence & Deductions'}</h2>
+                  <h2 className="text-lg font-semibold text-slate-900">{isRtl ? 'الغياب والخصومات' : 'Absence & Deductions'}</h2>
                   <p className="text-xs text-slate-500 mt-1">
                     {isRtl
                       ? 'لا يتم احتساب خصم مزدوج بين الغياب الكامل وساعات النقص أبداً، ولا تُحتسب البصمة الناقصة كغياب.'
@@ -741,7 +741,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                 <label className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
                   <div className="text-xs">
-                    <p className="font-black text-slate-900">{isRtl ? 'تفعيل خصومات الحضور التلقائية' : 'Enable automated attendance deductions'}</p>
+                    <p className="font-semibold text-slate-900">{isRtl ? 'تفعيل خصومات الحضور التلقائية' : 'Enable automated attendance deductions'}</p>
                     <p className="text-slate-500">{isRtl ? 'يتحكم في خصم الغياب غير المبرر وساعات التأخير/النقص.' : 'Applies unauthorized absence and short-hour deductions per policy.'}</p>
                   </div>
                   <input
@@ -754,13 +754,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'طريقة احتساب الخصم' : 'Deduction Method'}
                     </label>
                     <select
                       value={policy.absenceDeductionMode}
                       onChange={e => setPolicy(p => ({ ...p, absenceDeductionMode: e.target.value as any }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       <option value="day_plus_late_hours">{isRtl ? 'بالأيام للغياب الكامل + بالساعة للنقص في أيام الحضور' : 'By day (absences) + by hour (attended-day shortfall)'}</option>
                       <option value="by_day">{isRtl ? 'بالأيام فقط' : 'By day only'}</option>
@@ -769,7 +769,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'فترة السماح اليومية (دقيقة)' : 'Daily Grace Period (minutes)'}
                     </label>
                     <input
@@ -778,18 +778,18 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       max={180}
                       value={policy.graceLateMinutes}
                       onChange={e => setPolicy(p => ({ ...p, graceLateMinutes: Math.max(0, Number(e.target.value) || 0) }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'سلوك إدخال أيام الغياب اليدوية' : 'Manual Absent-Day Adjustment Mode'}
                     </label>
                     <select
                       value={policy.manualAbsentMode}
                       onChange={e => setPolicy(p => ({ ...p, manualAbsentMode: e.target.value as any }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       <option value="additional">{isRtl ? 'إضافة إلى الغياب التلقائي (بحد أقصى أيام العمل)' : 'Add to auto absence (capped at scheduled days)'}</option>
                       <option value="override">{isRtl ? 'استبدال الغياب التلقائي بالكامل' : 'Replace auto-detected absence completely'}</option>
@@ -805,7 +805,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                     className="mt-1 accent-brand"
                   />
                   <div className="text-xs">
-                    <p className="font-bold text-slate-800">{isRtl ? 'اعتبار البصمة بدون انصراف كغياب (غير موصى به)' : 'Treat missing check-out as unpaid absence (not recommended)'}</p>
+                    <p className="font-medium text-slate-800">{isRtl ? 'اعتبار البصمة بدون انصراف كغياب (غير موصى به)' : 'Treat missing check-out as unpaid absence (not recommended)'}</p>
                     <p className="text-slate-500">{isRtl ? 'الافتراضي هو تعليمها للمراجعة فقط دون خصم.' : 'Default is to flag incomplete shifts for admin review without deducting.'}</p>
                   </div>
                 </label>
@@ -816,7 +816,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
             {activeSection === 'overtime' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">{isRtl ? 'قواعد العمل الإضافي' : 'Overtime Rules'}</h2>
+                  <h2 className="text-lg font-semibold text-slate-900">{isRtl ? 'قواعد العمل الإضافي' : 'Overtime Rules'}</h2>
                   <p className="text-xs text-slate-500 mt-1">
                     {isRtl
                       ? 'يدعم الصيغة السعودية (ساعة الإجمالي + 50% من ساعة الأساسي الفعلي) أو المضاعف العام.'
@@ -826,7 +826,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                 <label className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
                   <div className="text-xs">
-                    <p className="font-black text-slate-900">{isRtl ? 'تفعيل العمل الإضافي' : 'Enable overtime calculation'}</p>
+                    <p className="font-semibold text-slate-900">{isRtl ? 'تفعيل العمل الإضافي' : 'Enable overtime calculation'}</p>
                     <p className="text-slate-500">{isRtl ? 'تُطبق الأهلية الفردية لكل موظف فوق هذه القاعدة.' : 'Individual employee eligibility overrides still apply.'}</p>
                   </div>
                   <input
@@ -839,13 +839,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'صيغة حساب أجر الساعة الإضافية' : 'Overtime Formula'}
                     </label>
                     <select
                       value={policy.overtimeFormula}
                       onChange={e => setPolicy(p => ({ ...p, overtimeFormula: e.target.value as any }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       <option value="gross_multiplier">{isRtl ? 'مضاعف الأجر الإجمالي (مثل 1.5x)' : 'Gross hourly × multiplier (e.g. 1.5x)'}</option>
                       <option value="basic_multiplier">{isRtl ? 'مضاعف الأجر الأساسي الفعلي' : 'Actual basic hourly × multiplier'}</option>
@@ -855,13 +855,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'حد احتساب العمل الإضافي' : 'Overtime Threshold Mode'}
                     </label>
                     <select
                       value={policy.overtimeThresholdMode}
                       onChange={e => setPolicy(p => ({ ...p, overtimeThresholdMode: e.target.value as any }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     >
                       <option value="daily">{isRtl ? 'يومي' : 'Daily'}</option>
                       <option value="weekly">{isRtl ? 'أسبوعي' : 'Weekly'}</option>
@@ -871,7 +871,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                   {(policy.overtimeFormula === 'gross_multiplier' || policy.overtimeFormula === 'basic_multiplier') && (
                     <div>
-                      <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                      <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                         {isRtl ? 'المضاعف' : 'Multiplier'}
                       </label>
                       <input
@@ -881,14 +881,14 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                         max={4}
                         value={policy.overtimeMultiplier}
                         onChange={e => setPolicy(p => ({ ...p, overtimeMultiplier: Math.max(0, Number(e.target.value) || 1.5) }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                       />
                     </div>
                   )}
 
                   {policy.overtimeFormula === 'custom_hourly_rate' && (
                     <div>
-                      <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                      <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                         {isRtl ? `سعر الساعة الثابت (${policy.currency})` : `Custom Hourly Rate (${policy.currency})`}
                       </label>
                       <input
@@ -897,14 +897,14 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                         min={0}
                         value={policy.overtimeCustomHourlyRate ?? ''}
                         onChange={e => setPolicy(p => ({ ...p, overtimeCustomHourlyRate: e.target.value ? Number(e.target.value) : null }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                       />
                     </div>
                   )}
 
                   {policy.overtimeThresholdMode === 'daily' && (
                     <div>
-                      <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                      <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                         {isRtl ? 'الحد اليومي (ساعات)' : 'Daily Threshold (hours)'}
                       </label>
                       <input
@@ -914,14 +914,14 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                         max={24}
                         value={policy.overtimeDailyThresholdHours}
                         onChange={e => setPolicy(p => ({ ...p, overtimeDailyThresholdHours: Math.max(1, Number(e.target.value) || 8) }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                       />
                     </div>
                   )}
 
                   {policy.overtimeThresholdMode === 'weekly' && (
                     <div>
-                      <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                      <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                         {isRtl ? 'الحد الأسبوعي (ساعات)' : 'Weekly Threshold (hours)'}
                       </label>
                       <input
@@ -931,13 +931,13 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                         max={168}
                         value={policy.overtimeWeeklyThresholdHours}
                         onChange={e => setPolicy(p => ({ ...p, overtimeWeeklyThresholdHours: Math.max(1, Number(e.target.value) || 40) }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                       />
                     </div>
                   )}
 
                   <div>
-                    <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                    <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                       {isRtl ? 'مضاعف العطل وأيام الراحة (اختياري)' : 'Holiday / Rest-Day Multiplier (Optional)'}
                     </label>
                     <input
@@ -948,7 +948,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       value={policy.overtimeHolidayMultiplier ?? ''}
                       placeholder="2.0"
                       onChange={e => setPolicy(p => ({ ...p, overtimeHolidayMultiplier: e.target.value ? Number(e.target.value) : null }))}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-brand/25"
                     />
                   </div>
                 </div>
@@ -962,7 +962,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       className="mt-1 accent-brand"
                     />
                     <div className="text-xs">
-                      <p className="font-bold text-slate-800">{isRtl ? 'يتطلب اعتماد المدير قبل صرف العمل الإضافي' : 'Require manager approval before paying overtime'}</p>
+                      <p className="font-medium text-slate-800">{isRtl ? 'يتطلب اعتماد المدير قبل صرف العمل الإضافي' : 'Require manager approval before paying overtime'}</p>
                       <p className="text-slate-500">{isRtl ? 'لن تُصرف الساعات الإضافية إلا بعد إدخال الساعات المعتمدة في التقرير.' : 'Detected overtime remains unpaid until approved hours are entered on the period report.'}</p>
                     </div>
                   </label>
@@ -975,7 +975,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                       className="mt-1 accent-brand"
                     />
                     <div className="text-xs">
-                      <p className="font-bold text-slate-800">{isRtl ? 'السماح بمقاصة العمل الإضافي مع ساعات النقص' : 'Allow overtime to offset short hours'}</p>
+                      <p className="font-medium text-slate-800">{isRtl ? 'السماح بمقاصة العمل الإضافي مع ساعات النقص' : 'Allow overtime to offset short hours'}</p>
                       <p className="text-slate-500">{isRtl ? 'معطل افتراضياً لمنع المقاصة التلقائية غير المصرح بها.' : 'Disabled by default so overtime and absences remain audited separately.'}</p>
                     </div>
                   </label>
@@ -987,7 +987,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
             {activeSection === 'advanced' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">{isRtl ? 'إصدارات السياسة وسجل التدقيق' : 'Policy History & Audit Trail'}</h2>
+                  <h2 className="text-lg font-semibold text-slate-900">{isRtl ? 'إصدارات السياسة وسجل التدقيق' : 'Policy History & Audit Trail'}</h2>
                   <p className="text-xs text-slate-500 mt-1">
                     {isRtl
                       ? 'تُحفظ كل تعديلات سياسة الرواتب بإصدار مؤرخ دون التأثير على الفترات التاريخية المعتمدة.'
@@ -996,7 +996,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                  <label className="block text-2xs font-semibold text-slate-500 mb-1.5">
                     {isRtl ? 'ملاحظة التغيير (تُحفظ في سجل الإصدارات)' : 'Change Note (saved with version history)'}
                   </label>
                   <input
@@ -1010,7 +1010,7 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                   <div className="border border-slate-200 rounded-2xl p-4 space-y-2 max-h-64 overflow-y-auto">
-                    <p className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                    <p className="text-xs font-semibold text-slate-800 ">
                       {isRtl ? 'تاريخ الإصدارات' : 'Policy Version History'}
                     </p>
                     {versions.length === 0 ? (
@@ -1018,18 +1018,18 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                     ) : (
                       versions.map(v => (
                         <div key={v.id} className="p-2.5 rounded-xl bg-slate-50 text-xs">
-                          <div className="flex justify-between font-bold text-slate-800">
+                          <div className="flex justify-between font-medium text-slate-800">
                             <span>v{v.version}</span>
                             <span className="font-mono text-slate-500" dir="ltr">{v.effectiveFrom}</span>
                           </div>
-                          <p className="text-slate-500 text-[11px] mt-0.5">{v.changedByName}{v.changeNote ? ` — ${v.changeNote}` : ''}</p>
+                          <p className="text-slate-500 text-2xs mt-0.5">{v.changedByName}{v.changeNote ? ` — ${v.changeNote}` : ''}</p>
                         </div>
                       ))
                     )}
                   </div>
 
                   <div className="border border-slate-200 rounded-2xl p-4 space-y-2 max-h-64 overflow-y-auto">
-                    <p className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                    <p className="text-xs font-semibold text-slate-800 ">
                       {isRtl ? 'سجل التدقيق' : 'Recent Payroll Audit Logs'}
                     </p>
                     {auditLogs.length === 0 ? (
@@ -1037,8 +1037,8 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                     ) : (
                       auditLogs.slice(0, 15).map(log => (
                         <div key={log.id} className="p-2.5 rounded-xl bg-slate-50 text-xs">
-                          <p className="font-bold text-slate-800">{log.summary}</p>
-                          <p className="text-slate-500 text-[11px] mt-0.5">{log.actorName} • {new Date(log.createdAt).toLocaleString()}</p>
+                          <p className="font-medium text-slate-800">{log.summary}</p>
+                          <p className="text-slate-500 text-2xs mt-0.5">{log.actorName} • {new Date(log.createdAt).toLocaleString()}</p>
                         </div>
                       ))
                     )}
@@ -1051,69 +1051,69 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
 
         {/* Live Calculation Preview Card (Non-Mutating) */}
         <div className="xl:col-span-4 space-y-4">
-          <div className="bg-brand text-white rounded-3xl p-6 shadow-xl space-y-5 sticky top-6">
+          <div className="bg-brand text-white rounded-3xl p-6 space-y-5 sticky top-6">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-brand-accent-light">
+              <p className="text-2xs font-semibold text-brand-accent-light">
                 {isRtl ? 'معاينة فورية (دون حفظ)' : 'Live Formula Preview'}
               </p>
-              <h3 className="text-lg font-black mt-1">
+              <h3 className="text-lg font-semibold mt-1">
                 {isRtl ? 'مثال توضيحي لموظف واحد' : 'Example Employee Calculation'}
               </h3>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 text-xs">
               <div>
-                <label className="block text-[10px] font-bold text-white/70 mb-1">{isRtl ? 'الإجمالي الشهري' : 'Monthly Gross'}</label>
+                <label className="block text-2xs font-medium text-white/70 mb-1">{isRtl ? 'الإجمالي الشهري' : 'Monthly Gross'}</label>
                 <input
                   type="number"
                   value={previewGross}
                   onChange={e => setPreviewGross(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-bold outline-none"
+                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-medium outline-none"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-white/70 mb-1">{isRtl ? 'الأساسي الفعلي' : 'Actual Basic'}</label>
+                <label className="block text-2xs font-medium text-white/70 mb-1">{isRtl ? 'الأساسي الفعلي' : 'Actual Basic'}</label>
                 <input
                   type="number"
                   value={previewBasic}
                   onChange={e => setPreviewBasic(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-bold outline-none"
+                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-medium outline-none"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-white/70 mb-1">{isRtl ? 'أيام غياب' : 'Absent Days'}</label>
+                <label className="block text-2xs font-medium text-white/70 mb-1">{isRtl ? 'أيام غياب' : 'Absent Days'}</label>
                 <input
                   type="number"
                   min={0}
                   value={previewAbsentDays}
                   onChange={e => setPreviewAbsentDays(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-bold outline-none"
+                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-medium outline-none"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-white/70 mb-1">{isRtl ? 'ساعات نقص' : 'Short Hours'}</label>
+                <label className="block text-2xs font-medium text-white/70 mb-1">{isRtl ? 'ساعات نقص' : 'Short Hours'}</label>
                 <input
                   type="number"
                   min={0}
                   value={previewShortHours}
                   onChange={e => setPreviewShortHours(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-bold outline-none"
+                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-medium outline-none"
                 />
               </div>
               <div className="col-span-2">
-                <label className="block text-[10px] font-bold text-white/70 mb-1">{isRtl ? 'ساعات عمل إضافي معتمدة' : 'Approved OT Hours'}</label>
+                <label className="block text-2xs font-medium text-white/70 mb-1">{isRtl ? 'ساعات عمل إضافي معتمدة' : 'Approved OT Hours'}</label>
                 <input
                   type="number"
                   min={0}
                   value={previewOtHours}
                   onChange={e => setPreviewOtHours(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-bold outline-none"
+                  className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white font-mono font-medium outline-none"
                 />
               </div>
             </div>
 
             {previewCalc.missingBasicWarning && (
-              <div className="p-3 rounded-xl bg-amber-500/20 border border-amber-300/30 text-[11px] font-bold text-amber-100">
+              <div className="p-3 rounded-xl bg-amber-500/20 border border-amber-300/30 text-2xs font-medium text-amber-100">
                 {isRtl
                   ? 'تحذير: الراتب الأساسي الفعلي مفقود؛ تم إيقاف معادلة العمل الإضافي المعتمدة على الأساسي.'
                   : 'Warning: Actual basic salary is missing; basic-based OT formula is blocked.'}
@@ -1146,14 +1146,14 @@ const AdminPayrollSettings: React.FC<AdminPayrollSettingsProps> = ({ currentUser
                 <span>Overtime pay</span>
                 <span>+{previewCalc.sampleOvertimePay.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-base font-black text-white pt-2 border-t border-white/20">
+              <div className="flex justify-between text-base font-semibold text-white pt-2 border-t border-white/20">
                 <span>Net Payable</span>
                 <span>{policy.currency} {previewCalc.sampleNetPayable.toFixed(2)}</span>
               </div>
             </div>
 
             {hasChanges && (
-              <p className="text-[11px] font-bold text-amber-200 flex items-center gap-1.5">
+              <p className="text-2xs font-medium text-amber-200 flex items-center gap-1.5">
                 <i className="fa-solid fa-circle-dot"></i>
                 <span>{isRtl ? 'لديك تعديلات غير محفوظة' : 'Unsaved policy changes'}</span>
               </p>

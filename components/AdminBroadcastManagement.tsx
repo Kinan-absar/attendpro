@@ -94,7 +94,7 @@ const AdminBroadcastManagement: React.FC = () => {
   if (loading && broadcasts.length === 0) return (
     <div className="p-20 text-center">
       <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-      <p className="text-slate-400 font-black text-xs uppercase tracking-widest">{t('syncingNoticeBoard')}</p>
+      <p className="text-slate-400 font-semibold text-xs ">{t('syncingNoticeBoard')}</p>
     </div>
   );
 
@@ -102,14 +102,14 @@ const AdminBroadcastManagement: React.FC = () => {
     <div className="space-y-8 animate-fadeIn pb-20 text-start" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="text-start">
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">{t('noticeBoard')}</h1>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">{t('noticeBoard')}</h1>
           <p className="text-slate-500 mt-1">{t('noticeBoardSub')}</p>
         </div>
         {!editing && (
           <button 
             type="button"
             onClick={() => setEditing({ title: '', message: '', type: 'info', active: true, targetProjectIds: [], targetUserIds: [] })}
-            className="h-11 px-6 bg-brand text-white rounded-2xl font-black text-sm shadow-lg hover:bg-brand-hover transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+            className="h-11 px-6 bg-brand text-white rounded-2xl font-semibold text-sm shadow-lg hover:bg-brand-hover transition inline-flex items-center gap-2 whitespace-nowrap shrink-0"
           >
             <i className="fa-solid fa-plus"></i>
             <span>{t('newNoticeBtn')}</span>
@@ -118,9 +118,9 @@ const AdminBroadcastManagement: React.FC = () => {
       </div>
 
       {editing ? (
-        <div className="max-w-4xl bg-white rounded-3xl border border-slate-100 shadow-xl p-6 md:p-8 space-y-8 animate-fadeIn">
+        <div className="max-w-4xl bg-white rounded-3xl border border-slate-100 p-6 md:p-8 space-y-8 animate-fadeIn">
           <div className="flex justify-between items-center gap-4">
-            <h2 className="text-xl font-black text-slate-900">{editing.id ? t('editNoticeTitle') : t('postNewNoticeTitle')}</h2>
+            <h2 className="text-xl font-semibold text-slate-900">{editing.id ? t('editNoticeTitle') : t('postNewNoticeTitle')}</h2>
             <button type="button" onClick={() => setEditing(null)} className="text-slate-400 hover:text-slate-600">
               <i className="fa-solid fa-xmark text-xl"></i>
             </button>
@@ -129,14 +129,14 @@ const AdminBroadcastManagement: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div className="space-y-6">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('priorityLabel')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-2 ms-1 text-start">{t('priorityLabel')}</label>
                 <div className="flex gap-2">
                   {['info', 'warning', 'urgent'].map(type => (
                     <button
                       key={type}
                       type="button"
                       onClick={() => setEditing({ ...editing, type: type as any })}
-                      className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase border transition-all ${
+                      className={`flex-1 py-3 rounded-xl text-2xs font-semibold border transition ${
                         editing.type === type 
                           ? (type === 'urgent' ? 'bg-rose-600 border-rose-600 text-white' : type === 'warning' ? 'bg-amber-500 border-amber-500 text-white' : 'bg-brand border-brand text-white') 
                           : 'bg-slate-50 border-slate-200 text-slate-500'
@@ -149,52 +149,52 @@ const AdminBroadcastManagement: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('subjectLabel')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-2 ms-1 text-start">{t('subjectLabel')}</label>
                 <input 
                   type="text"
                   value={editing.title || ''}
                   onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                   placeholder={t('subjectPlaceholder')}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-brand/25 outline-none transition text-start"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('messageDetailLabel')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-2 ms-1 text-start">{t('messageDetailLabel')}</label>
                 <textarea 
                   rows={4}
                   value={editing.message || ''}
                   onChange={(e) => setEditing({ ...editing, message: e.target.value })}
                   placeholder={t('messagePlaceholder')}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-brand/25 outline-none transition text-start"
                 />
               </div>
 
               <div className="flex items-center justify-between gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
                 <div className="text-start">
-                    <p className="text-xs font-black text-slate-900 uppercase">{t('status')}</p>
-                    <p className="text-[10px] font-semibold text-slate-400">{t('activeOnBoards')}</p>
+                    <p className="text-xs font-semibold text-slate-900 ">{t('status')}</p>
+                    <p className="text-2xs font-semibold text-slate-400">{t('activeOnBoards')}</p>
                 </div>
                 <button 
                   type="button"
                   onClick={() => setEditing({ ...editing, active: !editing.active })}
-                  className={`w-12 h-6 rounded-full relative transition-all duration-300 shrink-0 ${editing.active ? 'bg-brand' : 'bg-slate-300'}`}
+                  className={`w-12 h-6 rounded-full relative transition duration-300 shrink-0 ${editing.active ? 'bg-brand' : 'bg-slate-300'}`}
                 >
-                  <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all duration-300 shadow-sm ${editing.active ? 'start-7' : 'start-1'}`}></div>
+                  <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition duration-300 shadow-sm ${editing.active ? 'start-7' : 'start-1'}`}></div>
                 </button>
               </div>
             </div>
 
             <div className="space-y-6">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('targetWorksitesMulti')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-2 ms-1 text-start">{t('targetWorksitesMulti')}</label>
                 <div className="max-h-[160px] overflow-y-auto border border-slate-100 rounded-2xl bg-slate-50 p-2 space-y-1 no-scrollbar shadow-inner">
                   {projects.map(p => {
                     const selected = editing.targetProjectIds?.includes(p.id);
                     return (
-                      <button key={p.id} type="button" onClick={() => toggleTargetProject(p.id)} className={`w-full text-start p-3 rounded-xl transition-all flex items-center justify-between ${selected ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>
-                        <span className="text-xs font-bold">{p.name}</span>
-                        {selected && <i className="fa-solid fa-check text-[10px]"></i>}
+                      <button key={p.id} type="button" onClick={() => toggleTargetProject(p.id)} className={`w-full text-start p-3 rounded-xl transition flex items-center justify-between ${selected ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>
+                        <span className="text-xs font-medium">{p.name}</span>
+                        {selected && <i className="fa-solid fa-check text-2xs"></i>}
                       </button>
                     );
                   })}
@@ -202,25 +202,25 @@ const AdminBroadcastManagement: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('targetPersonnelMulti')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-2 ms-1 text-start">{t('targetPersonnelMulti')}</label>
                 <div className="max-h-[160px] overflow-y-auto border border-slate-100 rounded-2xl bg-slate-50 p-2 space-y-1 no-scrollbar shadow-inner">
                   {users.map(u => {
                     const selected = editing.targetUserIds?.includes(u.id);
                     return (
-                      <button key={u.id} type="button" onClick={() => toggleTargetUser(u.id)} className={`w-full text-start p-3 rounded-xl transition-all flex items-center justify-between ${selected ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>
+                      <button key={u.id} type="button" onClick={() => toggleTargetUser(u.id)} className={`w-full text-start p-3 rounded-xl transition flex items-center justify-between ${selected ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>
                         <div className="flex items-center gap-2 min-w-0">
                            <img src={u.avatar || `https://ui-avatars.com/api/?name=${u.name}`} className="w-5 h-5 rounded-full border border-white/20 shrink-0" alt="" />
-                           <span className="text-xs font-bold truncate">{u.name}</span>
+                           <span className="text-xs font-medium truncate">{u.name}</span>
                         </div>
-                        {selected && <i className="fa-solid fa-check text-[10px] shrink-0"></i>}
+                        {selected && <i className="fa-solid fa-check text-2xs shrink-0"></i>}
                       </button>
                     );
                   })}
                 </div>
               </div>
               
-              <div className={`p-4 rounded-2xl border text-center transition-all ${!editing.targetProjectIds?.length && !editing.targetUserIds?.length ? 'bg-emerald-50 border-emerald-100 text-emerald-700' : 'bg-slate-50 border-slate-100 text-slate-500'}`}>
-                 <p className="text-[10px] font-black uppercase tracking-widest">
+              <div className={`p-4 rounded-2xl border text-center transition ${!editing.targetProjectIds?.length && !editing.targetUserIds?.length ? 'bg-emerald-50 border-emerald-100 text-emerald-700' : 'bg-slate-50 border-slate-100 text-slate-500'}`}>
+                 <p className="text-2xs font-semibold ">
                    {!editing.targetProjectIds?.length && !editing.targetUserIds?.length 
                      ? t('broadcastGlobal') 
                      : t('broadcastTargeted')}
@@ -230,8 +230,8 @@ const AdminBroadcastManagement: React.FC = () => {
           </div>
 
           <div className="pt-6 border-t border-slate-100 flex gap-4">
-            <button type="button" onClick={() => setEditing(null)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-200 transition-all">{t('cancel')}</button>
-            <button type="button" onClick={handleSave} disabled={saving} className="flex-[2] py-4 bg-brand text-white rounded-2xl font-black text-sm shadow-xl shadow-brand/10 hover:bg-brand-hover transition-all disabled:opacity-50">
+            <button type="button" onClick={() => setEditing(null)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-semibold text-xs hover:bg-slate-200 transition">{t('cancel')}</button>
+            <button type="button" onClick={handleSave} disabled={saving} className="flex-[2] py-4 bg-brand text-white rounded-2xl font-semibold text-sm hover:bg-brand-hover transition disabled:opacity-50">
               {saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : (editing.id ? t('saveUpdates') : t('publishNoticeBtn'))}
             </button>
           </div>
@@ -239,40 +239,40 @@ const AdminBroadcastManagement: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {broadcasts.map(b => (
-            <div key={b.id} className={`bg-white rounded-[2.5rem] border border-slate-100 p-6 shadow-sm hover:shadow-md transition-all flex flex-col group text-start ${!b.active ? 'opacity-60 grayscale' : ''}`}>
+            <div key={b.id} className={`bg-white rounded-3xl border border-slate-100 p-6 shadow-sm hover:shadow-md transition flex flex-col group text-start ${!b.active ? 'opacity-60 grayscale' : ''}`}>
               <div className="flex justify-between items-start mb-4">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                <div className={`text-xl flex items-center ${
                   b.type === 'urgent' ? 'bg-rose-50 text-rose-500' :
                   b.type === 'warning' ? 'bg-amber-50 text-amber-500' :
                   'bg-brand-soft text-brand-accent-text'
                 }`}>
                   <i className={`fa-solid ${b.type === 'urgent' ? 'fa-triangle-exclamation' : b.type === 'warning' ? 'fa-circle-info' : 'fa-bullhorn'} text-xl`}></i>
                 </div>
-                <div className="flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all">
-                  <button type="button" onClick={() => setEditing(b)} className="w-9 h-9 rounded-xl bg-slate-50 text-slate-400 hover:text-brand transition-all">
+                <div className="flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition">
+                  <button type="button" onClick={() => setEditing(b)} className="w-9 h-9 rounded-xl bg-slate-50 text-slate-400 hover:text-brand transition">
                     <i className="fa-solid fa-pen-to-square text-xs"></i>
                   </button>
                   <button 
                     type="button"
                     onClick={() => handleDelete(b.id)} 
                     disabled={deletingId === b.id}
-                    className="w-9 h-9 rounded-xl bg-slate-50 text-slate-400 hover:text-rose-600 transition-all flex items-center justify-center"
+                    className="w-9 h-9 rounded-xl bg-slate-50 text-slate-400 hover:text-rose-600 transition flex items-center justify-center"
                   >
-                    {deletingId === b.id ? <i className="fa-solid fa-circle-notch fa-spin text-[10px]"></i> : <i className="fa-solid fa-trash-can text-xs"></i>}
+                    {deletingId === b.id ? <i className="fa-solid fa-circle-notch fa-spin text-2xs"></i> : <i className="fa-solid fa-trash-can text-xs"></i>}
                   </button>
                 </div>
               </div>
 
-              <h3 className="text-lg font-black text-slate-900 mb-1 leading-tight text-start">{b.title}</h3>
+              <h3 className="text-lg font-semibold text-slate-900 mb-1 leading-tight text-start">{b.title}</h3>
               <Linkify text={b.message} className="text-xs text-slate-500 font-medium mb-6 line-clamp-3 leading-relaxed block text-start" />
 
               <div className="flex flex-wrap gap-1 mb-6">
                 {!b.targetProjectIds?.length && !b.targetUserIds?.length ? (
-                   <span className="px-2 py-1 bg-slate-100 text-slate-500 text-[10px] font-bold uppercase rounded tracking-wider">{t('global')}</span>
+                   <span className="px-2 py-1 bg-slate-100 text-slate-500 text-2xs font-medium rounded ">{t('global')}</span>
                 ) : (
                   <>
-                    {b.targetProjectIds?.length > 0 && <span className="px-2 py-1 bg-brand-soft text-brand text-[10px] font-bold uppercase rounded tracking-wider">{t('siteRestrict')}</span>}
-                    {b.targetUserIds?.length > 0 && <span className="px-2 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-bold uppercase rounded tracking-wider">{t('personTarget')}</span>}
+                    {b.targetProjectIds?.length > 0 && <span className="px-2 py-1 bg-brand-soft text-brand text-2xs font-medium rounded ">{t('siteRestrict')}</span>}
+                    {b.targetUserIds?.length > 0 && <span className="px-2 py-1 bg-emerald-50 text-emerald-600 text-2xs font-medium rounded ">{t('personTarget')}</span>}
                   </>
                 )}
               </div>
@@ -281,7 +281,7 @@ const AdminBroadcastManagement: React.FC = () => {
                 <button 
                   type="button"
                   onClick={() => toggleActive(b)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider border transition-all animate-badgeIn ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-2xs font-medium border transition animate-badgeIn ${
                     b.active ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-slate-100 border-slate-200 text-slate-400'
                   }`}
                 >
@@ -289,15 +289,15 @@ const AdminBroadcastManagement: React.FC = () => {
                   {b.active ? t('active') : t('hidden')}
                 </button>
                 <div className="text-end">
-                  <p className="text-[10px] font-bold text-slate-400 tabular-nums">{b.createdAt.toLocaleDateString()}</p>
+                  <p className="text-2xs font-medium text-slate-400 tabular-nums">{b.createdAt.toLocaleDateString()}</p>
                 </div>
               </div>
             </div>
           ))}
           {broadcasts.length === 0 && (
-             <div className="col-span-full py-20 bg-white rounded-[2.5rem] border border-dashed border-slate-200 text-center">
+             <div className="col-span-full py-20 bg-white rounded-3xl border border-dashed border-slate-200 text-center">
                 <i className="fa-solid fa-clipboard-list text-4xl text-slate-200 mb-4 block"></i>
-                <p className="text-slate-400 font-black uppercase tracking-widest text-xs">{t('noticeBoardClear')}</p>
+                <p className="text-slate-400 font-semibold text-xs">{t('noticeBoardClear')}</p>
              </div>
           )}
         </div>

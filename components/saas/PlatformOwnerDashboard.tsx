@@ -102,7 +102,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
   if (loading) {
     return (
       <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center">
-        <i className="fa-solid fa-circle-notch fa-spin text-2xl text-[#142D4E]"></i>
+        <i className="fa-solid fa-circle-notch fa-spin text-2xl text-brand"></i>
       </div>
     );
   }
@@ -111,10 +111,10 @@ export const PlatformOwnerDashboard: React.FC = () => {
     return (
       <div className="bg-rose-50 border border-rose-200 rounded-3xl p-8 text-center space-y-3">
         <i className="fa-solid fa-shield-halved text-3xl text-rose-600"></i>
-        <h2 className="text-lg font-black text-rose-900">
+        <h2 className="text-lg font-semibold text-rose-900">
           {isAr ? 'صلاحية مالك المنصة مطلوبة' : 'Platform Owner Access Required'}
         </h2>
-        <p className="text-xs font-bold text-rose-700">{error}</p>
+        <p className="text-xs font-medium text-rose-700">{error}</p>
       </div>
     );
   }
@@ -125,15 +125,15 @@ export const PlatformOwnerDashboard: React.FC = () => {
     <div className="space-y-6 pb-20" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-[#142D4E]">
+          <h1 className="text-2xl font-semibold text-brand">
             {isAr ? 'لوحة مالك منصة تيم فلو' : 'Platform Owner SaaS Console'}
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
-            PayPal Env: <strong className="uppercase">{data.paypalConfig.env}</strong> ·{' '}
+            PayPal Env: <strong className="">{data.paypalConfig.env}</strong> ·{' '}
             {data.paypalConfig.configured ? (
-              <span className="text-emerald-700 font-bold">Configured</span>
+              <span className="text-emerald-700 font-medium">Configured</span>
             ) : (
-              <span className="text-amber-700 font-bold">
+              <span className="text-amber-700 font-medium">
                 Missing env vars ({data.paypalConfig.missingVars.length})
               </span>
             )}
@@ -144,14 +144,14 @@ export const PlatformOwnerDashboard: React.FC = () => {
             type="button"
             disabled={busyId === 'absar'}
             onClick={handleSeedAbsar}
-            className="px-4 py-2.5 rounded-xl bg-brand-soft border border-brand/20 text-brand text-xs font-bold hover:bg-brand-soft"
+            className="px-4 py-2.5 rounded-xl bg-brand-soft border border-brand/20 text-brand text-xs font-medium hover:bg-brand-soft"
           >
             {isAr ? 'تأكيد حماية ABSAR' : 'Ensure ABSAR Internal'}
           </button>
           <button
             type="button"
             onClick={load}
-            className="px-4 py-2.5 rounded-xl bg-[#142D4E] text-white text-xs font-black hover:bg-[#1e3e69]"
+            className="px-4 py-2.5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover"
           >
             <i className="fa-solid fa-rotate me-1.5"></i>
             {isAr ? 'تحديث' : 'Refresh'}
@@ -162,41 +162,41 @@ export const PlatformOwnerDashboard: React.FC = () => {
       {/* KPI Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
-          <p className="text-[11px] font-bold text-slate-500 uppercase">{isAr ? 'إجمالي الشركات' : 'Total Companies'}</p>
-          <p className="text-2xl font-black text-[#142D4E] mt-1 tabular-nums">{m.totalCompanies}</p>
-          <p className="text-[11px] text-slate-500 mt-1">
+          <p className="text-2xs font-medium text-slate-500 ">{isAr ? 'إجمالي الشركات' : 'Total Companies'}</p>
+          <p className="text-2xl font-semibold text-brand mt-1 tabular-nums">{m.totalCompanies}</p>
+          <p className="text-2xs text-slate-500 mt-1">
             {m.commercialCompanies} commercial · {m.internalCompanies} internal
           </p>
         </div>
         <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
-          <p className="text-[11px] font-bold text-slate-500 uppercase">{isAr ? 'الاشتراكات النشطة' : 'Active Subs'}</p>
-          <p className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">{m.activeSubscriptions}</p>
-          <p className="text-[11px] text-slate-500 mt-1">
+          <p className="text-2xs font-medium text-slate-500 ">{isAr ? 'الاشتراكات النشطة' : 'Active Subs'}</p>
+          <p className="text-2xl font-semibold text-emerald-700 mt-1 tabular-nums">{m.activeSubscriptions}</p>
+          <p className="text-2xs text-slate-500 mt-1">
             {m.gracePeriodSubscriptions} grace · {m.cancelledSubscriptions} cancelled
           </p>
         </div>
         <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
-          <p className="text-[11px] font-bold text-slate-500 uppercase">{isAr ? 'الإيراد الشهري MRR' : 'Est. MRR / ARR'}</p>
-          <p className="text-2xl font-black text-[#142D4E] mt-1 tabular-nums" dir="ltr">${m.estimatedMrrUsd}</p>
-          <p className="text-[11px] text-slate-500 mt-1" dir="ltr">ARR: ${m.estimatedArrUsd}</p>
+          <p className="text-2xs font-medium text-slate-500 ">{isAr ? 'الإيراد الشهري MRR' : 'Est. MRR / ARR'}</p>
+          <p className="text-2xl font-semibold text-brand mt-1 tabular-nums" dir="ltr">${m.estimatedMrrUsd}</p>
+          <p className="text-2xs text-slate-500 mt-1" dir="ltr">ARR: ${m.estimatedArrUsd}</p>
         </div>
         <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
-          <p className="text-[11px] font-bold text-slate-500 uppercase">{isAr ? 'إجمالي المستخدمين' : 'Total Active Users'}</p>
-          <p className="text-2xl font-black text-[#0F766E] mt-1 tabular-nums">{m.totalActiveUsers}</p>
-          <p className="text-[11px] text-rose-600 font-bold mt-1">
+          <p className="text-2xs font-medium text-slate-500 ">{isAr ? 'إجمالي المستخدمين' : 'Total Active Users'}</p>
+          <p className="text-2xl font-semibold text-brand-accent-text mt-1 tabular-nums">{m.totalActiveUsers}</p>
+          <p className="text-2xs text-rose-600 font-medium mt-1">
             {m.failedProvisioning} retry · {m.pendingCheckouts} pending
           </p>
         </div>
       </div>
 
       {/* Plan Breakdown */}
-      <div className="bg-white rounded-2xl border border-slate-200 px-5 py-3 flex flex-wrap items-center gap-4 text-xs font-bold text-slate-700">
-        <span>Free: <strong className="text-[#0F766E] tabular-nums">{m.planBreakdown.free || 0}</strong></span>
-        <span>Starter: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.starter || 0}</strong></span>
-        <span>Basic: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.basic || 0}</strong></span>
-        <span>Standard: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.standard || 0}</strong></span>
-        <span>Pro: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.pro || 0}</strong></span>
-        <span>Business: <strong className="text-[#142D4E] tabular-nums">{m.planBreakdown.business || 0}</strong></span>
+      <div className="bg-white rounded-2xl border border-slate-200 px-5 py-3 flex flex-wrap items-center gap-4 text-xs font-medium text-slate-700">
+        <span>Free: <strong className="text-brand-accent-text tabular-nums">{m.planBreakdown.free || 0}</strong></span>
+        <span>Starter: <strong className="text-brand tabular-nums">{m.planBreakdown.starter || 0}</strong></span>
+        <span>Basic: <strong className="text-brand tabular-nums">{m.planBreakdown.basic || 0}</strong></span>
+        <span>Standard: <strong className="text-brand tabular-nums">{m.planBreakdown.standard || 0}</strong></span>
+        <span>Pro: <strong className="text-brand tabular-nums">{m.planBreakdown.pro || 0}</strong></span>
+        <span>Business: <strong className="text-brand tabular-nums">{m.planBreakdown.business || 0}</strong></span>
         <span>Growth (Legacy): <strong className="text-slate-600 tabular-nums">{m.planBreakdown.growth || 0}</strong></span>
         <span>Internal: <strong className="text-brand tabular-nums">{m.planBreakdown.internal || 0}</strong></span>
       </div>
@@ -215,9 +215,9 @@ export const PlatformOwnerDashboard: React.FC = () => {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
               tab === item.id
-                ? 'bg-[#142D4E] text-white'
+                ? 'bg-brand text-white'
                 : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
@@ -230,7 +230,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
       {tab === 'companies' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-x-auto">
           <table className="w-full text-xs text-start">
-            <thead className="bg-slate-50 text-[11px] font-black uppercase text-slate-500">
+            <thead className="bg-slate-50 text-2xs font-semibold text-slate-500">
               <tr>
                 <th className="px-5 py-3 text-start">Company</th>
                 <th className="px-5 py-3 text-start">Plan</th>
@@ -244,19 +244,19 @@ export const PlatformOwnerDashboard: React.FC = () => {
               {data.companies.map((c) => (
                 <tr key={c.companyId}>
                   <td className="px-5 py-3.5">
-                    <div className="font-black text-slate-900">{c.companyName}</div>
-                    <div className="text-[11px] font-mono text-slate-500">{c.companyId}</div>
+                    <div className="font-semibold text-slate-900">{c.companyName}</div>
+                    <div className="text-2xs font-mono text-slate-500">{c.companyId}</div>
                   </td>
-                  <td className="px-5 py-3.5 font-bold uppercase text-slate-700">{c.planId}</td>
+                  <td className="px-5 py-3.5 font-medium text-slate-700">{c.planId}</td>
                   <td className="px-5 py-3.5">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-black uppercase text-[10px]">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-semibold text-2xs">
                       {c.status}
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 font-bold tabular-nums" dir="ltr">
+                  <td className="px-5 py-3.5 font-medium tabular-nums" dir="ltr">
                     {c.activeUserCount} / {c.isInternal ? '∞' : c.maxActiveUsers}
                   </td>
-                  <td className="px-5 py-3.5 font-mono text-[11px] text-slate-500" dir="ltr">
+                  <td className="px-5 py-3.5 font-mono text-2xs text-slate-500" dir="ltr">
                     {c.paypalSubscriptionId || '—'}
                   </td>
                   <td className="px-5 py-3.5 text-end">
@@ -273,7 +273,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
                           notes: '',
                         })
                       }
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 font-bold text-[#142D4E] hover:bg-slate-50"
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 font-medium text-brand hover:bg-slate-50"
                     >
                       Edit
                     </button>
@@ -289,10 +289,10 @@ export const PlatformOwnerDashboard: React.FC = () => {
       {tab === 'provisioning' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-x-auto">
           {data.provisioningQueue.length === 0 ? (
-            <div className="p-8 text-center text-xs font-bold text-slate-400">No pending or failed checkouts.</div>
+            <div className="p-8 text-center text-xs font-medium text-slate-400">No pending or failed checkouts.</div>
           ) : (
             <table className="w-full text-xs">
-              <thead className="bg-slate-50 text-[11px] font-black uppercase text-slate-500">
+              <thead className="bg-slate-50 text-2xs font-semibold text-slate-500">
                 <tr>
                   <th className="px-5 py-3 text-start">Company / Owner</th>
                   <th className="px-5 py-3 text-start">Plan</th>
@@ -305,11 +305,11 @@ export const PlatformOwnerDashboard: React.FC = () => {
                 {data.provisioningQueue.map((item) => (
                   <tr key={item.id}>
                     <td className="px-5 py-3.5">
-                      <div className="font-black text-slate-900">{item.companyName}</div>
-                      <div className="text-[11px] text-slate-500">{item.ownerEmail}</div>
+                      <div className="font-semibold text-slate-900">{item.companyName}</div>
+                      <div className="text-2xs text-slate-500">{item.ownerEmail}</div>
                     </td>
-                    <td className="px-5 py-3.5 font-bold uppercase">{item.planId} ({item.billingInterval})</td>
-                    <td className="px-5 py-3.5 font-bold">{item.status} / {item.provisioningStatus}</td>
+                    <td className="px-5 py-3.5 font-medium ">{item.planId} ({item.billingInterval})</td>
+                    <td className="px-5 py-3.5 font-medium">{item.status} / {item.provisioningStatus}</td>
                     <td className="px-5 py-3.5 text-rose-600 max-w-xs truncate">{item.provisioningError || '—'}</td>
                     <td className="px-5 py-3.5 text-end">
                       {item.paypalSubscriptionId && (
@@ -317,7 +317,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
                           type="button"
                           disabled={busyId === item.id}
                           onClick={() => handleRetryProvisioning(item.id)}
-                          className="px-3 py-1.5 rounded-lg bg-[#142D4E] text-white font-bold disabled:opacity-50"
+                          className="px-3 py-1.5 rounded-lg bg-brand text-white font-medium disabled:opacity-50"
                         >
                           {busyId === item.id ? 'Retrying...' : 'Verify & Retry'}
                         </button>
@@ -335,10 +335,10 @@ export const PlatformOwnerDashboard: React.FC = () => {
       {tab === 'webhooks' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-x-auto">
           {data.webhookEvents.length === 0 ? (
-            <div className="p-8 text-center text-xs font-bold text-slate-400">No webhook events received yet.</div>
+            <div className="p-8 text-center text-xs font-medium text-slate-400">No webhook events received yet.</div>
           ) : (
             <table className="w-full text-xs">
-              <thead className="bg-slate-50 text-[11px] font-black uppercase text-slate-500">
+              <thead className="bg-slate-50 text-2xs font-semibold text-slate-500">
                 <tr>
                   <th className="px-5 py-3 text-start">Event</th>
                   <th className="px-5 py-3 text-start">Company</th>
@@ -349,9 +349,9 @@ export const PlatformOwnerDashboard: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {data.webhookEvents.map((ev) => (
                   <tr key={ev.eventId}>
-                    <td className="px-5 py-3.5 font-mono text-[11px] font-bold">{ev.eventType}</td>
+                    <td className="px-5 py-3.5 font-mono text-2xs font-medium">{ev.eventType}</td>
                     <td className="px-5 py-3.5 font-mono">{ev.companyId || '—'}</td>
-                    <td className="px-5 py-3.5 font-bold uppercase">{ev.processingStatus}</td>
+                    <td className="px-5 py-3.5 font-medium ">{ev.processingStatus}</td>
                     <td className="px-5 py-3.5 text-slate-600">{ev.error || ev.summary || '—'}</td>
                   </tr>
                 ))}
@@ -365,10 +365,10 @@ export const PlatformOwnerDashboard: React.FC = () => {
       {tab === 'audit' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-x-auto">
           {data.auditLogs.length === 0 ? (
-            <div className="p-8 text-center text-xs font-bold text-slate-400">No audit entries yet.</div>
+            <div className="p-8 text-center text-xs font-medium text-slate-400">No audit entries yet.</div>
           ) : (
             <table className="w-full text-xs">
-              <thead className="bg-slate-50 text-[11px] font-black uppercase text-slate-500">
+              <thead className="bg-slate-50 text-2xs font-semibold text-slate-500">
                 <tr>
                   <th className="px-5 py-3 text-start">Time</th>
                   <th className="px-5 py-3 text-start">Action</th>
@@ -379,8 +379,8 @@ export const PlatformOwnerDashboard: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {data.auditLogs.map((log) => (
                   <tr key={log.id}>
-                    <td className="px-5 py-3.5 font-mono text-[11px]" dir="ltr">{log.createdAt.slice(0, 19).replace('T', ' ')}</td>
-                    <td className="px-5 py-3.5 font-bold text-slate-800">{log.action}</td>
+                    <td className="px-5 py-3.5 font-mono text-2xs" dir="ltr">{log.createdAt.slice(0, 19).replace('T', ' ')}</td>
+                    <td className="px-5 py-3.5 font-medium text-slate-800">{log.action}</td>
                     <td className="px-5 py-3.5 font-mono">{log.companyId || '—'}</td>
                     <td className="px-5 py-3.5 text-slate-600">{log.actorEmail || log.actorType}</td>
                   </tr>
@@ -405,13 +405,13 @@ export const PlatformOwnerDashboard: React.FC = () => {
         >
           <div className="bg-white w-full max-w-md max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col animate-scaleIn">
             <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
-              <h3 className="text-base font-black text-[#142D4E] break-words">
+              <h3 className="text-base font-semibold text-brand break-words">
                 Manual Entitlement: {editingCompany.companyName} ({editingCompany.companyId})
               </h3>
             </div>
             <div className="p-4 sm:p-6 space-y-3.5 text-xs overflow-y-auto overscroll-contain flex-1 min-h-0">
               <label className="block">
-                <span className="font-bold text-slate-600">Status</span>
+                <span className="font-medium text-slate-600">Status</span>
                 <select
                   value={editingCompany.status}
                   onChange={(e) => setEditingCompany({ ...editingCompany, status: e.target.value as SubscriptionStatus })}
@@ -423,7 +423,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
                 </select>
               </label>
               <label className="block">
-                <span className="font-bold text-slate-600">Plan</span>
+                <span className="font-medium text-slate-600">Plan</span>
                 <select
                   value={editingCompany.planId}
                   onChange={(e) => setEditingCompany({ ...editingCompany, planId: e.target.value as PlanId | 'internal' })}
@@ -435,7 +435,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
                 </select>
               </label>
               <label className="block">
-                <span className="font-bold text-slate-600">Max Active Users</span>
+                <span className="font-medium text-slate-600">Max Active Users</span>
                 <input
                   type="number"
                   min={1}
@@ -444,7 +444,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
                   className="mt-1 w-full h-11 sm:h-10 px-3 rounded-xl border border-slate-200 bg-slate-50"
                 />
               </label>
-              <label className="flex items-center gap-2 font-bold text-slate-700 py-1">
+              <label className="flex items-center gap-2 font-medium text-slate-700 py-1">
                 <input
                   type="checkbox"
                   checked={editingCompany.isInternal}
@@ -453,7 +453,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
                 <span>Internal / Grandfathered (exempt from PayPal)</span>
               </label>
               <label className="block">
-                <span className="font-bold text-slate-600">Audit Note</span>
+                <span className="font-medium text-slate-600">Audit Note</span>
                 <input
                   type="text"
                   value={editingCompany.notes}
@@ -467,7 +467,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setEditingCompany(null)}
-                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600"
               >
                 Cancel
               </button>
@@ -475,7 +475,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
                 type="button"
                 disabled={busyId === editingCompany.companyId}
                 onClick={handleSaveEntitlement}
-                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-[#142D4E] text-white text-xs font-black disabled:opacity-50"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-brand text-white text-xs font-semibold disabled:opacity-50"
               >
                 Save Audited Change
               </button>

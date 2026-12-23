@@ -132,8 +132,8 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
   if (loading) {
     return (
       <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center">
-        <i className="fa-solid fa-circle-notch fa-spin text-2xl text-[#142D4E]"></i>
-        <p className="text-xs font-bold text-slate-500 mt-3">{isAr ? 'جارٍ تحميل الفوترة...' : 'Loading billing...'}</p>
+        <i className="fa-solid fa-circle-notch fa-spin text-2xl text-brand"></i>
+        <p className="text-xs font-medium text-slate-500 mt-3">{isAr ? 'جارٍ تحميل الفوترة...' : 'Loading billing...'}</p>
       </div>
     );
   }
@@ -142,13 +142,13 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
     const needsSignIn =
       /session has expired|authentication required|token|sign in again/i.test(error);
     return (
-      <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 text-rose-800 text-sm font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 text-rose-800 text-sm font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <span>{error}</span>
         <div className="flex items-center gap-2 shrink-0">
           {needsSignIn && (
             <a
               href="#/login"
-              className="px-4 py-2 rounded-xl bg-[#142D4E] text-white text-xs font-bold hover:bg-[#1e3e69]"
+              className="px-4 py-2 rounded-xl bg-brand text-white text-xs font-medium hover:bg-brand-hover"
             >
               {isAr ? 'تسجيل الدخول' : 'Sign In Again'}
             </a>
@@ -156,7 +156,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
           <button
             type="button"
             onClick={load}
-            className="px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-bold hover:bg-rose-800"
+            className="px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-medium hover:bg-rose-800"
           >
             {isAr ? 'إعادة المحاولة' : 'Retry'}
           </button>
@@ -185,7 +185,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
     <div className="space-y-6 pb-20" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-[#142D4E]">
+          <h1 className="text-2xl font-semibold text-brand">
             {isAr ? 'الاشتراك والفوترة' : 'Billing & Subscription'}
           </h1>
           <p className="text-xs font-medium text-slate-500 mt-1">
@@ -201,7 +201,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
                 type="button"
                 disabled={busy}
                 onClick={handleReconcile}
-                className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-2"
+                className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-50 inline-flex items-center gap-2"
               >
                 <i className={`fa-solid fa-rotate ${busy ? 'fa-spin' : ''}`}></i>
                 <span>{isAr ? 'مزامنة PayPal' : 'Sync with PayPal'}</span>
@@ -211,7 +211,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
               type="button"
               disabled={busy}
               onClick={() => setShowPlanModal(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#142D4E] text-white text-xs font-black hover:bg-[#1e3e69] inline-flex items-center gap-2"
+              className="px-4 py-2.5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover inline-flex items-center gap-2"
             >
               <i className="fa-solid fa-arrow-up-right-dots"></i>
               <span>
@@ -228,28 +228,28 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-500">{isAr ? 'الباقة الحالية' : 'Current Plan'}</span>
+            <span className="text-xs font-medium text-slate-500">{isAr ? 'الباقة الحالية' : 'Current Plan'}</span>
             <span
-              className={`px-2.5 py-0.5 rounded-md border text-[10px] font-black uppercase ${
+              className={`px-2.5 py-0.5 rounded-md border text-2xs font-semibold ${
                 STATUS_STYLE[sub?.status || 'active']
               }`}
             >
               {(sub?.status || 'internal').replace('_', ' ')}
             </span>
           </div>
-          <p className="text-xl font-black text-[#142D4E]">{planName}</p>
+          <p className="text-xl font-semibold text-brand">{planName}</p>
           {!isInternal && sub && (
-            <p className="text-xs font-bold text-slate-600" dir="ltr">
+            <p className="text-xs font-medium text-slate-600" dir="ltr">
               {isFree ? '$0 USD / Free Forever' : `$${sub.priceUsd} USD / ${sub.billingInterval}`}
             </p>
           )}
         </div>
 
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-3">
-          <span className="text-xs font-bold text-slate-500">{isAr ? 'المستخدمون النشطون' : 'Active User Seats'}</span>
+          <span className="text-xs font-medium text-slate-500">{isAr ? 'المستخدمون النشطون' : 'Active User Seats'}</span>
           <div className="flex items-baseline gap-2" dir="ltr">
-            <span className="text-2xl font-black text-[#142D4E] tabular-nums">{activeCount}</span>
-            <span className="text-sm font-bold text-slate-400">
+            <span className="text-2xl font-semibold text-brand tabular-nums">{activeCount}</span>
+            <span className="text-sm font-medium text-slate-400">
               / {isInternal ? '∞' : maxSeats}
             </span>
           </div>
@@ -257,26 +257,26 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
             <>
               <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all ${
-                    seatPercent >= 95 ? 'bg-rose-500' : seatPercent >= 80 ? 'bg-amber-500' : 'bg-[#14B8A6]'
+                  className={`h-full rounded-full transition ${
+                    seatPercent >= 95 ? 'bg-rose-500' : seatPercent >= 80 ? 'bg-amber-500' : 'bg-brand-accent'
                   }`}
                   style={{ width: `${seatPercent}%` }}
                 />
               </div>
-              <p className="text-xs font-bold text-slate-600">
+              <p className="text-xs font-medium text-slate-600">
                 {isAr ? `المقاعد المتاحة: ${availableSeats}` : `${availableSeats} seats available`}
               </p>
             </>
           ) : (
-            <p className="text-xs font-bold text-brand">
+            <p className="text-xs font-medium text-brand">
               {isAr ? 'غير محدود — حساب داخلي محمي' : 'Unlimited — grandfathered internal account'}
             </p>
           )}
         </div>
 
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-3">
-          <span className="text-xs font-bold text-slate-500">{isAr ? 'التجديد والفوترة' : 'Renewal Status'}</span>
-          <p className="text-base font-black text-[#142D4E]">
+          <span className="text-xs font-medium text-slate-500">{isAr ? 'التجديد والفوترة' : 'Renewal Status'}</span>
+          <p className="text-base font-semibold text-brand">
             {isInternal
               ? isAr ? 'معفى من التجديد' : 'Exempt from billing'
               : isFree
@@ -307,14 +307,14 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
       {!isInternal && !isFree && sub && (
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 text-xs">
-            <p className="font-black text-slate-900 text-sm">
+            <p className="font-semibold text-slate-900 text-sm">
               {isAr ? 'تفاصيل اشتراك PayPal' : 'PayPal Subscription Details'}
             </p>
             <p className="text-slate-600 font-mono" dir="ltr">
               ID: {sub.paypalSubscriptionId || '—'}
             </p>
             {sub.pendingPlanId && (
-              <p className="text-amber-700 font-bold">
+              <p className="text-amber-700 font-medium">
                 {isAr
                   ? `تغيير باقة بانتظار موافقة PayPal: ${sub.pendingPlanId}`
                   : `Pending PayPal approval for plan change: ${sub.pendingPlanId}`}
@@ -326,7 +326,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
               type="button"
               disabled={busy}
               onClick={handleCancel}
-              className="px-4 py-2.5 rounded-xl border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-bold self-start sm:self-auto"
+              className="px-4 py-2.5 rounded-xl border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-medium self-start sm:self-auto"
             >
               {isAr ? 'إلغاء الاشتراك' : 'Cancel Subscription'}
             </button>
@@ -337,18 +337,18 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
       {/* Payment History */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100">
-          <h2 className="text-base font-black text-[#142D4E]">
+          <h2 className="text-base font-semibold text-brand">
             {isAr ? 'سجل المدفوعات' : 'Payment History'}
           </h2>
         </div>
         {!data?.transactions?.length ? (
-          <div className="p-8 text-center text-xs font-bold text-slate-400">
+          <div className="p-8 text-center text-xs font-medium text-slate-400">
             {isAr ? 'لا توجد معاملات فوترة مسجلة.' : 'No billing transactions recorded yet.'}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-start">
-              <thead className="bg-slate-50 text-[11px] font-black uppercase text-slate-500">
+              <thead className="bg-slate-50 text-2xs font-semibold text-slate-500">
                 <tr>
                   <th className="px-6 py-3 text-start">{isAr ? 'التاريخ' : 'Date'}</th>
                   <th className="px-6 py-3 text-start">{isAr ? 'الوصف' : 'Description'}</th>
@@ -362,13 +362,13 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
                     <td className="px-6 py-3.5 text-xs font-mono text-slate-600" dir="ltr">
                       {tx.occurredAt?.slice(0, 10)}
                     </td>
-                    <td className="px-6 py-3.5 text-xs font-bold text-slate-800">{tx.description}</td>
+                    <td className="px-6 py-3.5 text-xs font-medium text-slate-800">{tx.description}</td>
                     <td className="px-6 py-3.5">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-black uppercase">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-2xs font-semibold ">
                         {tx.status}
                       </span>
                     </td>
-                    <td className="px-6 py-3.5 text-end text-xs font-black tabular-nums text-[#142D4E]" dir="ltr">
+                    <td className="px-6 py-3.5 text-end text-xs font-semibold tabular-nums text-brand" dir="ltr">
                       ${Number(tx.amountUsd || 0).toFixed(2)} USD
                     </td>
                   </tr>
@@ -394,7 +394,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
         >
           <div className="bg-white w-full max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col animate-scaleIn">
             <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
-              <h3 className="text-base sm:text-lg font-black text-[#142D4E] truncate">
+              <h3 className="text-base sm:text-lg font-semibold text-brand truncate">
                 {isAr ? 'تغيير باقة الاشتراك' : 'Change Subscription Plan'}
               </h3>
               <button
@@ -411,8 +411,8 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
                 <button
                   type="button"
                   onClick={() => setTargetInterval('monthly')}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-black ${
-                    targetInterval === 'monthly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
+                  className={`px-4 py-1.5 rounded-lg text-xs font-semibold ${
+                    targetInterval === 'monthly' ? 'bg-brand text-white' : 'text-slate-600'
                   }`}
                 >
                   {isAr ? 'شهري' : 'Monthly'}
@@ -420,8 +420,8 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
                 <button
                   type="button"
                   onClick={() => setTargetInterval('yearly')}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-black ${
-                    targetInterval === 'yearly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
+                  className={`px-4 py-1.5 rounded-lg text-xs font-semibold ${
+                    targetInterval === 'yearly' ? 'bg-brand text-white' : 'text-slate-600'
                   }`}
                 >
                   {isAr ? 'سنوي' : 'Yearly'}
@@ -437,17 +437,17 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
                       type="button"
                       key={p.id}
                       onClick={() => setTargetPlanId(p.id)}
-                      className={`p-3.5 sm:p-4 rounded-2xl border text-start transition-all min-w-0 ${
+                      className={`p-3.5 sm:p-4 rounded-2xl border text-start transition min-w-0 ${
                         selected
-                          ? 'border-[#142D4E] bg-[#142D4E]/5 ring-1 ring-[#142D4E]'
+                          ? 'border-brand bg-brand/5 ring-1 ring-brand'
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      <div className="text-xs font-black text-[#142D4E] truncate">{isAr ? p.nameAr : p.nameEn}</div>
-                      <div className="text-base sm:text-lg font-black text-slate-900 mt-1 tabular-nums" dir="ltr">
+                      <div className="text-xs font-semibold text-brand truncate">{isAr ? p.nameAr : p.nameEn}</div>
+                      <div className="text-base sm:text-lg font-semibold text-slate-900 mt-1 tabular-nums" dir="ltr">
                         ${price}/{targetInterval === 'yearly' ? 'yr' : 'mo'}
                       </div>
-                      <div className="text-[11px] font-bold text-slate-500 mt-0.5">
+                      <div className="text-2xs font-medium text-slate-500 mt-0.5">
                         {p.maxActiveUsers} {isAr ? 'مستخدم' : 'users'}
                       </div>
                     </button>
@@ -466,7 +466,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
               <button
                 type="button"
                 onClick={() => setShowPlanModal(false)}
-                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600"
               >
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
@@ -474,7 +474,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
                 type="button"
                 disabled={busy}
                 onClick={handleChangePlan}
-                className="h-11 sm:h-10 sm:px-5 rounded-xl bg-[#142D4E] text-white text-xs font-black hover:bg-[#1e3e69] disabled:opacity-50"
+                className="h-11 sm:h-10 sm:px-5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover disabled:opacity-50"
               >
                 {busy
                   ? isAr ? 'جارٍ التحديث...' : 'Updating...'

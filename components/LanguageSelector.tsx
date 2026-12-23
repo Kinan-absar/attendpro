@@ -49,7 +49,7 @@ export const LanguageSelector: React.FC<{
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`h-9 flex items-center justify-between gap-2 px-3 rounded-xl border text-xs font-bold transition-all outline-none select-none whitespace-nowrap ${
+        className={`h-9 flex items-center justify-between gap-2 px-3 rounded-xl border text-xs font-medium transition outline-none select-none whitespace-nowrap ${
           fullWidth ? 'w-full' : ''
         } ${
           light
@@ -59,10 +59,10 @@ export const LanguageSelector: React.FC<{
         id="lang-selector-btn"
       >
         <span className="flex items-center gap-2 min-w-0">
-          <i className="fa-solid fa-globe text-[11px] opacity-70 shrink-0"></i>
+          <i className="fa-solid fa-globe text-2xs opacity-70 shrink-0"></i>
           <span className="truncate">{activeLang.name}</span>
         </span>
-        <i className={`fa-solid fa-chevron-down text-[9px] shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}></i>
+        <i className={`fa-solid fa-chevron-down text-2xs shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}></i>
       </button>
 
       {isOpen && (
@@ -78,7 +78,7 @@ export const LanguageSelector: React.FC<{
                 setLanguage(lang.code);
                 setIsOpen(false);
               }}
-              className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-bold transition-colors ${
+              className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-medium transition-colors ${
                 language === lang.code
                   ? 'bg-brand-soft text-brand'
                   : 'text-slate-600 hover:bg-slate-50'
@@ -86,13 +86,13 @@ export const LanguageSelector: React.FC<{
               dir={lang.code === 'ar' ? 'rtl' : 'ltr'}
             >
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                <span className="text-2xs font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
                   {lang.nativeCode}
                 </span>
                 <span>{lang.name}</span>
               </div>
               {language === lang.code && (
-                <i className="fa-solid fa-check text-[10px] text-brand"></i>
+                <i className="fa-solid fa-check text-2xs text-brand"></i>
               )}
             </button>
           ))}

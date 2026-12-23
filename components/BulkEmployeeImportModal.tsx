@@ -310,7 +310,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
         <div className="px-4 py-3.5 sm:p-6 border-b border-slate-200 bg-slate-50/70 space-y-3 sm:space-y-4 shrink-0">
           <div className="flex items-start justify-between gap-4">
             <div className="text-start min-w-0">
-              <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">
                 {t('importEmployeesBtn')}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
@@ -347,7 +347,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                       setStep(s.id);
                     }
                   }}
-                  className={`px-2 py-2 rounded-xl border text-center transition-all flex items-center justify-center gap-1.5 text-[11px] font-bold disabled:cursor-default ${
+                  className={`px-2 py-2 rounded-xl border text-center transition flex items-center justify-center gap-1.5 text-2xs font-medium disabled:cursor-default ${
                     isCurrent
                       ? 'bg-brand text-white border-brand shadow-sm'
                       : isDone
@@ -355,7 +355,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                       : 'bg-white text-slate-400 border-slate-200'
                   }`}
                 >
-                  <span className="tabular-nums font-black">{s.id}.</span>
+                  <span className="tabular-nums font-semibold">{s.id}.</span>
                   <span className="hidden sm:inline truncate">{s.label}</span>
                 </button>
               );
@@ -378,7 +378,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
               <div className="rounded-2xl border border-brand/15 bg-brand-soft/60 p-5 space-y-3">
                 <div className="flex items-center gap-2.5 text-brand">
                   <i className="fa-solid fa-file-excel text-lg"></i>
-                  <h3 className="text-sm font-black">{t('downloadTemplateBtn')}</h3>
+                  <h3 className="text-sm font-semibold">{t('downloadTemplateBtn')}</h3>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">{t('templateDescNew')}</p>
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -392,7 +392,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                         language,
                       })
                     }
-                    className="h-10 px-5 rounded-xl bg-brand text-white font-bold text-xs hover:bg-brand-hover transition-colors inline-flex items-center gap-2 shadow-sm"
+                    className="h-10 px-5 rounded-xl bg-brand text-white font-medium text-xs hover:bg-brand-hover transition-colors inline-flex items-center gap-2 shadow-sm"
                   >
                     <i className="fa-solid fa-download"></i>
                     <span>{t('downloadTemplateBtn')}</span>
@@ -400,7 +400,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="h-10 px-5 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 transition-colors inline-flex items-center gap-2"
+                    className="h-10 px-5 rounded-xl bg-white border border-slate-200 text-slate-700 font-medium text-xs hover:bg-slate-100 transition-colors inline-flex items-center gap-2"
                   >
                     <span>{t('alreadyHaveTemplateNextBtn')}</span>
                     <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'}`}></i>
@@ -410,7 +410,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2">
-                  <p className="text-xs font-black text-slate-800">{t('templateIncludedSheetsTitle')}</p>
+                  <p className="text-xs font-semibold text-slate-800">{t('templateIncludedSheetsTitle')}</p>
                   <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
                     <li>{t('templateSheetEmployeesDesc')}</li>
                     <li>{t('templateSheetRefDesc')}</li>
@@ -418,7 +418,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                   </ul>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2">
-                  <p className="text-xs font-black text-slate-800">{t('importLimitsTitle')}</p>
+                  <p className="text-xs font-semibold text-slate-800">{t('importLimitsTitle')}</p>
                   <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
                     <li>{t('importLimitFormat')}</li>
                     <li>{t('importLimitSizeAndRows')}</li>
@@ -438,45 +438,45 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                   <i className="fa-solid fa-shield-halved text-brand"></i>
                   <span>{t('importLimitSizeAndRows')} · {t('importLimitFormat')}</span>
                 </div>
-                <span className="text-[11px] font-bold text-slate-500">
+                <span className="text-2xs font-medium text-slate-500">
                   {t('multiProjectSeparatorHint')}
                 </span>
               </div>
 
               {/* Explicit Import Mode Selector */}
               <div className="space-y-2">
-                <p className="text-xs font-black text-slate-800 uppercase tracking-wider">{t('importModeTitle')}</p>
+                <p className="text-xs font-semibold text-slate-800 ">{t('importModeTitle')}</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => handleModeChange('add_only')}
-                    className={`p-4 rounded-2xl border-2 text-start transition-all space-y-1 ${
+                    className={`p-4 rounded-2xl border-2 text-start transition space-y-1 ${
                       mode === 'add_only'
                         ? 'border-brand bg-brand-soft/70'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-black text-slate-900">{t('importModeAddOnly')}</span>
+                      <span className="text-xs font-semibold text-slate-900">{t('importModeAddOnly')}</span>
                       <i className={`fa-solid ${mode === 'add_only' ? 'fa-circle-check text-brand' : 'fa-circle text-slate-200'}`}></i>
                     </div>
-                    <p className="text-[11px] text-slate-600">{t('importModeAddOnlySub')}</p>
+                    <p className="text-2xs text-slate-600">{t('importModeAddOnlySub')}</p>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleModeChange('update_existing')}
-                    className={`p-4 rounded-2xl border-2 text-start transition-all space-y-1 ${
+                    className={`p-4 rounded-2xl border-2 text-start transition space-y-1 ${
                       mode === 'update_existing'
                         ? 'border-amber-600 bg-amber-50/70'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-black text-slate-900">{t('importModeUpdateExisting')}</span>
+                      <span className="text-xs font-semibold text-slate-900">{t('importModeUpdateExisting')}</span>
                       <i className={`fa-solid ${mode === 'update_existing' ? 'fa-circle-check text-amber-600' : 'fa-circle text-slate-200'}`}></i>
                     </div>
-                    <p className="text-[11px] text-slate-600">{t('importModeUpdateExistingSub')}</p>
+                    <p className="text-2xs text-slate-600">{t('importModeUpdateExistingSub')}</p>
                   </button>
                 </div>
               </div>
@@ -487,7 +487,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                   <i className="fa-solid fa-file-arrow-up"></i>
                 </div>
                 <div>
-                  <p className="text-sm font-black text-slate-900">
+                  <p className="text-sm font-semibold text-slate-900">
                     {fileName ? fileName : t('uploadXlsxOnlyPrompt')}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">{t('uploadXlsxHint')}</p>
@@ -502,7 +502,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="h-10 px-5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors inline-flex items-center gap-2"
+                  className="h-10 px-5 rounded-xl bg-slate-900 text-white font-medium text-xs hover:bg-slate-800 transition-colors inline-flex items-center gap-2"
                 >
                   <i className="fa-solid fa-folder-open"></i>
                   <span>{parseResult ? t('reuploadFileBtn') : t('selectXlsxFileBtn')}</span>
@@ -517,11 +517,11 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
               {/* Mode & Re-upload Quick Controls */}
               <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-bold text-slate-600">{t('importModeTitle')}:</span>
+                  <span className="font-medium text-slate-600">{t('importModeTitle')}:</span>
                   <button
                     type="button"
                     onClick={() => handleModeChange('add_only')}
-                    className={`px-3 py-1 rounded-lg font-bold ${
+                    className={`px-3 py-1 rounded-lg font-medium ${
                       mode === 'add_only'
                         ? 'bg-brand text-white'
                         : 'bg-white border border-slate-200 text-slate-600'
@@ -532,7 +532,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleModeChange('update_existing')}
-                    className={`px-3 py-1 rounded-lg font-bold ${
+                    className={`px-3 py-1 rounded-lg font-medium ${
                       mode === 'update_existing'
                         ? 'bg-amber-600 text-white'
                         : 'bg-white border border-slate-200 text-slate-600'
@@ -544,7 +544,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100"
                 >
                   <i className="fa-solid fa-rotate me-1.5"></i>
                   {t('reuploadFileBtn')}
@@ -554,20 +554,20 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
               {/* 4 Breakdown Cards */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5">
-                  <p className="text-[11px] font-bold text-emerald-700 uppercase">{t('previewNewEmployees')}</p>
-                  <p className="text-2xl font-black text-emerald-900 mt-1 tabular-nums">{parseResult.newCount}</p>
+                  <p className="text-2xs font-medium text-emerald-700 ">{t('previewNewEmployees')}</p>
+                  <p className="text-2xl font-semibold text-emerald-900 mt-1 tabular-nums">{parseResult.newCount}</p>
                 </div>
                 <div className="rounded-2xl border border-brand/20 bg-brand-soft/70 p-3.5">
-                  <p className="text-[11px] font-bold text-brand uppercase">{t('previewUpdates')}</p>
-                  <p className="text-2xl font-black text-brand mt-1 tabular-nums">{parseResult.updateCount}</p>
+                  <p className="text-2xs font-medium text-brand ">{t('previewUpdates')}</p>
+                  <p className="text-2xl font-semibold text-brand mt-1 tabular-nums">{parseResult.updateCount}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase">{t('previewUnchanged')}</p>
-                  <p className="text-2xl font-black text-slate-700 mt-1 tabular-nums">{parseResult.unchangedCount}</p>
+                  <p className="text-2xs font-medium text-slate-500 ">{t('previewUnchanged')}</p>
+                  <p className="text-2xl font-semibold text-slate-700 mt-1 tabular-nums">{parseResult.unchangedCount}</p>
                 </div>
                 <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-3.5">
-                  <p className="text-[11px] font-bold text-rose-700 uppercase">{t('invalidRowsLabel')}</p>
-                  <p className="text-2xl font-black text-rose-800 mt-1 tabular-nums">{parseResult.invalidCount}</p>
+                  <p className="text-2xs font-medium text-rose-700 ">{t('invalidRowsLabel')}</p>
+                  <p className="text-2xl font-semibold text-rose-800 mt-1 tabular-nums">{parseResult.invalidCount}</p>
                 </div>
               </div>
 
@@ -575,21 +575,21 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
               {parseResult.invalidCount > 0 && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-amber-900">
+                    <p className="text-xs font-medium text-amber-900">
                       <i className="fa-solid fa-triangle-exclamation me-1.5"></i>
                       {t('validationErrorsBlockingNote')}
                     </p>
                     <button
                       type="button"
                       onClick={handleDownloadErrors}
-                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-100 inline-flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 text-xs font-medium hover:bg-amber-100 inline-flex items-center gap-1.5"
                     >
                       <i className="fa-solid fa-download"></i>
                       <span>{t('downloadErrorReportBtn')}</span>
                     </button>
                   </div>
                   {actionableRows.length > 0 && (
-                    <label className="flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer select-none pt-1">
+                    <label className="flex items-center gap-2.5 text-xs font-medium text-slate-800 cursor-pointer select-none pt-1">
                       <input
                         type="checkbox"
                         checked={importValidOnly}
@@ -619,7 +619,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setPreviewFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all inline-flex items-center gap-1.5 ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition inline-flex items-center gap-1.5 ${
                       previewFilter === tab.id
                         ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -636,7 +636,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                 <div className="overflow-x-auto max-h-80">
                   <table className="w-full text-start border-collapse text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 sticky top-0 z-10">
-                      <tr className="text-[11px] font-bold text-slate-500 uppercase">
+                      <tr className="text-2xs font-medium text-slate-500 ">
                         <th className="py-3 px-3 text-start">{t('rowNumberCol')}</th>
                         <th className="py-3 px-3 text-start">{t('validationStatusCol')}</th>
                         <th className="py-3 px-3 text-start">{t('empId')}</th>
@@ -662,25 +662,25 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                               : 'bg-white'
                           }
                         >
-                          <td className="py-2.5 px-3 font-bold tabular-nums">{row.rowNumber}</td>
+                          <td className="py-2.5 px-3 font-medium tabular-nums">{row.rowNumber}</td>
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             {row.action === 'create' && (
-                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium text-2xs">
                                 {t('statusNewBadge')}
                               </span>
                             )}
                             {row.action === 'update' && (
-                              <span className="px-2 py-0.5 rounded bg-brand-soft text-brand font-bold text-[11px]">
+                              <span className="px-2 py-0.5 rounded bg-brand-soft text-brand font-medium text-2xs">
                                 {t('statusUpdateBadge')}
                               </span>
                             )}
                             {row.action === 'unchanged' && (
-                              <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-bold text-[11px]">
+                              <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-medium text-2xs">
                                 {t('statusUnchangedBadge')}
                               </span>
                             )}
                             {row.action === 'invalid' && (
-                              <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[11px]">
+                              <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-medium text-2xs">
                                 {t('invalidRowBadge')}
                               </span>
                             )}
@@ -707,28 +707,28 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                           </td>
                           <td className="py-2.5 px-3 min-w-[220px]">
                             {!row.valid ? (
-                              <ul className="text-[11px] text-rose-700 space-y-0.5">
+                              <ul className="text-2xs text-rose-700 space-y-0.5">
                                 {row.errors.map((issue, idx) => (
                                   <li key={`${issue.key}-${idx}`}>• {formatRowError(issue)}</li>
                                 ))}
                               </ul>
                             ) : row.proposedChanges.length > 0 ? (
-                              <ul className="text-[11px] text-brand space-y-0.5">
+                              <ul className="text-2xs text-brand space-y-0.5">
                                 {row.proposedChanges.map((ch) => (
                                   <li key={ch.field}>
-                                    <span className="font-bold">{t(ch.labelKey)}:</span>{' '}
+                                    <span className="font-medium">{t(ch.labelKey)}:</span>{' '}
                                     <span className="line-through text-slate-400">{ch.oldValue}</span>{' '}
                                     →{' '}
-                                    <span className={ch.isClear ? 'text-rose-600 font-bold' : 'font-bold'}>
+                                    <span className={ch.isClear ? 'text-rose-600 font-medium' : 'font-medium'}>
                                       {ch.newValue === CLEAR_FIELD_TOKEN ? t('clearedFieldBadge') : ch.newValue}
                                     </span>
                                   </li>
                                 ))}
                               </ul>
                             ) : row.action === 'unchanged' ? (
-                              <span className="text-[11px] text-slate-400">{t('noChangesDetected')}</span>
+                              <span className="text-2xs text-slate-400">{t('noChangesDetected')}</span>
                             ) : (
-                              <span className="text-[11px] text-emerald-700 font-semibold">{t('readyToCreateLabel')}</span>
+                              <span className="text-2xs text-emerald-700 font-semibold">{t('readyToCreateLabel')}</span>
                             )}
                           </td>
                         </tr>
@@ -752,11 +752,11 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-black text-slate-900 truncate">
+                      <span className="font-semibold text-slate-900 truncate">
                         #{row.rowNumber} · {row.userData.name || row.raw.name || '—'}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded font-bold text-[10px] shrink-0 ${
+                        className={`px-2 py-0.5 rounded font-medium text-2xs shrink-0 ${
                           row.action === 'create'
                             ? 'bg-emerald-100 text-emerald-800'
                             : row.action === 'update'
@@ -775,23 +775,23 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                           : t('invalidRowBadge')}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5" dir="ltr">
+                    <div className="text-2xs text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5" dir="ltr">
                       <span className="font-mono">{row.userData.employeeId || row.raw.employeeId || '—'}</span>
                       <span>{row.userData.email || row.raw.email || '—'}</span>
                     </div>
                     {!row.valid && (
-                      <ul className="text-[11px] text-rose-700 space-y-0.5 pt-1 border-t border-rose-100">
+                      <ul className="text-2xs text-rose-700 space-y-0.5 pt-1 border-t border-rose-100">
                         {row.errors.map((issue, idx) => (
                           <li key={`${issue.key}-${idx}`}>• {formatRowError(issue)}</li>
                         ))}
                       </ul>
                     )}
                     {row.valid && row.proposedChanges.length > 0 && (
-                      <ul className="text-[11px] text-brand space-y-0.5 pt-1 border-t border-brand/15">
+                      <ul className="text-2xs text-brand space-y-0.5 pt-1 border-t border-brand/15">
                         {row.proposedChanges.map((ch) => (
                           <li key={ch.field}>
-                            <span className="font-bold">{t(ch.labelKey)}:</span> {ch.oldValue} →{' '}
-                            <span className="font-bold">
+                            <span className="font-medium">{t(ch.labelKey)}:</span> {ch.oldValue} →{' '}
+                            <span className="font-medium">
                               {ch.newValue === CLEAR_FIELD_TOKEN ? t('clearedFieldBadge') : ch.newValue}
                             </span>
                           </li>
@@ -808,23 +808,23 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
           {step === 4 && parseResult && (
             <div className="space-y-4 text-start">
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 space-y-4">
-                <h3 className="text-sm font-black text-slate-900">{t('confirmImportSummaryTitle')}</h3>
+                <h3 className="text-sm font-semibold text-slate-900">{t('confirmImportSummaryTitle')}</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="rounded-xl bg-white border border-emerald-200 p-3">
-                    <p className="text-[11px] font-bold text-emerald-700">{t('previewNewEmployees')}</p>
-                    <p className="text-xl font-black text-emerald-900 tabular-nums">{parseResult.newCount}</p>
+                    <p className="text-2xs font-medium text-emerald-700">{t('previewNewEmployees')}</p>
+                    <p className="text-xl font-semibold text-emerald-900 tabular-nums">{parseResult.newCount}</p>
                   </div>
                   <div className="rounded-xl bg-white border border-brand/20 p-3">
-                    <p className="text-[11px] font-bold text-brand">{t('previewUpdates')}</p>
-                    <p className="text-xl font-black text-brand tabular-nums">{parseResult.updateCount}</p>
+                    <p className="text-2xs font-medium text-brand">{t('previewUpdates')}</p>
+                    <p className="text-xl font-semibold text-brand tabular-nums">{parseResult.updateCount}</p>
                   </div>
                   <div className="rounded-xl bg-white border border-slate-200 p-3">
-                    <p className="text-[11px] font-bold text-slate-500">{t('previewUnchanged')}</p>
-                    <p className="text-xl font-black text-slate-700 tabular-nums">{parseResult.unchangedCount}</p>
+                    <p className="text-2xs font-medium text-slate-500">{t('previewUnchanged')}</p>
+                    <p className="text-xl font-semibold text-slate-700 tabular-nums">{parseResult.unchangedCount}</p>
                   </div>
                   <div className="rounded-xl bg-white border border-rose-200 p-3">
-                    <p className="text-[11px] font-bold text-rose-700">{t('invalidRowsSkippedCount')}</p>
-                    <p className="text-xl font-black text-rose-800 tabular-nums">{parseResult.invalidCount}</p>
+                    <p className="text-2xs font-medium text-rose-700">{t('invalidRowsSkippedCount')}</p>
+                    <p className="text-xl font-semibold text-rose-800 tabular-nums">{parseResult.invalidCount}</p>
                   </div>
                 </div>
 
@@ -838,8 +838,8 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                       className="w-4 h-4 mt-0.5 rounded border-slate-300 text-brand focus:ring-brand/25"
                     />
                     <div className="text-xs">
-                      <p className="font-bold text-slate-900">{t('sendPasswordResetInvitesLabel')}</p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{t('sendPasswordResetInvitesSub')}</p>
+                      <p className="font-medium text-slate-900">{t('sendPasswordResetInvitesLabel')}</p>
+                      <p className="text-2xs text-slate-500 mt-0.5">{t('sendPasswordResetInvitesSub')}</p>
                     </div>
                   </label>
                 )}
@@ -852,7 +852,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
 
               {importing && (
                 <div className="p-5 rounded-2xl bg-brand-soft border border-brand/20 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-brand">
+                  <div className="flex items-center justify-between text-xs font-medium text-brand">
                     <span>{t('importingProgressLabel')}...</span>
                     <span className="tabular-nums">
                       {progress.completed} / {progress.total} ({progressPct}%)
@@ -860,7 +860,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                   </div>
                   <div className="w-full h-2.5 bg-brand-soft rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-brand transition-all duration-300"
+                      className="h-full bg-brand transition duration-300"
                       style={{ width: `${progressPct}%` }}
                     />
                   </div>
@@ -874,9 +874,9 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
             <div className="space-y-4 text-start">
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-base font-black text-slate-900">{t('importSummaryTitle')}</h3>
+                  <h3 className="text-base font-semibold text-slate-900">{t('importSummaryTitle')}</h3>
                   {importResult.auditRecorded && (
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-[11px] font-bold">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-2xs font-medium">
                       <i className="fa-solid fa-clipboard-check me-1"></i>
                       {t('auditTrailRecordedBadge')}
                     </span>
@@ -885,20 +885,20 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="rounded-xl bg-white border border-emerald-200 p-3">
-                    <p className="text-[11px] font-bold text-emerald-700">{t('importedCountLabel')}</p>
-                    <p className="text-xl font-black text-emerald-900 tabular-nums">{importResult.createdCount}</p>
+                    <p className="text-2xs font-medium text-emerald-700">{t('importedCountLabel')}</p>
+                    <p className="text-xl font-semibold text-emerald-900 tabular-nums">{importResult.createdCount}</p>
                   </div>
                   <div className="rounded-xl bg-white border border-brand/20 p-3">
-                    <p className="text-[11px] font-bold text-brand">{t('updatedCountLabel')}</p>
-                    <p className="text-xl font-black text-brand tabular-nums">{importResult.updatedCount}</p>
+                    <p className="text-2xs font-medium text-brand">{t('updatedCountLabel')}</p>
+                    <p className="text-xl font-semibold text-brand tabular-nums">{importResult.updatedCount}</p>
                   </div>
                   <div className="rounded-xl bg-white border border-slate-200 p-3">
-                    <p className="text-[11px] font-bold text-slate-500">{t('skippedCountLabel')}</p>
-                    <p className="text-xl font-black text-slate-700 tabular-nums">{importResult.skippedCount}</p>
+                    <p className="text-2xs font-medium text-slate-500">{t('skippedCountLabel')}</p>
+                    <p className="text-xl font-semibold text-slate-700 tabular-nums">{importResult.skippedCount}</p>
                   </div>
                   <div className="rounded-xl bg-white border border-rose-200 p-3">
-                    <p className="text-[11px] font-bold text-rose-700">{t('failedCountLabel')}</p>
-                    <p className="text-xl font-black text-rose-800 tabular-nums">{importResult.failed.length}</p>
+                    <p className="text-2xs font-medium text-rose-700">{t('failedCountLabel')}</p>
+                    <p className="text-xl font-semibold text-rose-800 tabular-nums">{importResult.failed.length}</p>
                   </div>
                 </div>
 
@@ -919,12 +919,12 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                 {importResult.failed.length > 0 && (
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-amber-800">{t('importPartialNote')}</p>
+                      <p className="text-xs font-medium text-amber-800">{t('importPartialNote')}</p>
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={handleDownloadErrors}
-                          className="h-9 px-3.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 inline-flex items-center gap-1.5"
+                          className="h-9 px-3.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-medium text-xs hover:bg-slate-100 inline-flex items-center gap-1.5"
                         >
                           <i className="fa-solid fa-download"></i>
                           <span>{t('downloadErrorReportBtn')}</span>
@@ -933,7 +933,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                           type="button"
                           onClick={handleRetryFailed}
                           disabled={importing}
-                          className="h-9 px-4 rounded-xl bg-amber-600 text-white font-bold text-xs hover:bg-amber-700 inline-flex items-center gap-1.5 disabled:opacity-50"
+                          className="h-9 px-4 rounded-xl bg-amber-600 text-white font-medium text-xs hover:bg-amber-700 inline-flex items-center gap-1.5 disabled:opacity-50"
                         >
                           <i className="fa-solid fa-rotate-right"></i>
                           <span>{t('retryFailedRowsBtn')} ({importResult.failed.length})</span>
@@ -947,7 +947,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                           key={`${item.rowNumber}-${item.email}`}
                           className="p-2.5 rounded-xl bg-white border border-rose-200 text-xs text-rose-700 flex items-start justify-between gap-3"
                         >
-                          <span className="font-bold shrink-0">
+                          <span className="font-medium shrink-0">
                             {t('rowNumberCol')} {item.rowNumber} ({item.employeeId || item.email || item.name})
                           </span>
                           <span className="text-end">{item.error}</span>
@@ -969,7 +969,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                 type="button"
                 onClick={() => setStep((step - 1) as ModalStep)}
                 disabled={importing}
-                className="h-10 px-4 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                className="h-10 px-4 rounded-xl bg-white border border-slate-200 text-slate-700 font-medium text-xs hover:bg-slate-100 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
               >
                 <i className={`fa-solid ${isRtl ? 'fa-arrow-right' : 'fa-arrow-left'}`}></i>
                 <span>{t('backBtn')}</span>
@@ -979,7 +979,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={importing}
-              className="h-10 px-4 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 transition-colors disabled:opacity-50"
+              className="h-10 px-4 rounded-xl bg-white border border-slate-200 text-slate-700 font-medium text-xs hover:bg-slate-100 transition-colors disabled:opacity-50"
             >
               {step === 5 ? t('doneBtn') : t('cancel')}
             </button>
@@ -990,7 +990,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="h-10 px-5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors inline-flex items-center gap-1.5"
+                className="h-10 px-5 rounded-xl bg-slate-900 text-white font-medium text-xs hover:bg-slate-800 transition-colors inline-flex items-center gap-1.5"
               >
                 <span>{t('nextStepBtn')}</span>
                 <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'}`}></i>
@@ -1000,7 +1000,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="h-10 px-5 rounded-xl bg-brand text-white font-bold text-xs hover:bg-brand-hover transition-colors inline-flex items-center gap-1.5"
+                className="h-10 px-5 rounded-xl bg-brand text-white font-medium text-xs hover:bg-brand-hover transition-colors inline-flex items-center gap-1.5"
               >
                 <span>{t('importStepPreview')}</span>
                 <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'}`}></i>
@@ -1011,7 +1011,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                 type="button"
                 disabled={!canProceedFromPreview}
                 onClick={() => setStep(4)}
-                className="h-10 px-5 rounded-xl bg-brand text-white font-bold text-xs hover:bg-brand-hover transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="h-10 px-5 rounded-xl bg-brand text-white font-medium text-xs hover:bg-brand-hover transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 <span>{t('reviewAndConfirmBtn')} ({actionableRows.length})</span>
                 <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'}`}></i>
@@ -1022,7 +1022,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
                 type="button"
                 disabled={importing || !canProceedFromPreview}
                 onClick={() => executeImportRows(actionableRows, false)}
-                className="h-10 px-6 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition-colors inline-flex items-center gap-2 shadow-sm disabled:opacity-50"
+                className="h-10 px-6 rounded-xl bg-emerald-600 text-white font-medium text-xs hover:bg-emerald-700 transition-colors inline-flex items-center gap-2 shadow-sm disabled:opacity-50"
               >
                 <i className={`fa-solid ${importing ? 'fa-circle-notch fa-spin' : 'fa-file-import'}`}></i>
                 <span>{t('confirmAndImportBtn')} ({actionableRows.length})</span>

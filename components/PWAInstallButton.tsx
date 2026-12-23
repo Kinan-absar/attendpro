@@ -80,7 +80,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
         type="button"
         onClick={installApp}
         title={label}
-        className="px-2.5 py-1.5 rounded-xl bg-brand-soft hover:bg-brand-soft text-brand font-black text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all"
+        className="px-2.5 py-1.5 rounded-xl bg-brand-soft hover:bg-brand-soft text-brand font-semibold text-2xs flex items-center gap-1.5 transition"
       >
         <i className="fa-solid fa-download"></i>
         <span>{label}</span>
@@ -92,7 +92,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
     <button
       type="button"
       onClick={installApp}
-      className="w-full flex items-center gap-4 px-5 py-3 rounded-2xl text-brand bg-brand-soft hover:bg-brand-soft transition-all font-bold mb-2"
+      className="w-full flex items-center gap-4 px-5 py-3 rounded-2xl text-brand bg-brand-soft hover:bg-brand-soft transition font-medium mb-2"
     >
       <i className="fa-solid fa-download text-lg"></i>
       <span className="text-[14px] tracking-tight">{label}</span>
@@ -118,7 +118,7 @@ export const OfflineIndicator: React.FC = () => {
   if (!isOffline) return null;
 
   return (
-    <div className="fixed safe-dropdown-top md:top-4 left-1/2 -translate-x-1/2 z-[150] bg-amber-500 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold print:hidden animate-badgeIn animate-statusPulse">
+    <div className="fixed safe-dropdown-top md:top-4 left-1/2 -translate-x-1/2 z-[150] bg-amber-500 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs font-medium print:hidden animate-badgeIn ">
       <span className="status-dot-live w-2 h-2 text-white" aria-hidden="true"></span>
       <i className="fa-solid fa-wifi"></i>
       <span>{language === 'ar' ? 'وضع عدم الاتصال' : 'Offline Mode'}</span>

@@ -56,6 +56,7 @@ import {
   EmployeeRequestTypeOption,
 } from './requests/EmployeeRequestModal';
 import { MaterialRequestModal } from './requests/MaterialRequestModal';
+import { DecisionMoment, RouteTrack, type SignedMoment } from './requests/RouteMotion';
 import { RequestDetailDrawer } from './requests/RequestDetailDrawer';
 
 interface Props {
@@ -107,6 +108,7 @@ const createBlankItem = (): MaterialRequestItem => ({
 });
 
 const RequestsHub: React.FC<Props> = ({ user }) => {
+  const [signedMoment, setSignedMoment] = useState<SignedMoment | null>(null);
   const { t, isRtl } = useLanguage();
   const { showAlert, showConfirm } = useDialog();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -862,6 +864,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       setDecisionNote('');
       setConfirmDecision(null);
       closeDetailModal();
+      setSignedMoment({ type: decision, request: selectedRequest });
       await loadAll();
     } catch (err: any) {
       await showAlert(err?.message || 'Action failed.', t('error'), 'error');
@@ -1122,21 +1125,21 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     const qs = getMaterialQuotationStatus(req);
     if (qs.isSingleSource) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-brand-soft text-brand border border-brand/20 whitespace-nowrap">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-semibold bg-brand-soft text-brand border border-brand/20 whitespace-nowrap">
           {t('singleSourceBadge')}
         </span>
       );
     }
     if (qs.isComplete) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums whitespace-nowrap">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums whitespace-nowrap">
           {t('quotationsCompleteBadge')}
         </span>
       );
     }
     const unitWord = qs.remaining === 1 ? t('quotationSingular') : t('quotationPlural');
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 tabular-nums whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 tabular-nums whitespace-nowrap">
         {qs.count}/{qs.required} {unitWord}
       </span>
     );
@@ -1177,7 +1180,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     );
   }
 
-  const renderRequestCard = (req: UnifiedRequest) => {
+  const renderRequestCard = (req: UnifiedRequest, index = 0) => {
     const actionable = canUserActOnRequest(req, user);
     const needsMyCorrection = canUserCorrectReturnedRequest(req, user);
     const reqDate = getRequestDisplayDate(req);
@@ -1190,7 +1193,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       <article
         key={`${req.category}-${req.id}`}
         onClick={() => seedDetailModalForRequest(req)}
-        className="group p-4 bg-white border border-slate-200 rounded-xl hover:border-slate-300 transition-colors cursor-pointer flex flex-col gap-3 min-w-0"
+        className="rq-row group p-4 bg-white rounded-2xl hover:bg-brand-soft transition-colors cursor-pointer flex flex-col gap-3 min-w-0"
+        style={{ '--i': index } as React.CSSProperties}
       >
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -1199,24 +1203,24 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
             </span>
             <StatusIndicator status={req.status} />
             {actionable && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#142D4E] text-white">
-                <span className="status-dot-live w-1.5 h-1.5 text-[#14B8A6]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-semibold bg-brand text-white">
+                <span className="status-dot-live w-1.5 h-1.5 text-brand-accent" aria-hidden="true" />
                 {t('actionRequiredBadge')}
               </span>
             )}
             {needsMyCorrection && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-600 text-white">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-semibold bg-amber-600 text-white">
                 {t('correctionNeededBadge')}
               </span>
             )}
           </div>
-          <span className="text-[11px] text-slate-400 font-mono tabular-nums shrink-0" dir="ltr">
+          <span className="text-2xs text-slate-400 font-mono tabular-nums shrink-0" dir="ltr">
             {reqDate}
           </span>
         </div>
 
         <div className="space-y-1 min-w-0">
-          <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#142D4E] transition-colors line-clamp-2 leading-snug">
+          <h3 className="text-sm font-medium text-slate-900 group-hover:text-brand transition-colors line-clamp-2 leading-snug">
             {req.title}
           </h3>
           <p className="text-xs text-slate-500 truncate">
@@ -1231,7 +1235,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
             {canViewProcurement && renderQuotationBadge(req)}
             {canViewProcurement && req.status === 'approved' && (
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                className={`inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-semibold border ${
                   matStatus?.hasInvoice
                     ? 'bg-teal-50 text-teal-800 border-teal-200'
                     : 'bg-slate-50 text-slate-600 border-slate-200'
@@ -1241,22 +1245,24 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               </span>
             )}
             {isMaterial && req.attachments && req.attachments.length > 0 && (
-              <span className="text-[11px] font-medium text-slate-500 inline-flex items-center gap-1 tabular-nums">
-                <i className="fa-solid fa-paperclip text-[10px]" aria-hidden="true" />
+              <span className="text-2xs font-medium text-slate-500 inline-flex items-center gap-1 tabular-nums">
+                <i className="fa-solid fa-paperclip text-2xs" aria-hidden="true" />
                 {req.attachments.length}
               </span>
             )}
           </div>
         )}
 
-        <div className="pt-2.5 mt-auto border-t border-slate-100 flex items-center justify-between gap-3">
+        <RouteTrack steps={req.steps} status={req.status} />
+
+        <div className="mt-auto flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             {(req.status === 'pending' || req.status === 'returned') && req.currentStepIndex >= 0 ? (
               <>
-                <p className="text-[11px] font-semibold text-slate-700 truncate">
+                <p className="text-2xs font-semibold text-slate-700 truncate">
                   {req.currentStepTitle}
                 </p>
-                <p className="text-[11px] text-slate-500 truncate">
+                <p className="text-2xs text-slate-500 truncate">
                   {req.status === 'returned' ? t('returnedAtStepLabel') : t('waitingForRole')}:{' '}
                   {roleLabel(req.currentStepRole)}
                 </p>
@@ -1271,7 +1277,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     style={{ width: `${progress.pct}%` }}
                   />
                 </div>
-                <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                <span className="text-2xs font-medium text-slate-500 tabular-nums">
                   {progress.done}/{progress.total}
                 </span>
               </div>
@@ -1286,7 +1292,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
             ) : (
               typeof req.amount === 'number' &&
               req.amount > 0 && (
-                <span className="text-xs font-bold text-slate-900 font-mono tabular-nums" dir="ltr">
+                <span className="text-xs font-medium text-slate-900 font-mono tabular-nums" dir="ltr">
                   {req.amount.toFixed(2)} {req.currency || 'SAR'}
                 </span>
               )
@@ -1297,9 +1303,9 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                 onClick={(e) => handlePrintApprovedRequest(req, e)}
                 title={t('printFormBtn')}
                 aria-label={t('printFormBtn')}
-                className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#142D4E] hover:bg-slate-50 inline-flex items-center justify-center transition-colors"
+                className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-brand hover:bg-slate-50 inline-flex items-center justify-center transition-colors"
               >
-                <i className="fa-solid fa-print text-[10px]" aria-hidden="true" />
+                <i className="fa-solid fa-print text-2xs" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -1315,7 +1321,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         {/* COMPACT PAGE HEADER */}
         <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 min-w-0">
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl sm:text-2xl font-bold text-brand tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-medium text-brand tracking-tight">
               {showApprovalsSection ? t('requestsHubTitle') : t('requestsOnlyTitle')}
             </h1>
             {userApprovalRoles.length > 0 && (
@@ -1334,7 +1340,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                 to="/admin/workflows"
                 className={`h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${BRAND_SECONDARY_BTN}`}
               >
-                <i className="fa-solid fa-diagram-project text-[11px]" aria-hidden="true" />
+                <i className="fa-solid fa-diagram-project text-2xs" aria-hidden="true" />
                 <span>{t('manageWorkflowsBtn')}</span>
               </Link>
             )}
@@ -1343,7 +1349,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               onClick={openEmpModal}
               className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${BRAND_SECONDARY_BTN}`}
             >
-              <i className="fa-solid fa-plus text-[10px] text-brand" aria-hidden="true" />
+              <i className="fa-solid fa-plus text-2xs text-brand" aria-hidden="true" />
               <span>{t('newEmployeeRequestBtn')}</span>
             </button>
             <button
@@ -1351,7 +1357,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               onClick={openMatModal}
               className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${BRAND_PRIMARY_BTN}`}
             >
-              <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+              <i className="fa-solid fa-plus text-2xs" aria-hidden="true" />
               <span>{t('newMaterialRequestBtn')}</span>
             </button>
           </div>
@@ -1375,7 +1381,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                       setCategoryTab(cat);
                       if (sortBy === 'delivery' && cat === 'employee') setSortBy('newest');
                     }}
-                    className={`h-8 px-3.5 rounded-md text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-all ${
+                    className={`h-8 px-3.5 rounded-md text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition ${
                       isSelected
                         ? 'bg-white text-brand shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1405,7 +1411,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                   >
                     <span>{t('pendingMyApprovalTab')}</span>
                     <span
-                      className={`tabular-nums text-[11px] ${
+                      className={`tabular-nums text-2xs ${
                         activeTab === 'approvals' ? 'text-brand-accent-light' : 'text-slate-400'
                       }`}
                     >
@@ -1423,7 +1429,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                   >
                     <span>{t('approvalHistoryTab')}</span>
                     <span
-                      className={`tabular-nums text-[11px] ${
+                      className={`tabular-nums text-2xs ${
                         activeTab === 'history' ? 'text-slate-300' : 'text-slate-400'
                       }`}
                     >
@@ -1444,7 +1450,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               >
                 <span>{t('myRequestsTab')}</span>
                 <span
-                  className={`tabular-nums text-[11px] ${
+                  className={`tabular-nums text-2xs ${
                     activeTab === 'mine' ? 'text-slate-300' : 'text-slate-400'
                   }`}
                 >
@@ -1464,7 +1470,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                 >
                   <span>{t('allCompanyRequestsTab')}</span>
                   <span
-                    className={`tabular-nums text-[11px] ${
+                    className={`tabular-nums text-2xs ${
                       activeTab === 'all' ? 'text-slate-300' : 'text-slate-400'
                     }`}
                   >
@@ -1536,15 +1542,15 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
           ) : (
             <>
               {/* MOBILE CARDS (< md) */}
-              <div className="md:hidden p-3 space-y-2.5 bg-slate-50/40">
-                {visibleRequests.map(renderRequestCard)}
+              <div key={`${categoryTab}-${activeTab}-${statusFilter}`} className="md:hidden p-3 space-y-2.5 bg-slate-100">
+                {visibleRequests.map((req, i) => renderRequestCard(req, i))}
               </div>
 
               {/* DESKTOP CLEAN TABLE (>= md) */}
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-start border-collapse">
                   <thead>
-                    <tr className="bg-slate-50/50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                    <tr className="bg-slate-50/50 border-b border-slate-200 text-2xs font-semibold text-slate-500">
                       <th className="px-4 py-2.5 text-start whitespace-nowrap">{t('colCode')}</th>
                       <th className="px-4 py-2.5 text-start min-w-[240px]">{t('colRequest')}</th>
                       <th className="px-4 py-2.5 text-start whitespace-nowrap">{t('colStatus')}</th>
@@ -1553,8 +1559,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                       <th className="px-3 py-2.5 w-16 text-end" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {visibleRequests.map((req) => {
+                  <tbody key={`${categoryTab}-${activeTab}-${statusFilter}`} className="divide-y divide-slate-100">
+                    {visibleRequests.map((req, index) => {
                       const actionable = canUserActOnRequest(req, user);
                       const reqDate = getRequestDisplayDate(req);
                       const isMaterial = req.category === 'material';
@@ -1565,7 +1571,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                         <tr
                           key={`${req.category}-${req.id}`}
                           onClick={() => seedDetailModalForRequest(req)}
-                          className="group hover:bg-slate-50/80 transition-colors cursor-pointer"
+                          className="rq-row group hover:bg-brand-soft/60 transition-colors cursor-pointer"
+                          style={{ '--i': index } as React.CSSProperties}
                         >
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span
@@ -1593,7 +1600,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                             <div className="flex items-center gap-1.5">
                               <StatusIndicator status={req.status} />
                               {actionable && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-brand text-white whitespace-nowrap">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-semibold bg-brand text-white whitespace-nowrap">
                                   {t('actionRequiredBadge')}
                                 </span>
                               )}
@@ -1601,7 +1608,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                             </div>
                           </td>
 
-                          <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
+                          <td className="px-4 py-4 whitespace-nowrap text-xs text-slate-600">
+                            <span className="block w-44 mb-1.5"><RouteTrack steps={req.steps} status={req.status} /></span>
                             {(req.status === 'pending' || req.status === 'returned') &&
                             req.currentStepIndex >= 0 ? (
                               <span>{roleLabel(req.currentStepRole)}</span>
@@ -1629,11 +1637,11 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                                   aria-label={t('printFormBtn')}
                                   className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-400 hover:text-brand hover:bg-slate-50 inline-flex items-center justify-center transition-colors"
                                 >
-                                  <i className="fa-solid fa-print text-[10px]" aria-hidden="true" />
+                                  <i className="fa-solid fa-print text-2xs" aria-hidden="true" />
                                 </button>
                               )}
                               <i
-                                className={`fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-brand transition-colors ${
+                                className={`fa-solid fa-chevron-right text-2xs text-slate-300 group-hover:text-brand transition-colors ${
                                   isRtl ? 'rotate-180' : ''
                                 }`}
                                 aria-hidden="true"
@@ -1722,6 +1730,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         onDescriptionChange={setMatDescription}
         submitting={submittingMat}
       />
+
+      <DecisionMoment moment={signedMoment} onDone={() => setSignedMoment(null)} />
 
       {/* REQUEST DETAIL & APPROVAL SLIDE-OVER DRAWER */}
       <RequestDetailDrawer
@@ -1824,8 +1834,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
             <div className="relative z-10 bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
               <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0 text-start">
-                  <p className="text-[11px] font-medium text-slate-400">{previewFile.title}</p>
-                  <h3 className="text-sm font-bold text-slate-900 truncate">{previewFile.fileName}</h3>
+                  <p className="text-2xs font-medium text-slate-400">{previewFile.title}</p>
+                  <h3 className="text-sm font-medium text-slate-900 truncate">{previewFile.fileName}</h3>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <a
@@ -1833,7 +1843,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     download={previewFile.fileName}
                     className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${BRAND_PRIMARY_BTN}`}
                   >
-                    <i className="fa-solid fa-download text-[11px]" aria-hidden="true" />
+                    <i className="fa-solid fa-download text-2xs" aria-hidden="true" />
                     <span className="hidden sm:inline">{t('downloadBtn')}</span>
                   </a>
                   <button
@@ -1880,26 +1890,26 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
             <div className="print-only p-6 text-slate-900 bg-white" dir={isRtl ? 'rtl' : 'ltr'}>
               <div className="border-b-2 border-slate-900 pb-4 mb-5 flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  <p className="text-xs font-medium text-slate-600">
                     {user.company || printTarget.companyId}
                   </p>
-                  <h1 className="text-2xl font-black text-slate-900 mt-1">
+                  <h1 className="text-2xl font-semibold text-slate-900 mt-1">
                     {printTarget.category === 'material'
                       ? t('officialMaterialFormTitle')
                       : t('officialEmployeeFormTitle')}
                   </h1>
-                  <p className="text-sm font-bold text-slate-800 mt-1">{printTarget.title}</p>
+                  <p className="text-sm font-medium text-slate-800 mt-1">{printTarget.title}</p>
                   {printTarget.workflowName && (
                     <p className="text-xs text-slate-600 mt-0.5">
-                      {t('workflowNameLabel')}: <span className="font-bold">{printTarget.workflowName}</span>
+                      {t('workflowNameLabel')}: <span className="font-medium">{printTarget.workflowName}</span>
                     </p>
                   )}
                 </div>
                 <div className="text-end">
-                  <p className="text-lg font-mono font-black text-slate-900" dir="ltr">
+                  <p className="text-lg font-mono font-semibold text-slate-900" dir="ltr">
                     #{printTarget.requestCode}
                   </p>
-                  <p className="text-xs font-bold uppercase text-emerald-700 mt-1">{t('statusApproved')}</p>
+                  <p className="text-xs font-medium text-emerald-700 mt-1">{t('statusApproved')}</p>
                   {approvedOnDate && (
                     <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
                       {t('approvedOnLabel')}: {formatLocalDateYmd(approvedOnDate)}
@@ -1910,38 +1920,38 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
 
               <div className="grid grid-cols-3 gap-4 border border-slate-400 p-4 mb-5 text-xs">
                 <div>
-                  <p className="font-bold text-slate-500 uppercase">{t('requesterLabel')}</p>
-                  <p className="font-bold text-slate-900 mt-0.5">{printTarget.requesterName}</p>
+                  <p className="font-medium text-slate-500 ">{t('requesterLabel')}</p>
+                  <p className="font-medium text-slate-900 mt-0.5">{printTarget.requesterName}</p>
                 </div>
                 <div>
-                  <p className="font-bold text-slate-500 uppercase">{t('empId')}</p>
-                  <p className="font-bold text-slate-900 mt-0.5 font-mono">{printTarget.requesterEmployeeId || '—'}</p>
+                  <p className="font-medium text-slate-500 ">{t('empId')}</p>
+                  <p className="font-medium text-slate-900 mt-0.5 font-mono">{printTarget.requesterEmployeeId || '—'}</p>
                 </div>
                 <div>
-                  <p className="font-bold text-slate-500 uppercase">{t('department')}</p>
-                  <p className="font-bold text-slate-900 mt-0.5">{printTarget.requesterDepartment || '—'}</p>
+                  <p className="font-medium text-slate-500 ">{t('department')}</p>
+                  <p className="font-medium text-slate-900 mt-0.5">{printTarget.requesterDepartment || '—'}</p>
                 </div>
                 <div>
-                  <p className="font-bold text-slate-500 uppercase">{t('projectSite')}</p>
-                  <p className="font-bold text-slate-900 mt-0.5">{printTarget.projectName || '—'}</p>
+                  <p className="font-medium text-slate-500 ">{t('projectSite')}</p>
+                  <p className="font-medium text-slate-900 mt-0.5">{printTarget.projectName || '—'}</p>
                 </div>
                 <div>
-                  <p className="font-bold text-slate-500 uppercase">{t('requestDateLabel')}</p>
-                  <p className="font-bold text-slate-900 mt-0.5 tabular-nums" dir="ltr">
+                  <p className="font-medium text-slate-500 ">{t('requestDateLabel')}</p>
+                  <p className="font-medium text-slate-900 mt-0.5 tabular-nums" dir="ltr">
                     {getRequestDisplayDate(printTarget)}
                   </p>
                 </div>
                 {printTarget.category === 'material' ? (
                   <div>
-                    <p className="font-bold text-slate-500 uppercase">{t('deliveryDateLabel')}</p>
-                    <p className="font-bold text-slate-900 mt-0.5 tabular-nums" dir="ltr">
+                    <p className="font-medium text-slate-500 ">{t('deliveryDateLabel')}</p>
+                    <p className="font-medium text-slate-900 mt-0.5 tabular-nums" dir="ltr">
                       {printTarget.neededByDate || '—'}
                     </p>
                   </div>
                 ) : (
                   <div>
-                    <p className="font-bold text-slate-500 uppercase">{t('requestTypeLabel')}</p>
-                    <p className="font-bold text-slate-900 mt-0.5">
+                    <p className="font-medium text-slate-500 ">{t('requestTypeLabel')}</p>
+                    <p className="font-medium text-slate-900 mt-0.5">
                       {getRequestTypeLabel(printTarget)}
                       {printTarget.leaveCategory ? ` (${printTarget.leaveCategory})` : ''}
                     </p>
@@ -1949,16 +1959,16 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                 )}
                 {printTarget.category === 'employee' && (printTarget.startDate || printTarget.endDate) && (
                   <div>
-                    <p className="font-bold text-slate-500 uppercase">{t('period')}</p>
-                    <p className="font-bold text-slate-900 mt-0.5 tabular-nums" dir="ltr">
+                    <p className="font-medium text-slate-500 ">{t('period')}</p>
+                    <p className="font-medium text-slate-900 mt-0.5 tabular-nums" dir="ltr">
                       {printTarget.startDate || '—'} → {printTarget.endDate || '—'}
                     </p>
                   </div>
                 )}
                 {printTarget.category === 'employee' && typeof printTarget.amount === 'number' && printTarget.amount > 0 && (
                   <div>
-                    <p className="font-bold text-slate-500 uppercase">{t('amountOptionalLabel')}</p>
-                    <p className="font-bold text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
+                    <p className="font-medium text-slate-500 ">{t('amountOptionalLabel')}</p>
+                    <p className="font-medium text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
                       {printTarget.amount.toFixed(2)} {printTarget.currency || 'SAR'}
                     </p>
                   </div>
@@ -1967,7 +1977,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
 
               {printTarget.description && (
                 <div className="mb-5">
-                  <p className="text-xs font-bold text-slate-600 uppercase mb-1">{t('requestDetailsLabel')}</p>
+                  <p className="text-xs font-medium text-slate-600 mb-1">{t('requestDetailsLabel')}</p>
                   <div className="p-3 border border-slate-400 text-xs whitespace-pre-wrap">{printTarget.description}</div>
                 </div>
               )}
@@ -1975,7 +1985,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               {printTarget.category === 'material' && (
                 <>
                   <div className="mb-5">
-                    <p className="text-xs font-black uppercase mb-2">{t('materialItemsTitle')}</p>
+                    <p className="text-xs font-semibold mb-2">{t('materialItemsTitle')}</p>
                     <table className="w-full border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-100">
@@ -1989,8 +1999,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                         {printTarget.items.map((it, idx) => (
                           <tr key={it.id}>
                             <td className="text-center font-mono">{idx + 1}</td>
-                            <td className="font-bold">{it.name}</td>
-                            <td className="text-center font-mono font-bold">{it.quantity}</td>
+                            <td className="font-medium">{it.name}</td>
+                            <td className="text-center font-mono font-medium">{it.quantity}</td>
                             <td>{unitLabel(it.unit)}</td>
                           </tr>
                         ))}
@@ -2001,8 +2011,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                   {canViewMaterialProcurementDetails(printTarget, user) && (
                     <div className="grid grid-cols-2 gap-4 border border-slate-400 p-3 mb-5 text-xs">
                       <div>
-                        <span className="font-bold text-slate-600">{t('quotationsSectionTitle')}: </span>
-                        <span className="font-bold">
+                        <span className="font-medium text-slate-600">{t('quotationsSectionTitle')}: </span>
+                        <span className="font-medium">
                           {printTarget.isSingleSource
                             ? `${t('singleSourceBadge')}${
                                 printTarget.singleSourceReason ? ` (${printTarget.singleSourceReason})` : ''
@@ -2011,8 +2021,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                         </span>
                       </div>
                       <div>
-                        <span className="font-bold text-slate-600">{t('invoiceSectionTitle')}: </span>
-                        <span className="font-bold">
+                        <span className="font-medium text-slate-600">{t('invoiceSectionTitle')}: </span>
+                        <span className="font-medium">
                           {printTarget.invoice
                             ? `${t('invoiceUploadedBadge')} (${printTarget.invoice.name})`
                             : t('awaitingInvoiceBadge')}
@@ -2024,7 +2034,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
               )}
 
               <div className="mb-6">
-                <p className="text-xs font-black uppercase mb-2">{t('approverSignaturesTitle')}</p>
+                <p className="text-xs font-semibold mb-2">{t('approverSignaturesTitle')}</p>
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-100">
@@ -2041,9 +2051,9 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     {printTarget.steps.map((step, idx) => (
                       <tr key={step.id || idx}>
                         <td className="text-center font-mono">{idx + 1}</td>
-                        <td className="font-bold">{step.title}</td>
+                        <td className="font-medium">{step.title}</td>
                         <td>{roleLabel(step.requiredRole)}</td>
-                        <td className="font-bold">{step.actorName || '—'}</td>
+                        <td className="font-medium">{step.actorName || '—'}</td>
                         <td>{getStepStatusLabel(step.status, t)}</td>
                         <td className="font-mono">
                           {step.actedAt ? new Date(step.actedAt).toLocaleString() : '—'}

@@ -28,7 +28,7 @@ const Linkify: React.FC<Props> = ({ text, className }) => {
           href={match[2]}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-brand underline font-bold hover:text-brand-dark break-all"
+          className="text-brand underline font-medium hover:text-brand-dark break-all"
         >
           {match[1]}
         </a>
@@ -41,7 +41,7 @@ const Linkify: React.FC<Props> = ({ text, className }) => {
           href={match[3]}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-brand underline font-bold hover:text-brand-dark break-all"
+          className="text-brand underline font-medium hover:text-brand-dark break-all"
         >
           {match[3]}
         </a>

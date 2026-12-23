@@ -86,16 +86,16 @@ const ReloadPrompt: React.FC = () => {
 
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed safe-toast-bottom start-4 end-4 md:start-auto md:end-8 md:bottom-8 z-[2000] animate-fadeIn no-print">
-      <div className="bg-slate-900 text-white p-5 rounded-[2rem] shadow-2xl border border-white/10 flex items-center justify-between gap-4 max-w-md">
+      <div className="bg-slate-900 text-white p-5 rounded-3xl shadow-2xl border border-white/10 flex items-center justify-between gap-4 max-w-md">
         <div className="flex items-center gap-4 min-w-0">
           <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${needRefresh ? 'bg-brand animate-pulse' : 'bg-emerald-500'}`}>
             <i className={`fa-solid ${needRefresh ? 'fa-cloud-arrow-down' : 'fa-check'} text-sm`}></i>
           </div>
           <div className="text-start min-w-0">
-            <p className="text-xs font-black uppercase tracking-widest leading-none mb-1">
+            <p className="text-xs font-semibold leading-none mb-1">
               {needRefresh ? t('updateAvailableTitle') : t('appReadyTitle')}
             </p>
-            <p className="text-[10px] font-medium text-slate-400">
+            <p className="text-2xs font-medium text-slate-400">
               {needRefresh ? t('updateAvailableDesc') : t('appReadyDesc')}
             </p>
           </div>
@@ -105,14 +105,14 @@ const ReloadPrompt: React.FC = () => {
           {needRefresh && (
             <button
               onClick={() => updateServiceWorker(true)}
-              className="px-4 py-2 bg-brand hover:bg-brand-hover text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg active:scale-95"
+              className="px-4 py-2 bg-brand hover:bg-brand-hover text-white rounded-xl text-2xs font-semibold transition shadow-lg active:scale-95"
             >
               {t('updateNowBtn')}
             </button>
           )}
           <button
             onClick={close}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-2xs font-semibold transition"
           >
             {t('dismissBtn')}
           </button>

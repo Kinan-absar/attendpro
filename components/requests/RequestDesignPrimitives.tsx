@@ -120,10 +120,10 @@ export const StatusIndicator: React.FC<{
       fallbackLabel: t('statusCancelled'),
     },
     pending: {
-      text: 'text-[#142D4E]',
+      text: 'text-brand',
       bg: 'bg-slate-100/90',
       border: 'border-slate-200',
-      dot: 'bg-[#14B8A6]',
+      dot: 'bg-brand-accent',
       icon: 'fa-clock',
       fallbackLabel: t('statusPending'),
     },
@@ -135,18 +135,18 @@ export const StatusIndicator: React.FC<{
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-md border font-semibold whitespace-nowrap shrink-0 ${
-        size === 'md' ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-[11px]'
+        size === 'md' ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-2xs'
       } ${c.bg} ${c.border} ${c.text}`}
     >
       {isLive ? (
         <span
           className={`status-dot-live w-1.5 h-1.5 ${
-            status === 'returned' ? 'text-amber-500' : 'text-[#14B8A6]'
+            status === 'returned' ? 'text-amber-500' : 'text-brand-accent'
           }`}
           aria-hidden="true"
         />
       ) : (
-        <i className={`fa-solid ${c.icon} text-[10px] opacity-85`} aria-hidden="true" />
+        <i className={`fa-solid ${c.icon} text-2xs opacity-85`} aria-hidden="true" />
       )}
       <span>{label || c.fallbackLabel}</span>
     </span>
@@ -157,31 +157,31 @@ export const PriorityLabel: React.FC<{ priority?: RequestPriority }> = ({ priori
   const { t } = useLanguage();
   if (!priority || priority === 'normal') {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 whitespace-nowrap">
-        <i className="fa-solid fa-minus text-[9px] text-slate-400" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1 text-2xs font-medium text-slate-500 whitespace-nowrap">
+        <i className="fa-solid fa-minus text-2xs text-slate-400" aria-hidden="true" />
         <span>{t('priorityNormal')}</span>
       </span>
     );
   }
   if (priority === 'low') {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 whitespace-nowrap">
-        <i className="fa-solid fa-arrow-down text-[9px]" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1 text-2xs font-medium text-slate-400 whitespace-nowrap">
+        <i className="fa-solid fa-arrow-down text-2xs" aria-hidden="true" />
         <span>{t('priorityLow')}</span>
       </span>
     );
   }
   if (priority === 'urgent') {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
-        <i className="fa-solid fa-triangle-exclamation text-[10px]" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1 text-2xs font-semibold text-rose-700 whitespace-nowrap">
+        <i className="fa-solid fa-triangle-exclamation text-2xs" aria-hidden="true" />
         <span>{t('priorityUrgent')}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 whitespace-nowrap">
-      <i className="fa-solid fa-arrow-up text-[9px]" aria-hidden="true" />
+    <span className="inline-flex items-center gap-1 text-2xs font-semibold text-amber-700 whitespace-nowrap">
+      <i className="fa-solid fa-arrow-up text-2xs" aria-hidden="true" />
       <span>{t('priorityHigh')}</span>
     </span>
   );
@@ -197,11 +197,11 @@ export const FormSectionCard: React.FC<{
   <section className="space-y-4">
     <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
       <div className="flex items-start gap-3 min-w-0">
-        <span className="w-6 h-6 rounded-full bg-[#142D4E] text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0 tabular-nums mt-0.5">
+        <span className="w-6 h-6 rounded-full bg-brand text-white text-2xs font-medium inline-flex items-center justify-center shrink-0 tabular-nums mt-0.5">
           {stepNumber}
         </span>
         <div className="min-w-0 text-start">
-          <h3 className="text-sm font-bold text-slate-900 leading-snug">{title}</h3>
+          <h3 className="text-sm font-medium text-slate-900 leading-snug">{title}</h3>
           {subtitle && <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{subtitle}</p>}
         </div>
       </div>
@@ -226,7 +226,7 @@ export const FieldLabel: React.FC<{
         </span>
       )}
     </label>
-    {hint && <span className="text-[11px] text-slate-400 text-end">{hint}</span>}
+    {hint && <span className="text-2xs text-slate-400 text-end">{hint}</span>}
   </div>
 );
 
@@ -492,7 +492,7 @@ export const ApprovalPipelinePreview: React.FC<{
   return (
     <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-slate-600 min-w-0">
       <span className="inline-flex items-center gap-1.5 font-semibold text-brand min-w-0 break-words">
-        <i className="fa-solid fa-route text-[11px] text-brand-accent-text shrink-0" aria-hidden="true" />
+        <i className="fa-solid fa-route text-2xs text-brand-accent-text shrink-0" aria-hidden="true" />
         <span className="break-words">{workflow.name}:</span>
       </span>
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0">
@@ -504,7 +504,7 @@ export const ApprovalPipelinePreview: React.FC<{
             <React.Fragment key={step.id || idx}>
               {idx > 0 && (
                 <i
-                  className={`fa-solid fa-arrow-right text-[9px] text-slate-300 shrink-0 ${isRtl ? 'rotate-180' : ''}`}
+                  className={`fa-solid fa-arrow-right text-2xs text-slate-300 shrink-0 ${isRtl ? 'rotate-180' : ''}`}
                   aria-hidden="true"
                 />
               )}
@@ -553,10 +553,10 @@ export const ApprovalTimeline: React.FC<{
             rowBorder: 'border-rose-200 bg-rose-50/40',
           },
           pending: {
-            circle: 'bg-[#142D4E] text-white ring-[#14B8A6]/25',
+            circle: 'bg-brand text-white ring-brand-accent/25',
             icon: 'fa-clock',
-            badge: 'text-[#142D4E] bg-[#14B8A6]/10 border-[#14B8A6]/40',
-            rowBorder: 'border-[#142D4E]/35 bg-white shadow-xs',
+            badge: 'text-brand bg-brand-accent/10 border-brand-accent/40',
+            rowBorder: 'border-brand/35 bg-white shadow-xs',
           },
           skipped: {
             circle: 'bg-slate-200 text-slate-500 ring-slate-100',
@@ -577,16 +577,16 @@ export const ApprovalTimeline: React.FC<{
           step.status === 'approved' ? 'bg-emerald-300' : step.status === 'pending' ? 'bg-slate-300' : 'bg-slate-200';
 
         return (
-          <li key={step.id || idx} className="relative flex gap-3.5 pb-4 last:pb-0">
+          <li key={step.id || idx} className="tl-step relative flex gap-3.5 pb-4 last:pb-0" style={{ '--i': idx } as React.CSSProperties}>
             {/* Connector Rail */}
             <div className="flex flex-col items-center shrink-0 w-7">
               <span
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold ring-4 shrink-0 z-10 tabular-nums ${cfg.circle}`}
+                className={`w-7 h-7 rounded-full flex items-center justify-center text-2xs font-medium ring-4 shrink-0 z-10 tabular-nums ${cfg.circle}`}
                 aria-hidden="true"
               >
                 {cfg.icon ? <i className={`fa-solid ${cfg.icon}`} /> : idx + 1}
               </span>
-              {!isLast && <span className={`w-0.5 flex-1 mt-1.5 rounded-full ${lineColor}`} aria-hidden="true" />}
+              {!isLast && <span className={`tl-line w-1 flex-1 mt-1.5 rounded-full ${lineColor}`} aria-hidden="true" />}
             </div>
 
             {/* Step Body */}
@@ -594,18 +594,18 @@ export const ApprovalTimeline: React.FC<{
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-xs font-bold text-slate-900">
+                    <p className="text-xs font-medium text-slate-900">
                       <span className="text-slate-400 font-mono me-1 tabular-nums">{idx + 1}.</span>
                       {step.title}
                     </p>
                   </div>
-                  <p className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
-                    <i className={`fa-solid ${getRoleIcon(step.requiredRole)} text-[10px] text-slate-400`} aria-hidden="true" />
+                  <p className="text-2xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+                    <i className={`fa-solid ${getRoleIcon(step.requiredRole)} text-2xs text-slate-400`} aria-hidden="true" />
                     <span className="font-medium text-slate-600">{getRoleDisplayLabel(step.requiredRole, t)}</span>
                     {step.specificUserName && (
                       <>
                         <span className="text-slate-300">·</span>
-                        <span className="text-[#142D4E] font-medium">{step.specificUserName}</span>
+                        <span className="text-brand font-medium">{step.specificUserName}</span>
                       </>
                     )}
                     {step.slaHours && step.status === 'pending' && (
@@ -626,12 +626,12 @@ export const ApprovalTimeline: React.FC<{
                 </div>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold whitespace-nowrap shrink-0 ${cfg.badge}`}
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-2xs font-semibold whitespace-nowrap shrink-0 ${cfg.badge}`}
                 >
                   {(step.status === 'pending' || step.status === 'returned') && (
                     <span
                       className={`status-dot-live w-1.5 h-1.5 ${
-                        step.status === 'returned' ? 'text-amber-500' : 'text-[#14B8A6]'
+                        step.status === 'returned' ? 'text-amber-500' : 'text-brand-accent'
                       }`}
                       aria-hidden="true"
                     />
@@ -643,7 +643,7 @@ export const ApprovalTimeline: React.FC<{
               {(step.actorName || step.note) && (
                 <div className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-1">
                   {step.actorName && (
-                    <p className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                    <p className="text-2xs text-slate-500 flex items-center gap-1.5 flex-wrap">
                       <span className="font-semibold text-slate-700">{step.actorName}</span>
                       {step.actedAt && (
                         <span className="font-mono tabular-nums text-slate-400" dir="ltr">
@@ -765,7 +765,7 @@ export const DecisionConfirmDialog: React.FC<{
             <i className={`fa-solid ${visual.icon} text-sm`} aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
-            <h3 className="text-base font-bold text-slate-900 leading-snug">{visual.title}</h3>
+            <h3 className="text-base font-medium text-slate-900 leading-snug">{visual.title}</h3>
             <p className="text-xs text-slate-500 leading-relaxed">
               <span className="font-mono font-semibold text-slate-700 me-1" dir="ltr">
                 #{state.requestCode}
@@ -773,7 +773,7 @@ export const DecisionConfirmDialog: React.FC<{
               · {state.requestTitle}
             </p>
             {state.stepTitle && (
-              <p className="text-[11px] font-medium text-slate-500">{state.stepTitle}</p>
+              <p className="text-2xs font-medium text-slate-500">{state.stepTitle}</p>
             )}
           </div>
         </div>

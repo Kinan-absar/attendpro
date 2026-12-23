@@ -132,7 +132,7 @@ const AdminLogExport: React.FC = () => {
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 text-start pb-20" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div className="text-start">
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-slate-900 mb-2">{t('consolidatedLogs')}</h1>
+          <h1 className="text-3xl md:text-4xl font-semibold text-slate-900 mb-2">{t('consolidatedLogs')}</h1>
           <p className="text-slate-500 font-medium">{t('exportSubtext')}</p>
         </div>
         
@@ -140,7 +140,7 @@ const AdminLogExport: React.FC = () => {
           type="button"
           onClick={handleExport}
           disabled={exporting}
-          className="h-12 px-8 bg-brand text-white rounded-2xl font-black text-sm shadow-xl shadow-brand/10 hover:bg-brand-hover transition-all inline-flex items-center justify-center gap-3 disabled:opacity-50 shrink-0"
+          className="h-12 px-8 bg-brand text-white rounded-2xl font-semibold text-sm hover:bg-brand-hover transition inline-flex items-center justify-center gap-3 disabled:opacity-50 shrink-0"
         >
           <i className={`fa-solid ${exporting ? 'fa-spinner fa-spin' : 'fa-file-excel'}`}></i>
           <span>{exporting ? t('generatingReport') : t('exportExcelBtn')}</span>
@@ -150,29 +150,29 @@ const AdminLogExport: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Date Filters */}
         <div className="lg:col-span-1 space-y-6">
-          <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-100">
-            <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2">
+          <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-slate-100">
+            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center gap-2">
               <i className="fa-solid fa-calendar-range text-brand-accent-text"></i>
               <span>{t('fromDate')} & {t('toDate')}</span>
             </h3>
             
             <div className="space-y-4">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('fromDate')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-2 ms-1 text-start">{t('fromDate')}</label>
                 <input
                   type="date"
                   value={fromDate}
                   onChange={(e) => setFromDate(e.target.value)}
-                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand/25 transition-all text-start"
+                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-brand/25 transition text-start"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('toDate')}</label>
+                <label className="block text-2xs font-semibold text-slate-400 mb-2 ms-1 text-start">{t('toDate')}</label>
                 <input
                   type="date"
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
-                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand/25 transition-all text-start"
+                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-brand/25 transition text-start"
                 />
               </div>
             </div>
@@ -181,9 +181,9 @@ const AdminLogExport: React.FC = () => {
 
         {/* Employee Selection */}
         <div className="lg:col-span-2">
-          <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-100 h-full flex flex-col">
+          <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-slate-100 h-full flex flex-col">
             <div className="flex items-center justify-between mb-6 gap-2">
-              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+              <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
                 <i className="fa-solid fa-users text-brand-accent-text"></i>
                 <span>{t('selectEmployees')}</span>
               </h3>
@@ -191,14 +191,14 @@ const AdminLogExport: React.FC = () => {
                 <button 
                   type="button"
                   onClick={selectAll}
-                  className="text-[10px] font-black text-brand uppercase tracking-widest hover:bg-brand-soft px-3 py-1.5 rounded-lg transition-all"
+                  className="text-2xs font-semibold text-brand hover:bg-brand-soft px-3 py-1.5 rounded-lg transition"
                 >
                   {t('selectAllBtn')}
                 </button>
                 <button 
                   type="button"
                   onClick={selectNone}
-                  className="text-[10px] font-black text-slate-400 uppercase tracking-widest hover:bg-slate-50 px-3 py-1.5 rounded-lg transition-all"
+                  className="text-2xs font-semibold text-slate-400 hover:bg-slate-50 px-3 py-1.5 rounded-lg transition"
                 >
                   {t('clear')}
                 </button>
@@ -214,7 +214,7 @@ const AdminLogExport: React.FC = () => {
                 {users.map(user => (
                   <label 
                     key={user.id}
-                    className={`flex items-center p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                    className={`flex items-center p-4 rounded-2xl border-2 cursor-pointer transition ${
                       selectedUserIds.includes(user.id) 
                         ? 'border-brand bg-brand-soft/50' 
                         : 'border-slate-100 bg-slate-50/50 hover:border-slate-200'
@@ -226,14 +226,14 @@ const AdminLogExport: React.FC = () => {
                       checked={selectedUserIds.includes(user.id)}
                       onChange={() => toggleUser(user.id)}
                     />
-                    <div className={`w-5 h-5 rounded-lg border-2 flex items-center justify-center me-4 transition-all flex-shrink-0 ${
+                    <div className={`w-5 h-5 rounded-lg border-2 flex items-center justify-center me-4 transition flex-shrink-0 ${
                       selectedUserIds.includes(user.id) ? 'bg-brand border-brand' : 'border-slate-300 bg-white'
                     }`}>
-                      {selectedUserIds.includes(user.id) && <i className="fa-solid fa-check text-[10px] text-white"></i>}
+                      {selectedUserIds.includes(user.id) && <i className="fa-solid fa-check text-2xs text-white"></i>}
                     </div>
                     <div className="flex-1 min-w-0 text-start">
-                      <p className="text-sm font-black text-slate-900 truncate">{user.name}</p>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">ID: {user.employeeId || 'N/A'}</p>
+                      <p className="text-sm font-semibold text-slate-900 truncate">{user.name}</p>
+                      <p className="text-2xs font-medium text-slate-400 tracking-tight">ID: {user.employeeId || 'N/A'}</p>
                     </div>
                   </label>
                 ))}

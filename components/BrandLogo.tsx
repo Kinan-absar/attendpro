@@ -133,7 +133,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     >
       {symbolNode}
       <span
-        className={`font-sans font-bold ${
+        className={`font-logo font-bold ${
           isArabic ? 'tracking-normal' : 'tracking-tight'
         } whitespace-nowrap ${WORDMARK_CLASSES[size]} ${wordmarkColor}`}
       >

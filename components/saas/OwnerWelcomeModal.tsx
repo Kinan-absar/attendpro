@@ -55,16 +55,16 @@ export const OwnerWelcomeModal: React.FC<{
       <div className="bg-white w-full max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col animate-scaleIn">
         <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#14B8A6]/15 text-[#0F766E] text-[11px] font-black">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-accent/15 text-brand-accent-text text-2xs font-semibold">
               <i className="fa-solid fa-sparkles"></i>
               <span>{isAr ? 'مرحباً بك في تيم فلو' : 'Welcome to TeamFlow'}</span>
             </div>
-            <h2 className="text-lg sm:text-xl font-black text-[#142D4E]">
+            <h2 className="text-lg sm:text-xl font-semibold text-brand">
               {isAr ? `مساحة عمل ${companyName} جاهزة` : `${companyName} is ready to launch`}
             </h2>
             <p className="text-xs text-slate-600">
               {isAr ? 'رمز شركتك لمشاركته مع الموظفين: ' : 'Share this Company ID with your employees: '}
-              <strong className="font-mono text-[#142D4E]" dir="ltr">{companyId}</strong>
+              <strong className="font-mono text-brand" dir="ltr">{companyId}</strong>
             </p>
           </div>
 
@@ -74,13 +74,13 @@ export const OwnerWelcomeModal: React.FC<{
                 key={item.to}
                 to={item.to}
                 onClick={onDismiss}
-                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-slate-200 hover:border-[#14B8A6] hover:bg-slate-50 transition-all text-xs font-bold text-slate-800"
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-slate-200 hover:border-brand-accent hover:bg-slate-50 transition text-xs font-medium text-slate-800"
               >
                 <span className="flex items-center gap-3 min-w-0">
-                  <i className={`fa-solid ${item.icon} text-[#0F766E] w-4 text-center shrink-0`}></i>
+                  <i className={`fa-solid ${item.icon} text-brand-accent-text w-4 text-center shrink-0`}></i>
                   <span className="truncate">{item.label}</span>
                 </span>
-                <i className={`fa-solid ${isRtl ? 'fa-chevron-left' : 'fa-chevron-right'} text-[10px] text-slate-400 shrink-0`}></i>
+                <i className={`fa-solid ${isRtl ? 'fa-chevron-left' : 'fa-chevron-right'} text-2xs text-slate-400 shrink-0`}></i>
               </Link>
             ))}
           </div>
@@ -90,7 +90,7 @@ export const OwnerWelcomeModal: React.FC<{
           <button
             type="button"
             onClick={onDismiss}
-            className="w-full sm:w-auto h-11 sm:h-10 px-5 rounded-xl bg-[#142D4E] text-white text-xs font-black hover:bg-[#1e3e69]"
+            className="w-full sm:w-auto h-11 sm:h-10 px-5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover"
           >
             {isAr ? 'متابعة إلى لوحة التحكم' : 'Continue to Dashboard'}
           </button>

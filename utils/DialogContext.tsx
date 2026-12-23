@@ -84,7 +84,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                   }`}></i>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-black text-slate-900 text-base leading-snug">
+                  <h3 className="font-semibold text-slate-900 text-base leading-snug">
                     {dialog.title || (
                       dialog.severity === 'error' ? t('error') :
                       dialog.severity === 'success' ? t('success') :
@@ -103,7 +103,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 <button
                   type="button"
                   onClick={() => dialog.resolve(false)}
-                  className="h-11 sm:h-10 px-4 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200 rounded-xl font-black text-xs text-slate-600 uppercase tracking-wider transition-all"
+                  className="h-11 sm:h-10 px-4 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200 rounded-xl font-semibold text-xs text-slate-600 transition"
                 >
                   {t('cancel')}
                 </button>
@@ -111,7 +111,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               <button
                 type="button"
                 onClick={() => dialog.resolve(true)}
-                className={`${dialog.type === 'confirm' ? '' : 'w-full'} h-11 sm:h-10 px-4 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-sm ${
+                className={`${dialog.type === 'confirm' ? '' : 'w-full'} h-11 sm:h-10 px-4 text-white font-semibold text-xs rounded-xl transition shadow-sm ${
                   dialog.severity === 'error' ? 'bg-rose-600 hover:bg-rose-700' :
                   dialog.severity === 'warning' ? 'bg-amber-500 hover:bg-amber-600' :
                   dialog.severity === 'success' ? 'bg-emerald-600 hover:bg-emerald-700' :

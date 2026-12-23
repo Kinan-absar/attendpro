@@ -1,0 +1,55 @@
+/* Motion for requests: things move only to show where a request is or where it goes next. */
+@keyframes rq-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes rq-fill { from { transform: scaleX(0); } }
+@keyframes rq-pop { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes rq-comet { 0% { transform: translateX(0); opacity: 0; } 12%, 80% { opacity: 1; } 100% { transform: translateX(var(--to)); opacity: 0; } }
+@keyframes rq-ring { from { transform: scale(.6); opacity: .8; } to { transform: scale(2.1); opacity: 0; } }
+@keyframes rq-draw { to { stroke-dashoffset: 0; } }
+@keyframes rq-stamp { 0% { transform: scale(1.9) rotate(-16deg); opacity: 0; } 60% { transform: scale(.94) rotate(-7deg); opacity: 1; } 100% { transform: scale(1) rotate(-7deg); } }
+@keyframes rq-bit { 0% { transform: translate(0, 0) rotate(0) scale(1); opacity: 1; } 100% { transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(.6); opacity: 0; } }
+@keyframes rq-down { from { transform: scaleY(0); } }
+@keyframes rq-fade { from { opacity: 0; } }
+
+.rq-row { animation: rq-in .42s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(min(var(--i), 10) * 45ms); }
+
+/* A route: one dot per signature */
+.rt { --c: #14b8a6; position: relative; display: block; height: 1.1rem; width: 100%; container-type: inline-size; direction: ltr; }
+[dir='rtl'] .rt { transform: scaleX(-1); }
+.rt > .rt-rail, .rt > .rt-fill { position: absolute; top: 50%; left: .55rem; right: .55rem; height: 4px; margin-top: -2px; border-radius: 9px; background: #e8dfd5; }
+.rt > .rt-fill { right: auto; width: calc((100% - 1.1rem) * var(--p)); background: var(--c); transform-origin: left; animation: rq-fill .8s .15s cubic-bezier(.3, .7, .2, 1) backwards; }
+.rt > b { position: absolute; top: 50%; left: calc(.55rem + (100% - 1.1rem) * var(--at)); width: .85rem; height: .85rem; margin: -.425rem 0 0 -.425rem; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 3px #d3c8bc; animation: rq-pop .4s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(.15s + var(--at) * .7s); }
+.rt > b[data-s='approved'] { background: var(--c); box-shadow: none; } .rt > b[data-s='pending'] { box-shadow: inset 0 0 0 4px #ff6b4a; } .rt > b[data-s='rejected'] { background: #be123c; box-shadow: none; } .rt > b[data-s='returned'] { background: #d97706; box-shadow: none; }
+.rt > b[data-s='pending']::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #ff6b4a; opacity: 0; animation: rq-ring 1.3s 1s ease-out 3; }
+.rt > .comet { position: absolute; top: 50%; left: .1rem; width: .9rem; height: .9rem; margin-top: -.45rem; border-radius: 50%; background: radial-gradient(closest-side, #fff, rgb(94 234 212 / .85) 45%, transparent); --to: calc((100cqw - 1.1rem) * var(--p)); opacity: 0; animation: rq-comet 1.1s .9s cubic-bezier(.4, 0, .3, 1) 2; }
+.group:hover .rt > .comet, a:hover .rt > .comet { animation: rq-comet 1.1s cubic-bezier(.4, 0, .3, 1) 1; animation-name: rq-comet-h; }
+@keyframes rq-comet-h { 0% { transform: translateX(0); opacity: 0; } 12%, 80% { opacity: 1; } 100% { transform: translateX(var(--to)); opacity: 0; } }
+
+/* The journey at the top of an open request */
+.journey { background: #0d213b; color: #fff; border-radius: 1.25rem; padding: 1.4rem 1.25rem 1.2rem; }
+.journey ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.journey li { position: relative; text-align: center; padding: 0 .3rem; font-size: .8125rem; line-height: 1.3; }
+.journey li::before { content: ''; position: absolute; top: 1.1rem; inset-inline-start: 50%; width: 100%; height: 4px; background: rgb(255 255 255 / .18); } .journey li:last-child::before { display: none; }
+.journey li[data-done='1']::after { content: ''; position: absolute; top: 1.1rem; inset-inline-start: 50%; width: 100%; height: 4px; background: #14b8a6; transform-origin: left; animation: rq-fill .45s cubic-bezier(.3, .7, .2, 1) backwards; animation-delay: calc(.2s + var(--i) * .32s); } .journey li:last-child::after { display: none; }
+[dir='rtl'] .journey li::after { transform-origin: right; }
+.journey .node { position: relative; z-index: 1; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; margin: 0 auto .6rem; border-radius: 50%; background: #24405f; font-weight: 700; font-size: .875rem; animation: rq-pop .45s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(.12s + var(--i) * .32s); }
+.journey .node[data-s='approved'], .journey .node[data-s='from'] { background: #14b8a6; color: #06231f; } .journey .node[data-s='pending'] { background: #ff6b4a; color: #0d213b; } .journey .node[data-s='rejected'] { background: #e11d48; } .journey .node[data-s='returned'] { background: #f59e0b; color: #0d213b; }
+.journey .node[data-s='pending']::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #ff6b4a; z-index: -1; opacity: 0; animation: rq-ring 1.5s 1.3s ease-out 4; }
+.journey small { display: block; color: #b9c7d6; font-size: .75rem; margin-top: .1rem; }
+
+.tl-line { transform-origin: top; animation: rq-down .5s calc(.25s + var(--i) * .18s) cubic-bezier(.3, .7, .2, 1) backwards; }
+.tl-step { animation: rq-in .4s calc(.12s + var(--i) * .12s) cubic-bezier(.2, .8, .2, 1) backwards; }
+
+/* Signed and sent on */
+.signed { position: fixed; inset: 0; z-index: 320; display: grid; place-items: center; padding: 1.25rem; background: rgb(13 33 59 / .72); animation: rq-fade .18s ease-out; border: 0; width: 100%; text-align: center; cursor: pointer; }
+.signed .card { position: relative; width: min(26rem, 100%); background: #fff; color: #0d213b; border-radius: 2rem; padding: 2.4rem 1.75rem 1.9rem; animation: rq-in .35s cubic-bezier(.2, .8, .2, 1) backwards; }
+.signed .stamp { width: 7.5rem; height: 7.5rem; margin: 0 auto 1.2rem; animation: rq-stamp .5s .12s cubic-bezier(.2, .8, .2, 1) both; }
+.signed .stamp path, .signed .stamp circle { fill: none; stroke: currentColor; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; } .signed .stamp path { stroke-dasharray: 100; stroke-dashoffset: 100; animation: rq-draw .45s .5s cubic-bezier(.3, .7, .2, 1) forwards; }
+.signed h2 { font: 700 2rem/1.1 'Alexandria', 'IBM Plex Sans Arabic', system-ui, sans-serif; letter-spacing: -.03em; } [dir='rtl'] .signed h2, .signed[dir='rtl'] h2 { letter-spacing: 0; line-height: 1.35; }
+.signed p { margin: .6rem 0 1.4rem; font-size: 1.0625rem; line-height: 1.45; color: #415166; }
+.signed .bit { position: absolute; top: 5.6rem; left: 50%; width: .6rem; height: .95rem; border-radius: 2px; animation: rq-bit 1.3s .45s cubic-bezier(.15, .7, .3, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rq-row, .rt *, .rt > b::after, .journey *, .journey li::after, .journey .node::after, .tl-line, .tl-step, .signed, .signed * { animation: none !important; }
+  .rt > .comet, .signed .bit { display: none; } .signed .stamp path { stroke-dashoffset: 0; }
+}
+@media print { .journey, .signed, .rt { display: none !important; } }

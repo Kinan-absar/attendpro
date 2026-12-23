@@ -50,14 +50,14 @@ export const SubscriptionBanner: React.FC<{
           : 'bg-amber-50 border-amber-200 text-amber-900'
       }`}
     >
-      <div className="flex items-center gap-2.5 text-xs font-bold">
+      <div className="flex items-center gap-2.5 text-xs font-medium">
         <i className={`fa-solid ${isCritical ? 'fa-triangle-exclamation text-rose-600' : 'fa-clock text-amber-600'} shrink-0`}></i>
         <span>{text}</span>
       </div>
       {isAdmin && (
         <Link
           to="/admin/billing"
-          className={`px-3.5 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap self-start sm:self-auto ${
+          className={`px-3.5 py-1.5 rounded-xl text-2xs font-semibold whitespace-nowrap self-start sm:self-auto ${
             isCritical ? 'bg-rose-700 text-white hover:bg-rose-800' : 'bg-amber-700 text-white hover:bg-amber-800'
           }`}
         >
