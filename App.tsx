@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import * as ReactRouterDOM from 'react-router-dom';
 import { dataService } from './services/dataService';
 import { saasApi } from './services/saasApi';
@@ -783,39 +784,45 @@ const App: React.FC = () => {
     <HashRouter>
       <OfflineIndicator />
       <ReloadPrompt />
-      {showPwaFirstOpenModal && (
+      {showPwaFirstOpenModal && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[260] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+          className="fixed inset-0 z-[260] bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6 print:hidden animate-backdropIn"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
           dir={isRtl ? 'rtl' : 'ltr'}
         >
-          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4 animate-fadeIn">
-            <div className="flex items-start gap-3 text-start">
-              <div className="w-11 h-11 rounded-2xl bg-brand text-white flex items-center justify-center shrink-0 shadow-sm">
-                <i className="fa-solid fa-bell text-lg"></i>
+          <div className="bg-white w-full max-w-md max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col animate-scaleIn">
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <div className="flex items-start gap-3 text-start">
+                <div className="w-11 h-11 rounded-2xl bg-brand text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <i className="fa-solid fa-bell text-lg"></i>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-base font-black text-slate-900">{t('pwaFirstOpenTitle')}</h3>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">{t('pwaFirstOpenSub')}</p>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-base font-black text-slate-900">{t('pwaFirstOpenTitle')}</h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">{t('pwaFirstOpenSub')}</p>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start min-w-0">
+                  <i className="fa-solid fa-location-dot text-brand text-sm shrink-0"></i>
+                  <span className="text-xs font-bold text-slate-800 truncate">{t('pwaFirstOpenLocation')}</span>
+                </div>
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start min-w-0">
+                  <i className="fa-solid fa-mobile-screen-button text-brand text-sm shrink-0"></i>
+                  <span className="text-xs font-bold text-slate-800 truncate">{t('pwaFirstOpenPush')}</span>
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start">
-                <i className="fa-solid fa-location-dot text-brand text-sm shrink-0"></i>
-                <span className="text-xs font-bold text-slate-800">{t('pwaFirstOpenLocation')}</span>
-              </div>
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-start">
-                <i className="fa-solid fa-mobile-screen-button text-brand text-sm shrink-0"></i>
-                <span className="text-xs font-bold text-slate-800">{t('pwaFirstOpenPush')}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-1">
+            <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={handleDismissPwaPermissions}
                 disabled={pwaPromptBusy}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-50"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-50"
               >
                 {t('pwaFirstOpenLaterBtn')}
               </button>
@@ -823,7 +830,7 @@ const App: React.FC = () => {
                 type="button"
                 onClick={handleAllowPwaPermissions}
                 disabled={pwaPromptBusy}
-                className="px-5 py-2.5 rounded-xl bg-brand text-white text-xs font-bold hover:bg-brand-hover disabled:opacity-50 inline-flex items-center gap-2 shadow-sm"
+                className="h-11 sm:h-10 sm:px-5 rounded-xl bg-brand text-white text-xs font-bold hover:bg-brand-hover disabled:opacity-50 inline-flex items-center justify-center gap-2 shadow-sm"
               >
                 {pwaPromptBusy ? (
                   <i className="fa-solid fa-circle-notch fa-spin"></i>
@@ -834,7 +841,8 @@ const App: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {showOwnerWelcome && user.companyId && (
         <OwnerWelcomeModal

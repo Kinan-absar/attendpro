@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import * as ReactRouterDOM from 'react-router-dom';
 import { dataService } from '../services/dataService';
 import type {
@@ -1312,18 +1313,28 @@ const AdminReports: React.FC = () => {
       </div>
 
       {/* HOLIDAY MODAL */}
-      {showHolidayModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-4 no-print">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden p-6 space-y-5 relative">
+      {showHolidayModal && typeof document !== 'undefined' && createPortal(
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[200] flex items-center justify-center p-3 sm:p-6 no-print animate-backdropIn"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isSavingHoliday && !isDeletingHoliday) setShowHolidayModal(false);
+          }}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 max-w-lg w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col relative animate-scaleIn">
             {holidayToDelete && (
               <div className="absolute inset-0 bg-white/95 z-[210] flex flex-col items-center justify-center p-6 text-center space-y-4">
-                <h3 className="text-lg font-black text-slate-900">{t('deleteOfficialHoliday')}</h3>
+                <h3 className="text-base sm:text-lg font-black text-slate-900">{t('deleteOfficialHoliday')}</h3>
                 <p className="text-xs text-slate-500">{holidayToDelete.name} ({holidayToDelete.date})</p>
-                <div className="flex gap-2">
+                <div className="grid grid-cols-2 gap-2.5 w-full max-w-xs">
                   <button
                     type="button"
                     onClick={() => setHolidayToDelete(null)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                    className="h-11 sm:h-10 px-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
                   >
                     {t('cancel')}
                   </button>
@@ -1331,7 +1342,7 @@ const AdminReports: React.FC = () => {
                     type="button"
                     onClick={handleDeleteHoliday}
                     disabled={isDeletingHoliday}
-                    className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-50"
+                    className="h-11 sm:h-10 px-4 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-50"
                   >
                     {isDeletingHoliday ? '...' : t('delete')}
                   </button>
@@ -1339,61 +1350,64 @@ const AdminReports: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-slate-900">{t('manageHolidaysBtn')}</h3>
-              <button type="button" onClick={() => setShowHolidayModal(false)} className="w-8 h-8 rounded-full hover:bg-slate-100">
+            <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
+              <h3 className="text-base sm:text-lg font-black text-slate-900 truncate">{t('manageHolidaysBtn')}</h3>
+              <button type="button" onClick={() => setShowHolidayModal(false)} className="w-9 h-9 rounded-xl hover:bg-slate-100 flex items-center justify-center shrink-0">
                 <i className="fa-solid fa-xmark text-slate-500"></i>
               </button>
             </div>
 
-            <form onSubmit={handleAddHoliday} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input
-                type="text"
-                placeholder={isRtl ? 'اسم العطلة' : 'Holiday name'}
-                value={newHoliday.name}
-                onChange={e => setNewHoliday(h => ({ ...h, name: e.target.value }))}
-                className="sm:col-span-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
-                required
-              />
-              <input
-                type="date"
-                value={newHoliday.date}
-                onChange={e => setNewHoliday(h => ({ ...h, date: e.target.value }))}
-                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
-                required
-              />
-              <button
-                type="submit"
-                disabled={isSavingHoliday}
-                className="px-4 py-2 bg-brand text-white rounded-xl text-xs font-black hover:bg-brand-hover disabled:opacity-50"
-              >
-                {isSavingHoliday ? '...' : (isRtl ? 'إضافة' : 'Add')}
-              </button>
-            </form>
+            <div className="p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <form onSubmit={handleAddHoliday} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  placeholder={isRtl ? 'اسم العطلة' : 'Holiday name'}
+                  value={newHoliday.name}
+                  onChange={e => setNewHoliday(h => ({ ...h, name: e.target.value }))}
+                  className="min-w-0 w-full h-11 sm:h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                  required
+                />
+                <input
+                  type="date"
+                  value={newHoliday.date}
+                  onChange={e => setNewHoliday(h => ({ ...h, date: e.target.value }))}
+                  className="min-w-0 w-full h-11 sm:h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={isSavingHoliday}
+                  className="h-11 sm:h-10 px-4 bg-brand text-white rounded-xl text-xs font-black hover:bg-brand-hover disabled:opacity-50"
+                >
+                  {isSavingHoliday ? '...' : (isRtl ? 'إضافة' : 'Add')}
+                </button>
+              </form>
 
-            <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
-              {holidays.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-6">{isRtl ? 'لا توجد عطل رسمية مضافة.' : 'No official holidays added.'}</p>
-              ) : (
-                holidays.sort((a, b) => a.date.localeCompare(b.date)).map(h => (
-                  <div key={h.id} className="py-2.5 flex items-center justify-between text-xs">
-                    <div>
-                      <p className="font-bold text-slate-800">{h.name}</p>
-                      <p className="font-mono text-[11px] text-slate-400">{h.date}</p>
+              <div className="max-h-60 overflow-y-auto overscroll-contain divide-y divide-slate-100">
+                {holidays.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-6">{isRtl ? 'لا توجد عطل رسمية مضافة.' : 'No official holidays added.'}</p>
+                ) : (
+                  holidays.sort((a, b) => a.date.localeCompare(b.date)).map(h => (
+                    <div key={h.id} className="py-2.5 flex items-center justify-between text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-800 truncate">{h.name}</p>
+                        <p className="font-mono text-[11px] text-slate-400">{h.date}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setHolidayToDelete(h)}
+                        className="text-rose-500 hover:text-rose-700 px-2.5 py-1.5 shrink-0"
+                      >
+                        <i className="fa-solid fa-trash text-xs"></i>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setHolidayToDelete(h)}
-                      className="text-rose-500 hover:text-rose-700 px-2 py-1"
-                    >
-                      <i className="fa-solid fa-trash text-xs"></i>
-                    </button>
-                  </div>
-                ))
-              )}
+                  ))
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <style>{`
@@ -1405,100 +1419,126 @@ const AdminReports: React.FC = () => {
         }
       `}</style>
 
-      {showReopenModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[210] flex items-center justify-center p-4 no-print">
-          <form onSubmit={confirmReopenPeriod} className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
-            <h3 className="text-lg font-black text-slate-900">
-              {isRtl ? `إعادة فتح الفترة ${activePeriod.periodKey}` : `Reopen Period ${activePeriod.periodKey}`}
-            </h3>
-            <p className="text-xs text-slate-500">
-              {isRtl
-                ? 'أدخل سبب إعادة فتح فترة الرواتب المعتمدة. سيتم تسجيل العملية واسم المستخدم في سجل التدقيق.'
-                : 'Enter a written reason for reopening this finalized payroll period. This action is audited on the server.'}
-            </p>
-            <textarea
-              required
-              minLength={3}
-              rows={3}
-              value={reopenReason}
-              onChange={e => setReopenReason(e.target.value)}
-              placeholder={isRtl ? 'مثال: تصحيح إجازة معتمدة متأخرة' : 'e.g. Late approved leave correction'}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-brand/25"
-            />
-            <div className="flex justify-end gap-2">
+      {showReopenModal && typeof document !== 'undefined' && createPortal(
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[210] flex items-center justify-center p-3 sm:p-6 no-print animate-backdropIn"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isFinalizing) setShowReopenModal(false);
+          }}
+        >
+          <form onSubmit={confirmReopenPeriod} className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <h3 className="text-base sm:text-lg font-black text-slate-900">
+                {isRtl ? `إعادة فتح الفترة ${activePeriod.periodKey}` : `Reopen Period ${activePeriod.periodKey}`}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {isRtl
+                  ? 'أدخل سبب إعادة فتح فترة الرواتب المعتمدة. سيتم تسجيل العملية واسم المستخدم في سجل التدقيق.'
+                  : 'Enter a written reason for reopening this finalized payroll period. This action is audited on the server.'}
+              </p>
+              <textarea
+                required
+                minLength={3}
+                rows={3}
+                value={reopenReason}
+                onChange={e => setReopenReason(e.target.value)}
+                placeholder={isRtl ? 'مثال: تصحيح إجازة معتمدة متأخرة' : 'e.g. Late approved leave correction'}
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-brand/25"
+              />
+            </div>
+            <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowReopenModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
               >
                 {t('cancel')}
               </button>
               <button
                 type="submit"
                 disabled={isFinalizing}
-                className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-black hover:bg-amber-700 disabled:opacity-50"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-amber-600 text-white text-xs font-black hover:bg-amber-700 disabled:opacity-50"
               >
                 {isFinalizing ? '...' : (isRtl ? 'تأكيد إعادة الفتح' : 'Confirm Reopen')}
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {otModalUserId && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[210] flex items-center justify-center p-4 no-print">
-          <form onSubmit={handleSaveOtAdjustment} className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
-            <h3 className="text-lg font-black text-slate-900">
-              {isRtl ? 'تعديل ساعات عمل إضافي معتمد' : 'Authorized Extra OT Adjustment'}
-            </h3>
-            <p className="text-xs text-slate-500">
-              {isRtl
-                ? 'تُستخدم هذه الخانة فقط لاعتماد ساعات إضافية تتجاوز الساعات المسجلة بالحضور مع ذكر السبب.'
-                : 'Use this only for separately authorized overtime hours beyond recorded attendance. A written reason is required.'}
-            </p>
-            <div>
-              <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">
-                {isRtl ? 'ساعات التعديل الإضافي' : 'Extra Overtime Hours'}
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min={0}
-                value={otAdjHoursInput}
-                onChange={e => setOtAdjHoursInput(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-brand/25"
-                placeholder="0"
-              />
+      {otModalUserId && typeof document !== 'undefined' && createPortal(
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[210] flex items-center justify-center p-3 sm:p-6 no-print animate-backdropIn"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOtModalUserId(null);
+          }}
+        >
+          <form onSubmit={handleSaveOtAdjustment} className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <h3 className="text-base sm:text-lg font-black text-slate-900">
+                {isRtl ? 'تعديل ساعات عمل إضافي معتمد' : 'Authorized Extra OT Adjustment'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {isRtl
+                  ? 'تُستخدم هذه الخانة فقط لاعتماد ساعات إضافية تتجاوز الساعات المسجلة بالحضور مع ذكر السبب.'
+                  : 'Use this only for separately authorized overtime hours beyond recorded attendance. A written reason is required.'}
+              </p>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">
+                  {isRtl ? 'ساعات التعديل الإضافي' : 'Extra Overtime Hours'}
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  value={otAdjHoursInput}
+                  onChange={e => setOtAdjHoursInput(e.target.value)}
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-brand/25"
+                  placeholder="0"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">
+                  {isRtl ? 'سبب الاعتماد (مطلوب)' : 'Authorization Reason (required)'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={otAdjReasonInput}
+                  onChange={e => setOtAdjReasonInput(e.target.value)}
+                  placeholder={isRtl ? 'مثال: استدعاء طارئ معتمد من المدير' : 'e.g. Emergency call-in approved by manager'}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-brand/25"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">
-                {isRtl ? 'سبب الاعتماد (مطلوب)' : 'Authorization Reason (required)'}
-              </label>
-              <textarea
-                rows={3}
-                value={otAdjReasonInput}
-                onChange={e => setOtAdjReasonInput(e.target.value)}
-                placeholder={isRtl ? 'مثال: استدعاء طارئ معتمد من المدير' : 'e.g. Emergency call-in approved by manager'}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-brand/25"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
+            <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setOtModalUserId(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
               >
                 {t('cancel')}
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-brand text-white text-xs font-black hover:bg-brand-hover"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-brand text-white text-xs font-black hover:bg-brand-hover"
               >
                 {isRtl ? 'حفظ التعديل' : 'Save Adjustment'}
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {editingUser && (

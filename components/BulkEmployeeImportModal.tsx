@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { dataService } from '../services/dataService';
 import { Project, ShiftSchedule, User } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
@@ -290,14 +291,23 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
     { id: 5, label: t('importStepResults') },
   ];
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[200] flex items-center justify-center p-3 sm:p-6 no-print animate-backdropIn"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+      }}
       dir={isRtl ? 'rtl' : 'ltr'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !importing) onClose();
+      }}
     >
-      <div className="bg-white rounded-3xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-fadeIn">
+      <div className="bg-white rounded-2xl w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(92dvh,calc(100dvh-3rem))] flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-scaleIn">
         {/* Header + 5-Step Progress Indicator */}
-        <div className="p-4 sm:p-6 border-b border-slate-200 bg-slate-50/70 space-y-4 shrink-0">
+        <div className="px-4 py-3.5 sm:p-6 border-b border-slate-200 bg-slate-50/70 space-y-3 sm:space-y-4 shrink-0">
           <div className="flex items-start justify-between gap-4">
             <div className="text-start min-w-0">
               <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
@@ -354,7 +364,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5">
           {parseError && (
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-3 text-start">
               <i className="fa-solid fa-triangle-exclamation text-rose-600 mt-0.5 shrink-0"></i>
@@ -952,7 +962,7 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:p-5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <div className="flex items-center gap-2">
             {step > 1 && step < 5 && (
               <button
@@ -1021,7 +1031,8 @@ const BulkEmployeeImportModal: React.FC<BulkEmployeeImportModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -1293,7 +1293,7 @@ export const buildEmployeeTemplateWorkbook = (context: TemplateWorkbookContext =
     ['Security / الأمان', 'Passwords, admin privileges, and workflow approval permissions cannot be set via Excel import.'],
     [],
     ['Column / العمود', 'Required? / إلزامي؟', 'Accepted Format / الصيغة المقبولة'],
-    ['employeeId / الرقم الوظيفي', 'Yes / نعم', 'Unique company staff ID (preserves leading zeros e.g. 00421)'],
+    ['employeeId / الرقم الوظيفي', 'Yes / نعم', 'Unique company employee ID (preserves leading zeros e.g. 00421)'],
     ['name / الاسم الكامل', 'Yes / نعم', 'Full employee name (English or Arabic)'],
     ['email / البريد الإلكتروني', 'Yes (new) / نعم للجديد', 'Unique work email address used for login'],
     ['mobileNumber / رقم الجوال', 'No / لا', 'Preserve country code and leading zeros e.g. +966501234567 or 0501234567'],

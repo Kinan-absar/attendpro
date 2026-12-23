@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ApprovalRole,
   ApprovalWorkflow,
@@ -316,7 +317,7 @@ export const SlideOverDrawer: React.FC<{
 
   if (!open) return null;
 
-  return (
+  const drawerNode = (
     <div
       className="fixed inset-0 z-[200] flex justify-end items-end sm:items-stretch no-print"
       dir={isRtl ? 'rtl' : 'ltr'}
@@ -325,12 +326,12 @@ export const SlideOverDrawer: React.FC<{
       aria-label={ariaLabel}
     >
       <div
-        className="fixed inset-0 bg-slate-950/35 backdrop-blur-[2px] animate-backdropIn"
+        className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px] animate-backdropIn"
         onClick={onClose}
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${widthClass} bg-white shadow-2xl border-s border-slate-200 flex flex-col max-h-[94vh] sm:max-h-full sm:h-full rounded-t-2xl sm:rounded-none animate-sheetUp sm:animate-drawerIn overflow-hidden`}
+        className={`relative z-10 w-full ${widthClass} bg-white shadow-2xl border-s border-slate-200 flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-full sm:h-full rounded-t-2xl sm:rounded-none animate-sheetUp sm:animate-drawerIn overflow-hidden`}
       >
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
           <span className="w-10 h-1 rounded-full bg-slate-200" aria-hidden="true" />
@@ -352,15 +353,19 @@ export const SlideOverDrawer: React.FC<{
             </button>
           </div>
         </header>
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 text-start">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-5 text-start">
+          {children}
+        </div>
         {footer && (
-          <footer className="px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50/90 shrink-0 safe-bottom-nav">
+          <footer className="px-4 sm:px-6 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-slate-50/95 shrink-0">
             {footer}
           </footer>
         )}
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(drawerNode, document.body) : drawerNode;
 };
 
 export const ModalShell: React.FC<{
@@ -409,10 +414,7 @@ export const ModalShell: React.FC<{
 
   const content = (
     <>
-      <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
-        <span className="w-10 h-1 rounded-full bg-slate-200" aria-hidden="true" />
-      </div>
-      <header className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-white flex items-start justify-between gap-3 shrink-0">
+      <header className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0">
         <div className="min-w-0 flex-1 text-start">
           {title}
           {subtitle && <div className="mt-0.5">{subtitle}</div>}
@@ -426,27 +428,33 @@ export const ModalShell: React.FC<{
           <i className="fa-solid fa-xmark text-lg" />
         </button>
       </header>
-      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 text-start">{children}</div>
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 sm:py-5 text-start">
+        {children}
+      </div>
       {footer && (
-        <footer className="px-4 sm:px-6 py-3.5 bg-slate-50/90 border-t border-slate-200 shrink-0 safe-bottom-nav">
+        <footer className="px-4 sm:px-6 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-slate-50/95 border-t border-slate-200 shrink-0">
           {footer}
         </footer>
       )}
     </>
   );
 
-  const shellClass = `relative z-10 bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl w-full ${maxWidthClass} max-h-[93vh] sm:max-h-[90vh] overflow-hidden flex flex-col animate-sheetUp sm:animate-scaleIn`;
+  const shellClass = `relative z-10 bg-white rounded-2xl border border-slate-200 shadow-2xl w-full ${maxWidthClass} max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn`;
 
-  return (
+  const modalNode = (
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-end sm:items-center justify-center p-0 sm:p-4 no-print`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-3 sm:p-6 no-print`}
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+      }}
       dir={isRtl ? 'rtl' : 'ltr'}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
     >
       <div
-        className="fixed inset-0 bg-slate-950/35 backdrop-blur-[2px] animate-backdropIn"
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] animate-backdropIn"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -459,6 +467,8 @@ export const ModalShell: React.FC<{
       )}
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 };
 
 export const ApprovalPipelinePreview: React.FC<{
@@ -480,12 +490,12 @@ export const ApprovalPipelinePreview: React.FC<{
   const orderedSteps = [...(workflow.steps || [])].sort((a, b) => a.stepOrder - b.stepOrder);
 
   return (
-    <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-slate-600">
-      <span className="inline-flex items-center gap-1.5 font-semibold text-brand shrink-0">
-        <i className="fa-solid fa-route text-[11px] text-brand-accent-text" aria-hidden="true" />
-        <span>{workflow.name}:</span>
+    <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-slate-600 min-w-0">
+      <span className="inline-flex items-center gap-1.5 font-semibold text-brand min-w-0 break-words">
+        <i className="fa-solid fa-route text-[11px] text-brand-accent-text shrink-0" aria-hidden="true" />
+        <span className="break-words">{workflow.name}:</span>
       </span>
-      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0">
         {orderedSteps.map((step, idx) => {
           const assignee =
             step.specificUserName ||
@@ -494,11 +504,11 @@ export const ApprovalPipelinePreview: React.FC<{
             <React.Fragment key={step.id || idx}>
               {idx > 0 && (
                 <i
-                  className={`fa-solid fa-arrow-right text-[9px] text-slate-300 ${isRtl ? 'rotate-180' : ''}`}
+                  className={`fa-solid fa-arrow-right text-[9px] text-slate-300 shrink-0 ${isRtl ? 'rotate-180' : ''}`}
                   aria-hidden="true"
                 />
               )}
-              <span className="text-slate-700 font-medium whitespace-nowrap">
+              <span className="text-slate-700 font-medium break-words">
                 {getRoleDisplayLabel(step.requiredRole, t)}
                 {assignee ? ` (${assignee})` : ''}
               </span>
@@ -735,19 +745,19 @@ export const DecisionConfirmDialog: React.FC<{
           btnLabel: t('rejectRequestBtn'),
         };
 
-  return (
+  const dialogNode = (
     <div
-      className="fixed inset-0 z-[260] flex items-center justify-center p-4 no-print"
+      className="fixed inset-0 z-[260] flex items-center justify-center p-3 sm:p-6 no-print"
       dir={isRtl ? 'rtl' : 'ltr'}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px] animate-backdropIn"
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] animate-backdropIn"
         onClick={busy ? undefined : onCancel}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4 animate-scaleIn text-start">
+      <div className="relative z-10 w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4 animate-scaleIn text-start">
         <div className="flex items-start gap-3.5">
           <div
             className={`w-10 h-10 rounded-xl border inline-flex items-center justify-center shrink-0 ${visual.iconBg}`}
@@ -795,7 +805,7 @@ export const DecisionConfirmDialog: React.FC<{
           {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-2">
+        <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 pt-2">
           <button
             type="button"
             disabled={busy}
@@ -808,7 +818,7 @@ export const DecisionConfirmDialog: React.FC<{
             type="button"
             disabled={busy}
             onClick={handleConfirm}
-            className={`h-10 px-5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 transition-colors disabled:opacity-50 ${visual.btnCls}`}
+            className={`h-10 px-5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 ${visual.btnCls}`}
           >
             {busy ? (
               <i className="fa-solid fa-circle-notch fa-spin text-xs" aria-hidden="true" />
@@ -821,4 +831,6 @@ export const DecisionConfirmDialog: React.FC<{
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
 };

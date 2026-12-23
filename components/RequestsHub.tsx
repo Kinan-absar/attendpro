@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { dataService } from '../services/dataService';
 import {
@@ -1806,61 +1807,64 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       />
 
       {/* IN-APP FILE PREVIEW MODAL (NO window.open) */}
-      {previewFile && (
-        <div
-          className="fixed inset-0 z-[300] flex items-center justify-center p-4 no-print"
-          dir={isRtl ? 'rtl' : 'ltr'}
-          role="dialog"
-          aria-modal="true"
-        >
+      {previewFile &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px] animate-backdropIn"
-            onClick={closeFilePreview}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col animate-scaleIn">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
-              <div className="min-w-0 text-start">
-                <p className="text-[11px] font-medium text-slate-400">{previewFile.title}</p>
-                <h3 className="text-sm font-bold text-slate-900 truncate">{previewFile.fileName}</h3>
+            className="fixed inset-0 z-[300] flex items-center justify-center p-3 sm:p-6 no-print"
+            dir={isRtl ? 'rtl' : 'ltr'}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div
+              className="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px] animate-backdropIn"
+              onClick={closeFilePreview}
+              aria-hidden="true"
+            />
+            <div className="relative z-10 bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0 text-start">
+                  <p className="text-[11px] font-medium text-slate-400">{previewFile.title}</p>
+                  <h3 className="text-sm font-bold text-slate-900 truncate">{previewFile.fileName}</h3>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={previewFile.dataUrl}
+                    download={previewFile.fileName}
+                    className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${BRAND_PRIMARY_BTN}`}
+                  >
+                    <i className="fa-solid fa-download text-[11px]" aria-hidden="true" />
+                    <span className="hidden sm:inline">{t('downloadBtn')}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={closeFilePreview}
+                    aria-label={t('closeBtn')}
+                    className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"
+                  >
+                    <i className="fa-solid fa-xmark text-lg" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={previewFile.dataUrl}
-                  download={previewFile.fileName}
-                  className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${BRAND_PRIMARY_BTN}`}
-                >
-                  <i className="fa-solid fa-download text-[11px]" aria-hidden="true" />
-                  <span>{t('downloadBtn')}</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={closeFilePreview}
-                  aria-label={t('closeBtn')}
-                  className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"
-                >
-                  <i className="fa-solid fa-xmark text-lg" aria-hidden="true" />
-                </button>
+              <div className="p-3 sm:p-4 bg-slate-100 flex-1 min-h-0 overflow-auto overscroll-contain flex items-center justify-center">
+                {previewFile.mimeType.toLowerCase().startsWith('image/') ? (
+                  <img
+                    src={previewFile.dataUrl}
+                    alt={previewFile.fileName}
+                    className="max-w-full max-h-[72dvh] object-contain rounded-xl shadow"
+                  />
+                ) : (
+                  <iframe
+                    src={previewFile.blobUrl || previewFile.dataUrl}
+                    title={previewFile.fileName}
+                    className="w-full h-[68dvh] rounded-xl bg-white border border-slate-200"
+                  />
+                )}
               </div>
             </div>
-            <div className="p-4 bg-slate-100 flex-1 overflow-auto flex items-center justify-center min-h-[60vh]">
-              {previewFile.mimeType.toLowerCase().startsWith('image/') ? (
-                <img
-                  src={previewFile.dataUrl}
-                  alt={previewFile.fileName}
-                  className="max-w-full max-h-[72vh] object-contain rounded-xl shadow"
-                />
-              ) : (
-                <iframe
-                  src={previewFile.blobUrl || previewFile.dataUrl}
-                  title={previewFile.fileName}
-                  className="w-full h-[70vh] rounded-xl bg-white border border-slate-200"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* OFFICIAL APPROVED REQUEST PRINT FORM (ONLY VISIBLE IN @media print) */}
       {printTarget &&

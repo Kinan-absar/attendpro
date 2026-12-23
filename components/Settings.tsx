@@ -499,23 +499,17 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
                     className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('bankCodeLabel')}</label>
-                  <select
+                  <input
+                    type="text"
+                    dir="ltr"
+                    maxLength={20}
                     value={bankCode}
                     onChange={(e) => setBankCode(e.target.value)}
-                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none cursor-pointer focus:ring-2 focus:ring-emerald-500 transition-all text-slate-700"
-                  >
-                    <option value="">{t('selectBank')}</option>
-                    <option value="RJHI">Al Rajhi Bank (RJHI)</option>
-                    <option value="SNB">Saudi National Bank (SNB)</option>
-                    <option value="INMA">Alinma Bank (INMA)</option>
-                    <option value="RIBL">Riyad Bank (RIBL)</option>
-                    <option value="ALBI">Bank Albilad (ALBI)</option>
-                    <option value="ANB">Arab National Bank (ANB)</option>
-                    <option value="BSF">Banque Saudi Fransi (BSF)</option>
-                    <option value="SAB">SAB / Alawwal (SAB)</option>
-                  </select>
+                    placeholder="e.g. RJHI, SNB, HSBC"
+                    className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-slate-700 text-start"
+                  />
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('ibanLabel')}</label>

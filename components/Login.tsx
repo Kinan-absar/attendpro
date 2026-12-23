@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { dataService } from '../services/dataService';
 import { User } from '../types';
@@ -352,33 +353,44 @@ const Login: React.FC<Props> = ({ onLogin }) => {
         </p>
       </div>
 
-      {showFixModal && (
-        <div className="fixed inset-0 bg-slate-900/90 backdrop-blur-xl z-[500] flex items-center justify-center p-6" dir={isRtl ? 'rtl' : 'ltr'}>
-          <div className="bg-white rounded-[2.5rem] shadow-2xl max-w-2xl w-full overflow-hidden animate-fadeIn">
-            <div className="bg-rose-600 p-8 text-white flex justify-between items-center">
-              <div className="text-start">
-                <h2 className="text-xl font-black flex items-center gap-3">
-                  <i className="fa-solid fa-shield-halved"></i>
-                  {t('permissionFixTitle')}
+      {showFixModal && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 bg-slate-950/75 backdrop-blur-md z-[500] flex items-center justify-center p-3 sm:p-6 animate-backdropIn"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+          dir={isRtl ? 'rtl' : 'ltr'}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowFixModal(false);
+          }}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
+            <div className="bg-rose-600 px-4 py-3.5 sm:px-6 sm:py-5 text-white flex justify-between items-center gap-3 shrink-0">
+              <div className="text-start min-w-0">
+                <h2 className="text-base sm:text-xl font-black flex items-center gap-2.5 truncate">
+                  <i className="fa-solid fa-shield-halved shrink-0"></i>
+                  <span className="truncate">{t('permissionFixTitle')}</span>
                 </h2>
-                <p className="text-xs text-rose-100 uppercase tracking-widest font-bold mt-1">{t('databaseAccessSub')}</p>
+                <p className="text-[10px] sm:text-xs text-rose-100 uppercase tracking-widest font-bold mt-1 truncate">{t('databaseAccessSub')}</p>
               </div>
-              <button onClick={() => setShowFixModal(false)} className="text-rose-200 hover:text-white transition-colors">
-                <i className="fa-solid fa-circle-xmark text-2xl"></i>
+              <button type="button" onClick={() => setShowFixModal(false)} className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors">
+                <i className="fa-solid fa-xmark text-base"></i>
               </button>
             </div>
-            <div className="p-8 space-y-6">
-              <pre className="bg-slate-50 p-6 rounded-2xl border border-slate-200 text-[10px] font-mono text-slate-600 overflow-x-auto select-all max-h-[250px] leading-relaxed text-left" dir="ltr">
+            <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <pre className="bg-slate-50 p-4 sm:p-5 rounded-xl border border-slate-200 text-[10px] font-mono text-slate-600 overflow-x-auto select-all max-h-[320px] leading-relaxed text-left" dir="ltr">
                 {dataService.getRecommendedRules()}
               </pre>
-              <div className="flex justify-end pt-4 border-t border-slate-100">
-                <button onClick={() => setShowFixModal(false)} className="px-8 py-3 bg-brand text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-brand-hover transition-colors shadow-sm">
-                  {t('publishedRulesBtn')}
-                </button>
-              </div>
+            </div>
+            <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 flex justify-end shrink-0">
+              <button type="button" onClick={() => setShowFixModal(false)} className="w-full sm:w-auto h-11 sm:h-10 px-6 bg-brand text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-brand-hover transition-colors shadow-sm">
+                {t('publishedRulesBtn')}
+              </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

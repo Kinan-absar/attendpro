@@ -94,7 +94,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
   onDescriptionChange,
   submitting,
 }) => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const [showOptional, setShowOptional] = useState(false);
 
   const resolvedProjectId =
@@ -129,10 +129,10 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
       onSubmit={onSubmit}
       maxWidthClass="max-w-3xl"
       ariaLabel={t('newMaterialRequestBtn')}
-      title={<h2 className="text-base font-bold text-slate-900">{t('newMaterialRequestBtn')}</h2>}
+      title={<h2 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">{t('newMaterialRequestBtn')}</h2>}
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="hidden sm:flex items-center gap-2.5 text-xs text-slate-500 tabular-nums">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center justify-center sm:justify-start gap-2.5 text-xs text-slate-500 tabular-nums">
             <span>
               <strong className="text-slate-900">{namedItemCount}</strong> {t('itemsCountLabel')}
             </span>
@@ -141,18 +141,18 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
               {t('qtyLabel')}: <strong className="text-slate-900 font-mono">{totalQty}</strong>
             </span>
           </div>
-          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
-              className={`h-9 px-4 rounded-lg text-xs font-semibold ${BRAND_SECONDARY_BTN}`}
+              className={`h-10 sm:h-9 px-4 rounded-lg text-xs font-semibold ${BRAND_SECONDARY_BTN}`}
             >
               {t('cancel')}
             </button>
             <button
               type="submit"
               disabled={submitting || activeMatWorkflows.length === 0 || selectableProjects.length === 0}
-              className={`h-9 px-5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_PRIMARY_BTN}`}
+              className={`h-10 sm:h-9 px-5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 ${BRAND_PRIMARY_BTN}`}
             >
               {submitting && <i className="fa-solid fa-circle-notch fa-spin text-xs" aria-hidden="true" />}
               <span>{submitting ? t('loading') : t('submitRequestBtn')}</span>
@@ -164,20 +164,20 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
       <div className="space-y-5">
         {/* ESSENTIAL FIELDS */}
         <div className="space-y-3.5">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
             {selectableProjects.length === 0 ? (
-              <div className="md:col-span-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+              <div className="sm:col-span-2 md:col-span-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
                 {user.role === 'admin' ? t('noCompanyProjectsError') : t('noAssignedProjectsError')}
               </div>
             ) : selectableProjects.length === 1 ? (
-              <div>
+              <div className="min-w-0 sm:col-span-2 md:col-span-1">
                 <FieldLabel required>{t('projectRequiredLabel')}</FieldLabel>
-                <div className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 flex items-center">
+                <div className="h-11 sm:h-10 px-3 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 flex items-center min-w-0">
                   <span className="truncate">{selectableProjects[0].name}</span>
                 </div>
               </div>
             ) : (
-              <div>
+              <div className="min-w-0 sm:col-span-2 md:col-span-1">
                 <FieldLabel htmlFor="mat-project" required>
                   {t('projectRequiredLabel')}
                 </FieldLabel>
@@ -186,7 +186,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                   required
                   value={matProjectId}
                   onChange={(e) => onProjectChange(e.target.value)}
-                  className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium cursor-pointer`}
+                  className={`${BRAND_INPUT_CLS} h-11 sm:h-10 px-3 font-medium cursor-pointer min-w-0`}
                 >
                   {selectableProjects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -197,7 +197,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
               </div>
             )}
 
-            <div>
+            <div className="min-w-0">
               <FieldLabel htmlFor="mat-req-date" required>
                 {t('requestDateLabel')}
               </FieldLabel>
@@ -207,11 +207,11 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                 required
                 value={matRequestDate}
                 onChange={(e) => onRequestDateChange(e.target.value)}
-                className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium tabular-nums`}
+                className={`${BRAND_INPUT_CLS} h-11 sm:h-10 px-3 font-medium tabular-nums min-w-0`}
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <FieldLabel htmlFor="mat-del-date" required>
                 {t('deliveryDateLabel')}
               </FieldLabel>
@@ -222,12 +222,12 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                 min={minDeliveryDate}
                 value={matDeliveryDate}
                 onChange={(e) => onDeliveryDateChange(e.target.value)}
-                className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium tabular-nums`}
+                className={`${BRAND_INPUT_CLS} h-11 sm:h-10 px-3 font-medium tabular-nums min-w-0`}
               />
             </div>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <FieldLabel htmlFor="mat-title" required>
               {t('requestTitleLabel')}
             </FieldLabel>
@@ -238,7 +238,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
               value={matTitle}
               onChange={(e) => onTitleChange(e.target.value)}
               placeholder={t('matTitlePlaceholder')}
-              className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium`}
+              className={`${BRAND_INPUT_CLS} h-11 sm:h-10 px-3 font-medium`}
             />
           </div>
         </div>
@@ -262,17 +262,20 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
           </div>
 
           {/* Mobile Rows (< md) */}
-          <div className="md:hidden space-y-2">
+          <div className="md:hidden space-y-2.5">
             {matItems.map((item, idx) => (
-              <div key={item.id} className="p-3 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">
+              <div key={item.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono text-slate-400 tabular-nums">#{idx + 1}</span>
+                  <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                    {t('itemLabel')} #{idx + 1}
+                  </span>
                   <button
                     type="button"
                     disabled={matItems.length <= 1}
                     onClick={() => onRemoveRow(idx, 0)}
-                    className="h-6 px-1.5 rounded text-slate-400 hover:text-rose-600 disabled:opacity-25 text-xs"
+                    className="w-8 h-8 -me-1 -my-1 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-25 text-xs transition-colors"
                     title={t('delete')}
+                    aria-label={t('delete')}
                   >
                     <i className="fa-solid fa-trash-can" aria-hidden="true" />
                   </button>
@@ -282,53 +285,73 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                   value={item.name}
                   onChange={(e) => onUpdateItem(idx, { name: e.target.value })}
                   placeholder={t('itemNamePlaceholder')}
-                  className={`${BRAND_INPUT_CLS} h-9 px-3 text-sm`}
+                  className={`${BRAND_INPUT_CLS} h-10 px-3 text-sm`}
+                  aria-label={t('itemLabel')}
                 />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={1}
-                    step="any"
-                    value={item.quantity === 0 ? '' : item.quantity}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onBlur={(e) => {
-                      const val = Number(e.target.value);
-                      if (!Number.isFinite(val) || val <= 0) onUpdateItem(idx, { quantity: 1 });
-                    }}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      onUpdateItem(idx, { quantity: raw === '' ? 0 : Number(raw) });
-                    }}
-                    className={`${BRAND_INPUT_CLS} h-9 px-2 font-mono font-semibold text-center tabular-nums text-sm`}
-                    aria-label={t('qtyLabel')}
-                  />
-                  <select
-                    value={item.unit}
-                    onChange={(e) => onUpdateItem(idx, { unit: e.target.value })}
-                    className={`${BRAND_INPUT_CLS} h-9 px-2 text-sm cursor-pointer`}
-                    aria-label={t('unitLabelCol')}
-                  >
-                    {EXPANDED_MATERIAL_UNITS.map((u) => (
-                      <option key={u.value} value={u.value}>
-                        {t(u.labelKey) || u.fallback}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="min-w-0">
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      {t('qtyLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={1}
+                      step="any"
+                      value={item.quantity === 0 ? '' : item.quantity}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onBlur={(e) => {
+                        const val = Number(e.target.value);
+                        if (!Number.isFinite(val) || val <= 0) onUpdateItem(idx, { quantity: 1 });
+                      }}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        onUpdateItem(idx, { quantity: raw === '' ? 0 : Number(raw) });
+                      }}
+                      className={`${BRAND_INPUT_CLS} h-10 px-2.5 font-mono font-semibold text-center tabular-nums text-sm min-w-0`}
+                      aria-label={t('qtyLabel')}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      {t('unitLabelCol')}
+                    </label>
+                    <select
+                      value={item.unit}
+                      onChange={(e) => onUpdateItem(idx, { unit: e.target.value })}
+                      className={`${BRAND_INPUT_CLS} h-10 px-2.5 text-sm cursor-pointer min-w-0`}
+                      aria-label={t('unitLabelCol')}
+                    >
+                      {EXPANDED_MATERIAL_UNITS.map((u) => (
+                        <option key={u.value} value={u.value}>
+                          {t(u.labelKey) || u.fallback}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
             ))}
+            <button
+              type="button"
+              disabled={matItems.length >= MAX_MATERIAL_ITEMS}
+              onClick={() => onAppendRow(0)}
+              className="w-full h-10 rounded-xl border border-dashed border-slate-300 text-xs font-semibold text-brand-accent-text hover:bg-brand-accent-soft/60 hover:border-brand-accent disabled:opacity-40 inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+              <span>{t('addLineItemBtn')}</span>
+            </button>
           </div>
 
           {/* Desktop Compact Grid (>= md) — preserves full Excel keyboard navigation */}
-          <div className="hidden md:block border border-slate-200 rounded-lg overflow-hidden bg-white">
+          <div className="hidden md:block border border-slate-200 rounded-lg overflow-x-auto bg-white">
             <table className="w-full border-collapse text-start">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
                   <th className="w-9 px-2 py-2 text-center border-e border-slate-200/70">#</th>
                   <th className="px-3 py-2 text-start border-e border-slate-200/70">{t('itemLabel')}</th>
                   <th className="w-24 px-2 py-2 text-center border-e border-slate-200/70">{t('qtyLabel')}</th>
-                  <th className="w-36 px-2 py-2 text-start border-e border-slate-200/70">{t('unitLabelCol')}</th>
+                  <th className="w-40 px-2 py-2 text-start border-e border-slate-200/70">{t('unitLabelCol')}</th>
                   <th className="w-9 px-1 py-2 text-center" />
                 </tr>
               </thead>
@@ -419,7 +442,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
           >
             <i
               className={`fa-solid fa-chevron-right text-[10px] transition-transform ${
-                optionalVisible ? 'rotate-90' : ''
+                optionalVisible ? 'rotate-90' : isRtl ? 'rotate-180' : ''
               }`}
               aria-hidden="true"
             />

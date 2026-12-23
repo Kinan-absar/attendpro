@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLanguage } from '../../utils/LanguageContext';
 import { useDialog } from '../../utils/DialogContext';
 import { saasApi, type PlatformOverviewResponse } from '../../services/saasApi';
@@ -391,19 +392,30 @@ export const PlatformOwnerDashboard: React.FC = () => {
       )}
 
       {/* Manual Entitlement Modal */}
-      {editingCompany && (
-        <div className="fixed inset-0 z-[220] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4">
-            <h3 className="text-base font-black text-[#142D4E]">
-              Manual Entitlement: {editingCompany.companyName} ({editingCompany.companyId})
-            </h3>
-            <div className="space-y-3 text-xs">
+      {editingCompany && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[220] bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6 animate-backdropIn"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && busyId !== editingCompany.companyId) setEditingCompany(null);
+          }}
+        >
+          <div className="bg-white w-full max-w-md max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col animate-scaleIn">
+            <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
+              <h3 className="text-base font-black text-[#142D4E] break-words">
+                Manual Entitlement: {editingCompany.companyName} ({editingCompany.companyId})
+              </h3>
+            </div>
+            <div className="p-4 sm:p-6 space-y-3.5 text-xs overflow-y-auto overscroll-contain flex-1 min-h-0">
               <label className="block">
                 <span className="font-bold text-slate-600">Status</span>
                 <select
                   value={editingCompany.status}
                   onChange={(e) => setEditingCompany({ ...editingCompany, status: e.target.value as SubscriptionStatus })}
-                  className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200"
+                  className="mt-1 w-full h-11 sm:h-10 px-3 rounded-xl border border-slate-200 bg-slate-50"
                 >
                   {['internal', 'active', 'grace_period', 'past_due', 'suspended', 'cancelled', 'expired', 'pending'].map((s) => (
                     <option key={s} value={s}>{s}</option>
@@ -415,7 +427,7 @@ export const PlatformOwnerDashboard: React.FC = () => {
                 <select
                   value={editingCompany.planId}
                   onChange={(e) => setEditingCompany({ ...editingCompany, planId: e.target.value as PlanId | 'internal' })}
-                  className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200"
+                  className="mt-1 w-full h-11 sm:h-10 px-3 rounded-xl border border-slate-200 bg-slate-50"
                 >
                   {['internal', 'free', 'starter', 'basic', 'standard', 'pro', 'business', 'growth'].map((p) => (
                     <option key={p} value={p}>{p === 'growth' ? 'growth (legacy)' : p}</option>
@@ -429,10 +441,10 @@ export const PlatformOwnerDashboard: React.FC = () => {
                   min={1}
                   value={editingCompany.maxActiveUsers}
                   onChange={(e) => setEditingCompany({ ...editingCompany, maxActiveUsers: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200"
+                  className="mt-1 w-full h-11 sm:h-10 px-3 rounded-xl border border-slate-200 bg-slate-50"
                 />
               </label>
-              <label className="flex items-center gap-2 font-bold text-slate-700">
+              <label className="flex items-center gap-2 font-bold text-slate-700 py-1">
                 <input
                   type="checkbox"
                   checked={editingCompany.isInternal}
@@ -447,15 +459,15 @@ export const PlatformOwnerDashboard: React.FC = () => {
                   value={editingCompany.notes}
                   onChange={(e) => setEditingCompany({ ...editingCompany, notes: e.target.value })}
                   placeholder="Reason for manual update"
-                  className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200"
+                  className="mt-1 w-full h-11 sm:h-10 px-3 rounded-xl border border-slate-200 bg-slate-50"
                 />
               </label>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setEditingCompany(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
               >
                 Cancel
               </button>
@@ -463,13 +475,14 @@ export const PlatformOwnerDashboard: React.FC = () => {
                 type="button"
                 disabled={busyId === editingCompany.companyId}
                 onClick={handleSaveEntitlement}
-                className="px-4 py-2 rounded-xl bg-[#142D4E] text-white text-xs font-black"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl bg-[#142D4E] text-white text-xs font-black disabled:opacity-50"
               >
                 Save Audited Change
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

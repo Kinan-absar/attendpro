@@ -1,5 +1,5 @@
-
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { AttendanceRecord, User, ShiftSchedule } from '../types';
 import { dataService } from '../services/dataService';
 import { formatMinutesToHHMM, calculateEffectiveMinutes } from '../utils/format';
@@ -262,23 +262,53 @@ const History: React.FC<Props> = ({ history, user, onRefresh }) => {
         <div className="flex-1 border-t border-slate-900 pt-3"><p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-8">{t('hrSeal')}</p></div>
       </div>
 
-      {editingRecord && (
-        <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
-            <div className="bg-brand p-8 text-white flex justify-between items-center">
-              <div className="text-start"><h2 className="text-xl font-black">{t('correctShiftData')}</h2><p className="text-[10px] font-black uppercase opacity-70">{t('adminAuditOverride')}</p></div>
-              <button onClick={() => setEditingRecord(null)} className="text-white/60 hover:text-white"><i className="fa-solid fa-circle-xmark text-2xl"></i></button>
+      {editingRecord && typeof document !== 'undefined' && createPortal(
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[200] flex items-center justify-center p-3 sm:p-6 no-print animate-backdropIn"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving) setEditingRecord(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 w-full max-w-md max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
+            <div className="bg-brand px-4 py-3.5 sm:px-6 sm:py-5 text-white flex justify-between items-center gap-3 shrink-0">
+              <div className="text-start min-w-0">
+                <h2 className="text-base sm:text-xl font-black truncate">{t('correctShiftData')}</h2>
+                <p className="text-[10px] font-black uppercase opacity-75 truncate">{t('adminAuditOverride')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRecord(null)}
+                disabled={saving}
+                aria-label={t('cancel')}
+                className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white/90 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+              >
+                <i className="fa-solid fa-xmark text-base"></i>
+              </button>
             </div>
-            <form onSubmit={handleUpdate} className="p-8 space-y-6">
-              <div><label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('checkInCol')}</label><input name="checkIn" type="datetime-local" defaultValue={formatDateForInput(new Date(editingRecord.checkIn))} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold" /></div>
-              <div><label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ms-1 text-start">{t('checkOutCol')}</label><input name="checkOut" type="datetime-local" defaultValue={editingRecord.checkOut ? formatDateForInput(new Date(editingRecord.checkOut)) : ''} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold" /></div>
-              <div className="pt-4 flex gap-4">
-                <button type="button" onClick={() => setEditingRecord(null)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black text-xs uppercase">{t('cancel')}</button>
-                <button disabled={saving} className="flex-1 py-4 bg-brand text-white rounded-2xl font-black text-xs uppercase shadow-xl shadow-brand/10">{saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : t('publishCorrection')}</button>
+            <form onSubmit={handleUpdate} className="flex flex-col flex-1 min-h-0">
+              <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
+                <div className="min-w-0">
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('checkInCol')}</label>
+                  <input name="checkIn" type="datetime-local" defaultValue={formatDateForInput(new Date(editingRecord.checkIn))} className="w-full min-w-0 h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none focus:ring-2 focus:ring-brand/25" />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ms-1 text-start">{t('checkOutCol')}</label>
+                  <input name="checkOut" type="datetime-local" defaultValue={editingRecord.checkOut ? formatDateForInput(new Date(editingRecord.checkOut)) : ''} className="w-full min-w-0 h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none focus:ring-2 focus:ring-brand/25" />
+                </div>
+              </div>
+              <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 shrink-0">
+                <button type="button" onClick={() => setEditingRecord(null)} className="h-11 sm:h-10 sm:px-5 bg-white border border-slate-200 text-slate-600 rounded-xl font-black text-xs uppercase">{t('cancel')}</button>
+                <button disabled={saving} className="h-11 sm:h-10 sm:px-5 bg-brand text-white rounded-xl font-black text-xs uppercase shadow-lg shadow-brand/10 disabled:opacity-50">{saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : t('publishCorrection')}</button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

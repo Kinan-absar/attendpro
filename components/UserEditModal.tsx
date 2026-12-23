@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ApprovalRole, Project, User } from '../types';
 import { dataService } from '../services/dataService';
 import { useLanguage } from '../utils/LanguageContext';
@@ -31,6 +32,19 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
   );
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose, saving]);
 
   const toggleProjectAssignment = (projectId: string) => {
     setSelectedProjectIds((prev) =>
@@ -91,24 +105,46 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
     }
   };
 
-  return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4 no-print" dir={isRtl ? 'rtl' : 'ltr'}>
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[88vh] overflow-hidden animate-fadeIn flex flex-col">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[200] flex items-center justify-center p-3 sm:p-6 no-print animate-backdropIn"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+      }}
+      dir={isRtl ? 'rtl' : 'ltr'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden animate-scaleIn flex flex-col"
+      >
         {/* HEADER */}
-        <div className="bg-brand p-6 text-white shrink-0">
-          <div className="flex justify-between items-center gap-4">
-            <div className="text-start">
-              <h2 className="text-xl font-black">{editingUser.id ? t('editProfileTitle') : t('addNewStaff')}</h2>
-              <p className="text-[10px] font-bold text-slate-100 uppercase tracking-wider mt-0.5">{t('personnelInfoPolicies')}</p>
+        <div className="bg-brand px-4 py-3.5 sm:px-6 sm:py-5 text-white shrink-0">
+          <div className="flex justify-between items-center gap-3">
+            <div className="text-start min-w-0">
+              <h2 className="text-base sm:text-xl font-black truncate">{editingUser.id ? t('editProfileTitle') : t('addNewStaff')}</h2>
+              <p className="text-[10px] font-bold text-slate-100 uppercase tracking-wider mt-0.5 truncate">{t('personnelInfoPolicies')}</p>
             </div>
-            <button type="button" onClick={onClose} className="text-white/70 hover:text-white transition-colors">
-              <i className="fa-solid fa-circle-xmark text-xl"></i>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              aria-label={t('cancel')}
+              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white/90 hover:text-white transition-colors flex items-center justify-center shrink-0 disabled:opacity-50"
+            >
+              <i className="fa-solid fa-xmark text-base"></i>
             </button>
           </div>
         </div>
         
         {/* BODY */}
-        <div className="p-6 space-y-6 overflow-y-auto flex-1 text-slate-700 text-start">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 overflow-y-auto overscroll-contain flex-1 min-h-0 text-slate-700 text-start">
           {editingUser.activationStatus === 'pending' && editingUser.disabled && (
             <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-3 text-start">
@@ -134,19 +170,19 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
           {/* SECTION 1: IDENTITY & ACCESS */}
           <div className="space-y-3">
             <h3 className="text-[10px] font-black text-brand uppercase tracking-widest border-b border-brand/10 pb-2 text-start">{t('identityAccess')}</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="md:col-span-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+              <div className="md:col-span-2 min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('fullLegalName')}</label>
-                <input type="text" value={editingUser.name || ''} onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-xs text-start" />
+                <input type="text" value={editingUser.name || ''} onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-xs text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('corporateEmail')}</label>
-                <input type="email" dir="ltr" value={editingUser.email || ''} onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-xs text-start" />
+                <input type="email" dir="ltr" value={editingUser.email || ''} onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand/25 outline-none transition-all text-xs text-start" />
               </div>
               {!editingUser.id && (
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-black text-rose-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('securityKeyPassword')}</label>
-                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('minChars')} className="w-full px-4 py-2.5 bg-rose-50/50 border border-rose-100 rounded-xl font-bold focus:ring-2 focus:ring-rose-500 outline-none transition-all text-xs text-start" />
+                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('minChars')} className="w-full h-11 sm:h-10 px-3.5 bg-rose-50/50 border border-rose-100 rounded-xl font-bold focus:ring-2 focus:ring-rose-500 outline-none transition-all text-xs text-start" />
                 </div>
               )}
             </div>
@@ -155,28 +191,28 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
           {/* SECTION 2: EMPLOYMENT & WORKFLOW APPROVAL ROLES */}
           <div className="space-y-3">
             <h3 className="text-[10px] font-black text-brand uppercase tracking-widest border-b border-brand/10 pb-2 text-start">{t('employmentDetails')}</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('staffId')}</label>
-                <input type="text" value={editingUser.employeeId || ''} onChange={(e) => setEditingUser({ ...editingUser, employeeId: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="text" value={editingUser.employeeId || ''} onChange={(e) => setEditingUser({ ...editingUser, employeeId: e.target.value })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('department')}</label>
-                <input type="text" value={editingUser.department || ''} onChange={(e) => setEditingUser({ ...editingUser, department: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="text" value={editingUser.department || ''} onChange={(e) => setEditingUser({ ...editingUser, department: e.target.value })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('jobTitleLabel')}</label>
-                <input type="text" value={editingUser.jobTitle || ''} onChange={(e) => setEditingUser({ ...editingUser, jobTitle: e.target.value })} placeholder={t('jobTitlePlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="text" value={editingUser.jobTitle || ''} onChange={(e) => setEditingUser({ ...editingUser, jobTitle: e.target.value })} placeholder={t('jobTitlePlaceholder')} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('mobileNumberLabel')}</label>
-                <input type="text" dir="ltr" value={editingUser.mobileNumber || ''} onChange={(e) => setEditingUser({ ...editingUser, mobileNumber: e.target.value })} placeholder="+966501234567" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="text" dir="ltr" value={editingUser.mobileNumber || ''} onChange={(e) => setEditingUser({ ...editingUser, mobileNumber: e.target.value })} placeholder="+966501234567" className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('joiningDateLabel')}</label>
-                <input type="date" value={editingUser.joiningDate || ''} onChange={(e) => setEditingUser({ ...editingUser, joiningDate: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="date" value={editingUser.joiningDate || ''} onChange={(e) => setEditingUser({ ...editingUser, joiningDate: e.target.value })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('employeeManagerLabel')}</label>
                 <select
                   value={editingUser.managerId || ''}
@@ -189,7 +225,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                       managerName: mgr ? mgr.name : '',
                     });
                   }}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-brand/25 text-start"
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-brand/25 text-start"
                 >
                   <option value="">{t('noManagerAssignedOption')}</option>
                   {allUsers
@@ -201,18 +237,18 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                     ))}
                 </select>
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('companyEntity')}</label>
                 <input 
                   type="text" 
                   value={editingUser.company || dataService.getCurrentUser()?.company || ''} 
                   disabled 
-                  className="w-full px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl font-bold text-xs text-slate-500 outline-none cursor-not-allowed text-start" 
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-100 border border-slate-200 rounded-xl font-bold text-xs text-slate-500 outline-none cursor-not-allowed text-start" 
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('systemRole')}</label>
-                <select value={editingUser.role || 'employee'} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as any })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-brand/25 text-start">
+                <select value={editingUser.role || 'employee'} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as any })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-brand/25 text-start">
                   <option value="employee">{t('employee')}</option>
                   <option value="admin">{t('admin')}</option>
                 </select>
@@ -282,30 +318,30 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
           {/* SECTION 3: PAYROLL & POLICY */}
           <div className="space-y-3">
             <h3 className="text-[10px] font-black text-brand uppercase tracking-widest border-b border-brand/10 pb-2 text-start">{t('payrollAttendancePolicy')}</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('grossSalarySR')}</label>
-                <input type="number" min="0" step="0.01" value={editingUser.grossSalary || ''} onChange={(e) => setEditingUser({ ...editingUser, grossSalary: parseFloat(e.target.value) || 0 })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="number" min="0" step="0.01" value={editingUser.grossSalary || ''} onChange={(e) => setEditingUser({ ...editingUser, grossSalary: parseFloat(e.target.value) || 0 })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">Fixed Monthly Deductions</label>
-                <input type="number" min="0" step="0.01" value={editingUser.fixedDeductions ?? ''} onChange={(e) => setEditingUser({ ...editingUser, fixedDeductions: parseFloat(e.target.value) || 0 })} placeholder="0.00" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="number" min="0" step="0.01" value={editingUser.fixedDeductions ?? ''} onChange={(e) => setEditingUser({ ...editingUser, fixedDeductions: parseFloat(e.target.value) || 0 })} placeholder="0.00" className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">Contractual Monthly Hours Override</label>
-                <input type="number" min="0" max="744" step="0.5" value={editingUser.contractualMonthlyHours ?? ''} onChange={(e) => setEditingUser({ ...editingUser, contractualMonthlyHours: e.target.value === '' ? undefined : parseFloat(e.target.value) || 0 })} placeholder={t('globalDefaultPlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="number" min="0" max="744" step="0.5" value={editingUser.contractualMonthlyHours ?? ''} onChange={(e) => setEditingUser({ ...editingUser, contractualMonthlyHours: e.target.value === '' ? undefined : parseFloat(e.target.value) || 0 })} placeholder={t('globalDefaultPlaceholder')} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">Contractual Daily Hours Override</label>
-                <input type="number" min="0" max="24" step="0.5" value={editingUser.contractualDailyHours ?? ''} onChange={(e) => setEditingUser({ ...editingUser, contractualDailyHours: e.target.value === '' ? undefined : parseFloat(e.target.value) || 0 })} placeholder="8" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="number" min="0" max="24" step="0.5" value={editingUser.contractualDailyHours ?? ''} onChange={(e) => setEditingUser({ ...editingUser, contractualDailyHours: e.target.value === '' ? undefined : parseFloat(e.target.value) || 0 })} placeholder="8" className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('targetMonthlyHours')} (Legacy)</label>
-                <input type="number" value={editingUser.standardHours || ''} onChange={(e) => setEditingUser({ ...editingUser, standardHours: parseFloat(e.target.value) || 0 })} placeholder={t('globalDefaultPlaceholder')} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="number" value={editingUser.standardHours || ''} onChange={(e) => setEditingUser({ ...editingUser, standardHours: parseFloat(e.target.value) || 0 })} placeholder={t('globalDefaultPlaceholder')} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">Leaving / Last Working Date</label>
-                <input type="date" value={editingUser.leavingDate || ''} onChange={(e) => setEditingUser({ ...editingUser, leavingDate: e.target.value || undefined })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+                <input type="date" value={editingUser.leavingDate || ''} onChange={(e) => setEditingUser({ ...editingUser, leavingDate: e.target.value || undefined })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
             </div>
 
@@ -434,22 +470,22 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
 
               {editingUser.isOnLeave && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fadeIn">
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-black text-brand uppercase tracking-wider mb-1.5 ms-1 text-start">{t('leaveStartDate')}</label>
                     <input 
                       type="date" 
                       value={editingUser.leaveStartDate || ''} 
                       onChange={(e) => setEditingUser({ ...editingUser, leaveStartDate: e.target.value })} 
-                      className="w-full px-3 py-2 bg-white border border-brand/15 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start" 
+                      className="w-full h-11 sm:h-10 px-3 bg-white border border-brand/15 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start" 
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-black text-brand uppercase tracking-wider mb-1.5 ms-1 text-start">{t('leaveEndDate')}</label>
                     <input 
                       type="date" 
                       value={editingUser.leaveEndDate || ''} 
                       onChange={(e) => setEditingUser({ ...editingUser, leaveEndDate: e.target.value })} 
-                      className="w-full px-3 py-2 bg-white border border-brand/15 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start" 
+                      className="w-full h-11 sm:h-10 px-3 bg-white border border-brand/15 rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand/25 outline-none transition-all text-start" 
                     />
                   </div>
                 </div>
@@ -464,8 +500,8 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
               <span>{t('payrollBankingInfo')}</span>
             </h3>
             <p className="text-[10px] font-semibold text-slate-400 -mt-2 text-start">{t('payrollBankingSub')}</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">
                   {t('iqamaNationalId')} <span className="text-rose-400">({t('tenDigits')})</span>
                 </label>
@@ -476,28 +512,22 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                   value={editingUser.iqamaNumber || ''}
                   onChange={(e) => setEditingUser({ ...editingUser, iqamaNumber: e.target.value.replace(/\D/g, '') })}
                   placeholder="1023456789"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('bankShortCode')}</label>
-                <select
+                <input
+                  type="text"
+                  maxLength={20}
+                  dir="ltr"
                   value={editingUser.bankCode || ''}
                   onChange={(e) => setEditingUser({ ...editingUser, bankCode: e.target.value })}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs outline-none cursor-pointer focus:ring-2 focus:ring-emerald-500 transition-all text-start"
-                >
-                  <option value="">{t('selectBank')}</option>
-                  <option value="RJHI">Al Rajhi Bank (RJHI)</option>
-                  <option value="SNB">Saudi National Bank (SNB)</option>
-                  <option value="INMA">Alinma Bank (INMA)</option>
-                  <option value="RIBL">Riyad Bank (RIBL)</option>
-                  <option value="ALBI">Bank Albilad (ALBI)</option>
-                  <option value="ANB">Arab National Bank (ANB)</option>
-                  <option value="BSF">Banque Saudi Fransi (BSF)</option>
-                  <option value="SAB">SAB / Alawwal (SAB)</option>
-                </select>
+                  placeholder="e.g. RJHI, SNB, HSBC"
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
+                />
               </div>
-              <div className="md:col-span-2">
+              <div className="md:col-span-2 min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">
                   {t('ibanLabel')}
                 </label>
@@ -508,7 +538,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                   value={editingUser.ibanNumber || ''}
                   onChange={(e) => setEditingUser({ ...editingUser, ibanNumber: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })}
                   placeholder="SA1234567890123456789012"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
                 />
                 {editingUser.ibanNumber && (editingUser.ibanNumber.length !== 24 || !editingUser.ibanNumber.startsWith('SA')) && (
                   <p className="text-[10px] font-bold text-rose-500 ms-1 mt-1 text-start">⚠ {t('ibanWarning')}</p>
@@ -516,8 +546,8 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-              <div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4 pt-1">
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('basicSalarySR')}</label>
                 <input
                   type="number"
@@ -526,10 +556,10 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                   value={editingUser.basicSalary ?? ''}
                   onChange={(e) => setEditingUser({ ...editingUser, basicSalary: parseFloat(e.target.value) || 0 })}
                   placeholder="0.00"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('housingAllowanceSR')}</label>
                 <input
                   type="number"
@@ -538,10 +568,10 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                   value={editingUser.housingAllowance ?? ''}
                   onChange={(e) => setEditingUser({ ...editingUser, housingAllowance: parseFloat(e.target.value) || 0 })}
                   placeholder="0.00"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1 ms-1 text-start">{t('otherAllowancesSR')}</label>
                 <input
                   type="number"
@@ -550,7 +580,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                   value={editingUser.otherAllowances ?? ''}
                   onChange={(e) => setEditingUser({ ...editingUser, otherAllowances: parseFloat(e.target.value) || 0 })}
                   placeholder="0.00"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
+                  className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-start"
                 />
               </div>
             </div>
@@ -558,14 +588,27 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
         </div>
 
         {/* FOOTER */}
-        <div className="p-6 bg-slate-50 border-t border-slate-100 flex gap-4 shrink-0">
-          <button type="button" onClick={onClose} className="flex-1 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-slate-100 transition-all">{t('cancel')}</button>
-          <button type="button" onClick={handleSave} disabled={saving} className="flex-1 py-3 bg-brand text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg hover:bg-brand-hover transition-all disabled:opacity-50">
+        <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="h-11 sm:h-10 sm:px-6 bg-white border border-slate-200 text-slate-600 rounded-xl font-black text-xs uppercase tracking-wider hover:bg-slate-100 transition-all disabled:opacity-50"
+          >
+            {t('cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="h-11 sm:h-10 sm:px-6 bg-brand text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-lg hover:bg-brand-hover transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
+          >
             {saving ? <i className="fa-solid fa-circle-notch fa-spin"></i> : (editingUser.id ? t('applyChangesBtn') : t('createStaffProfileBtn'))}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

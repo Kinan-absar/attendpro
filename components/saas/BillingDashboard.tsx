@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLanguage } from '../../utils/LanguageContext';
 import { useDialog } from '../../utils/DialogContext';
 import { saasApi, type BillingSummaryResponse } from '../../services/saasApi';
@@ -379,81 +380,93 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
       </div>
 
       {/* Change Plan Modal */}
-      {showPlanModal && (
-        <div className="fixed inset-0 z-[220] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-xl rounded-3xl border border-slate-200 shadow-2xl p-6 sm:p-7 space-y-5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-[#142D4E]">
+      {showPlanModal && typeof document !== 'undefined' && createPortal(
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="fixed inset-0 z-[220] bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6 animate-backdropIn"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) setShowPlanModal(false);
+          }}
+        >
+          <div className="bg-white w-full max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col animate-scaleIn">
+            <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
+              <h3 className="text-base sm:text-lg font-black text-[#142D4E] truncate">
                 {isAr ? 'تغيير باقة الاشتراك' : 'Change Subscription Plan'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowPlanModal(false)}
-                className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500"
+                className="w-9 h-9 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"
               >
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
 
-            <div className="inline-flex p-1 rounded-xl bg-slate-100">
-              <button
-                type="button"
-                onClick={() => setTargetInterval('monthly')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-black ${
-                  targetInterval === 'monthly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
-                }`}
-              >
-                {isAr ? 'شهري' : 'Monthly'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTargetInterval('yearly')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-black ${
-                  targetInterval === 'yearly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
-                }`}
-              >
-                {isAr ? 'سنوي' : 'Yearly'}
-              </button>
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <div className="inline-flex p-1 rounded-xl bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setTargetInterval('monthly')}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-black ${
+                    targetInterval === 'monthly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {isAr ? 'شهري' : 'Monthly'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTargetInterval('yearly')}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-black ${
+                    targetInterval === 'yearly' ? 'bg-[#142D4E] text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {isAr ? 'سنوي' : 'Yearly'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                {PAID_SAAS_PLANS.map((p) => {
+                  const selected = targetPlanId === p.id;
+                  const price = targetInterval === 'yearly' ? p.yearlyPriceUsd : p.monthlyPriceUsd;
+                  return (
+                    <button
+                      type="button"
+                      key={p.id}
+                      onClick={() => setTargetPlanId(p.id)}
+                      className={`p-3.5 sm:p-4 rounded-2xl border text-start transition-all min-w-0 ${
+                        selected
+                          ? 'border-[#142D4E] bg-[#142D4E]/5 ring-1 ring-[#142D4E]'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-black text-[#142D4E] truncate">{isAr ? p.nameAr : p.nameEn}</div>
+                      <div className="text-base sm:text-lg font-black text-slate-900 mt-1 tabular-nums" dir="ltr">
+                        ${price}/{targetInterval === 'yearly' ? 'yr' : 'mo'}
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-500 mt-0.5">
+                        {p.maxActiveUsers} {isAr ? 'مستخدم' : 'users'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                {isAr
+                  ? 'عند تخفيض الباقة لن يُحذف أي موظف حالي، لكن لن يمكن إضافة موظفين جدد إذا تجاوز العدد الحد الجديد. قد يطلب PayPal موافقتك لتأكيد التغيير.'
+                  : 'Downgrading never deletes existing employees. PayPal may redirect you to approve the revised subscription before new limits take effect.'}
+              </p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {PAID_SAAS_PLANS.map((p) => {
-                const selected = targetPlanId === p.id;
-                const price = targetInterval === 'yearly' ? p.yearlyPriceUsd : p.monthlyPriceUsd;
-                return (
-                  <button
-                    type="button"
-                    key={p.id}
-                    onClick={() => setTargetPlanId(p.id)}
-                    className={`p-4 rounded-2xl border text-start transition-all ${
-                      selected
-                        ? 'border-[#142D4E] bg-[#142D4E]/5 ring-1 ring-[#142D4E]'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="text-xs font-black text-[#142D4E]">{isAr ? p.nameAr : p.nameEn}</div>
-                    <div className="text-lg font-black text-slate-900 mt-1 tabular-nums" dir="ltr">
-                      ${price}/{targetInterval === 'yearly' ? 'yr' : 'mo'}
-                    </div>
-                    <div className="text-[11px] font-bold text-slate-500 mt-0.5">
-                      {p.maxActiveUsers} {isAr ? 'مستخدم' : 'users'}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              {isAr
-                ? 'عند تخفيض الباقة لن يُحذف أي موظف حالي، لكن لن يمكن إضافة موظفين جدد إذا تجاوز العدد الحد الجديد. قد يطلب PayPal موافقتك لتأكيد التغيير.'
-                : 'Downgrading never deletes existing employees. PayPal may redirect you to approve the revised subscription before new limits take effect.'}
-            </p>
-
-            <div className="flex justify-end gap-2.5">
+            <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowPlanModal(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+                className="h-11 sm:h-10 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
               >
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
@@ -461,7 +474,7 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
                 type="button"
                 disabled={busy}
                 onClick={handleChangePlan}
-                className="px-5 py-2.5 rounded-xl bg-[#142D4E] text-white text-xs font-black hover:bg-[#1e3e69] disabled:opacity-50"
+                className="h-11 sm:h-10 sm:px-5 rounded-xl bg-[#142D4E] text-white text-xs font-black hover:bg-[#1e3e69] disabled:opacity-50"
               >
                 {busy
                   ? isAr ? 'جارٍ التحديث...' : 'Updating...'
@@ -469,7 +482,8 @@ export const BillingDashboard: React.FC<{ user: User }> = ({ user }) => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -75,7 +75,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
   onDescriptionChange,
   submitting,
 }) => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const [showOptional, setShowOptional] = useState(false);
 
   const resolvedProjectId =
@@ -104,20 +104,20 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
       onSubmit={onSubmit}
       maxWidthClass="max-w-xl"
       ariaLabel={t('newEmployeeRequestBtn')}
-      title={<h2 className="text-base font-bold text-slate-900">{t('newEmployeeRequestBtn')}</h2>}
+      title={<h2 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">{t('newEmployeeRequestBtn')}</h2>}
       footer={
-        <div className="flex items-center justify-end gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className={`h-9 px-4 rounded-lg text-xs font-semibold ${BRAND_SECONDARY_BTN}`}
+            className={`h-10 sm:h-9 px-4 rounded-lg text-xs font-semibold ${BRAND_SECONDARY_BTN}`}
           >
             {t('cancel')}
           </button>
           <button
             type="submit"
             disabled={submitting || activeEmpWorkflows.length === 0 || selectableProjects.length === 0}
-            className={`h-9 px-5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_PRIMARY_BTN}`}
+            className={`h-10 sm:h-9 px-5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 ${BRAND_PRIMARY_BTN}`}
           >
             {submitting && <i className="fa-solid fa-circle-notch fa-spin text-xs" aria-hidden="true" />}
             <span>{submitting ? t('loading') : t('submitRequestBtn')}</span>
@@ -132,14 +132,14 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
               {user.role === 'admin' ? t('noCompanyProjectsError') : t('noAssignedProjectsError')}
             </div>
           ) : selectableProjects.length === 1 ? (
-            <div>
+            <div className="min-w-0">
               <FieldLabel required>{t('projectRequiredLabel')}</FieldLabel>
-              <div className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 flex items-center">
+              <div className="h-11 sm:h-10 px-3 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 flex items-center min-w-0">
                 <span className="truncate">{selectableProjects[0].name}</span>
               </div>
             </div>
           ) : (
-            <div>
+            <div className="min-w-0">
               <FieldLabel htmlFor="emp-project" required>
                 {t('projectRequiredLabel')}
               </FieldLabel>
@@ -148,7 +148,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
                 required
                 value={empProjectId}
                 onChange={(e) => onProjectChange(e.target.value)}
-                className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium cursor-pointer`}
+                className={`${BRAND_INPUT_CLS} h-11 sm:h-10 px-3 font-medium cursor-pointer min-w-0`}
               >
                 {selectableProjects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -159,7 +159,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
             </div>
           )}
 
-          <div>
+          <div className="min-w-0">
             <FieldLabel htmlFor="emp-date" required>
               {t('requestDateLabel')}
             </FieldLabel>
@@ -169,12 +169,12 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
               required
               value={empRequestDate}
               onChange={(e) => onRequestDateChange(e.target.value)}
-              className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium tabular-nums`}
+              className={`${BRAND_INPUT_CLS} h-11 sm:h-10 px-3 font-medium tabular-nums min-w-0`}
             />
           </div>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <FieldLabel htmlFor="emp-type" required>
             {t('requestTypeLabel')}
           </FieldLabel>
@@ -182,7 +182,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
             id="emp-type"
             value={empType}
             onChange={(e) => onTypeChange(e.target.value as EmployeeRequestType)}
-            className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium cursor-pointer`}
+            className={`${BRAND_INPUT_CLS} h-11 sm:h-10 px-3 font-medium cursor-pointer min-w-0`}
           >
             {employeeTypes.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -192,7 +192,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
           </select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <FieldLabel htmlFor="emp-title" required>
             {t('requestTitleLabel')}
           </FieldLabel>
@@ -203,14 +203,14 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
             value={empTitle}
             onChange={(e) => onTitleChange(e.target.value)}
             placeholder={t('empTitlePlaceholder')}
-            className={`${BRAND_INPUT_CLS} h-10 px-3 font-medium`}
+            className={`${BRAND_INPUT_CLS} h-11 sm:h-10 px-3 font-medium`}
           />
         </div>
 
         {empType === 'leave' && (
-          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <FieldLabel htmlFor="emp-leave-start" required>
                   {t('fromDate')}
                 </FieldLabel>
@@ -220,10 +220,10 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
                   required
                   value={empStartDate}
                   onChange={(e) => onStartDateChange(e.target.value)}
-                  className={`${BRAND_INPUT_CLS} h-9 px-3 text-sm tabular-nums`}
+                  className={`${BRAND_INPUT_CLS} h-10 sm:h-9 px-3 text-sm tabular-nums min-w-0`}
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <FieldLabel htmlFor="emp-leave-end" required>
                   {t('toDate')}
                 </FieldLabel>
@@ -234,7 +234,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
                   min={empStartDate || undefined}
                   value={empEndDate}
                   onChange={(e) => onEndDateChange(e.target.value)}
-                  className={`${BRAND_INPUT_CLS} h-9 px-3 text-sm tabular-nums`}
+                  className={`${BRAND_INPUT_CLS} h-10 sm:h-9 px-3 text-sm tabular-nums min-w-0`}
                 />
               </div>
             </div>
@@ -247,15 +247,15 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
         )}
 
         {/* Collapsible Optional Notes */}
-        <div className="pt-1">
+        <div className="pt-0.5">
           <button
             type="button"
             onClick={() => setShowOptional((v) => !v)}
-            className="text-xs font-semibold text-slate-600 hover:text-brand inline-flex items-center gap-1.5 transition-colors"
+            className="py-1 text-xs font-semibold text-slate-600 hover:text-brand inline-flex items-center gap-1.5 transition-colors"
           >
             <i
               className={`fa-solid fa-chevron-right text-[10px] transition-transform ${
-                optionalVisible ? 'rotate-90' : ''
+                optionalVisible ? 'rotate-90' : isRtl ? 'rotate-180' : ''
               }`}
               aria-hidden="true"
             />
@@ -263,14 +263,14 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
           </button>
 
           {optionalVisible && (
-            <div className="mt-2.5">
+            <div className="mt-2">
               <textarea
                 id="emp-desc"
                 rows={3}
                 value={empDescription}
                 onChange={(e) => onDescriptionChange(e.target.value)}
                 placeholder={t('requestDetailsPlaceholder')}
-                className={`${BRAND_INPUT_CLS} px-3 py-2 resize-y`}
+                className={`${BRAND_INPUT_CLS} px-3 py-2.5 resize-y`}
               />
             </div>
           )}
