@@ -116,6 +116,10 @@ class TeamService {
     await updateDoc(doc(db, 'users', me().id), { remindersOn: on, language });
   }
 
+  async finishTour(): Promise<void> {
+    await updateDoc(doc(db, 'users', me().id), { tourDone: true });
+  }
+
   // ── Rota ───────────────────────────────────────────────────────────────────
   async getRotaWeek(week: string): Promise<RotaShift[]> {
     const filters = [where('week', '==', week)];

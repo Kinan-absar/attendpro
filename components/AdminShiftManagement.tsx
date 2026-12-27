@@ -3,10 +3,12 @@ import { dataService } from '../services/dataService';
 import { ShiftSchedule, User } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
 
 const AdminShiftManagement: React.FC = () => {
   const { t, isRtl } = useLanguage();
   const { showAlert, showConfirm } = useDialog();
+  const modern = hasWorkplaceFeatures(dataService.getCurrentUser()?.companyId);
   const [shifts, setShifts] = useState<ShiftSchedule[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,8 +114,8 @@ const AdminShiftManagement: React.FC = () => {
     <div className="space-y-8 animate-fadeIn pb-20 text-start" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="text-start">
-          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">{t('shiftSchedules')}</h1>
-          <p className="text-slate-500 mt-1">{t('defineWorkingHours')}</p>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">{modern ? (isRtl ? 'الدوام الثابت' : 'Fixed hours') : t('shiftSchedules')}</h1>
+          <p className="text-slate-500 mt-1">{modern ? (isRtl ? 'لمن يعمل بالساعات نفسها كل أسبوع. أما الأسابيع المتغيرة فخططها في "ورديات الأسبوع".' : 'For people who work the same hours every week. For weeks that change, use Weekly shifts.') : t('defineWorkingHours')}</p>
         </div>
         {!editingShift && (
           <button 

@@ -96,7 +96,7 @@ const Rota: React.FC<{ user: User }> = ({ user }) => {
 
   return (
     <div dir={dir} className="space-y-6 pb-12 text-start">
-      <PageTitle title={L('Rota', 'جدول الورديات')} note={isAdmin
+      <PageTitle title={isAdmin ? L('Weekly shifts', 'ورديات الأسبوع') : L('My shifts', 'وردياتي')} note={isAdmin
         ? L('Plan the week, then publish it. Your team sees nothing until you do.', 'خطط الأسبوع ثم انشره. لا يرى فريقك شيئاً قبل النشر.')
         : L('Your week, and shifts you can pick up.', 'أسبوعك والورديات التي يمكنك أخذها.')}>
         {isAdmin && (
@@ -105,7 +105,7 @@ const Rota: React.FC<{ user: User }> = ({ user }) => {
               const n = await teamService.copyWeek(addDays(week, -7), week);
               if (!n) await showAlert(L('There is nothing new to copy from last week.', 'لا يوجد جديد لنسخه من الأسبوع الماضي.'));
             }, L('Last week could not be copied.', 'تعذر نسخ الأسبوع الماضي.'))}>{L('Copy last week', 'نسخ الأسبوع الماضي')}</button>
-            <button type="button" className="pill" disabled={busy || drafts === 0} onClick={() => run(() => teamService.publishWeek(week), L('The rota could not be published.', 'تعذر نشر الجدول.'))}>
+            <button type="button" className="pill" disabled={busy || drafts === 0} onClick={() => run(() => teamService.publishWeek(week), L('The shifts could not be published. Try again.', 'تعذر نشر الورديات. حاول مرة أخرى.'))}>
               {drafts > 0 ? L(`Publish ${drafts} ${drafts === 1 ? 'shift' : 'shifts'}`, `نشر الورديات (${drafts})`) : L('All published', 'كل شيء منشور')}
             </button>
           </>
@@ -119,7 +119,7 @@ const Rota: React.FC<{ user: User }> = ({ user }) => {
         {week !== weekStartOf(today) && <button type="button" className="chip dark" onClick={() => go(today)}>{L('This week', 'هذا الأسبوع')}</button>}
       </div>
 
-      {error && <Notice tone="error">{L('The rota could not be loaded. Check your connection.', 'تعذر تحميل الجدول. تحقق من الاتصال.')}</Notice>}
+      {error && <Notice tone="error">{L('The shifts could not be loaded. Check your connection.', 'تعذر تحميل الورديات. تحقق من الاتصال.')}</Notice>}
       {shifts === null ? <Spinner /> : isAdmin ? (
         <>
           {/* Phone: one day at a time */}
@@ -127,7 +127,7 @@ const Rota: React.FC<{ user: User }> = ({ user }) => {
             <div className="subs">{days.map((d) => <button key={d} type="button" className="sub" aria-current={d === phoneDay ? 'page' : undefined} onClick={() => setPhoneDay(d)}>{dayLabel(d, 'short')}</button>)}</div>
             <div className="bg-white rounded-3xl p-4 space-y-2.5">
               {list.filter((s) => s.day === phoneDay).map((s) => <Chip key={s.id} s={s} showName />)}
-              {list.every((s) => s.day !== phoneDay) && <p className="p-2 text-base text-slate-600">{L('No rota shifts this day. People on a fixed weekly shift still work as usual.', 'لا توجد ورديات في هذا اليوم. من لديه دوام أسبوعي ثابت يعمل كالمعتاد.')}</p>}
+              {list.every((s) => s.day !== phoneDay) && <p className="p-2 text-base text-slate-600">{L('Nothing planned this day. People with fixed hours still work as usual.', 'لا شيء مخطط في هذا اليوم. من لديه دوام ثابت يعمل كالمعتاد.')}</p>}
               <button type="button" className="pill navy w-full" onClick={() => setDraft(blank(phoneDay, null))}>{L('Add a shift', 'إضافة وردية')}</button>
             </div>
           </div>
@@ -163,7 +163,7 @@ const Rota: React.FC<{ user: User }> = ({ user }) => {
                 ))}
               </tbody>
             </table>
-            <p className="px-2 pt-3 text-sm text-slate-600">{L('Grey times are fixed weekly shifts. A rota shift replaces them for that day. A dashed edge means not published yet.', 'الأوقات الرمادية هي الدوام الأسبوعي الثابت، وتحل الوردية محله في ذلك اليوم. الإطار المتقطع يعني أنها لم تُنشر بعد.')}</p>
+            <p className="px-2 pt-3 text-sm text-slate-600">{L('Grey times are fixed hours. A shift you add replaces them for that day. A dashed edge means not published yet.', 'الأوقات الرمادية هي الدوام الثابت، وتحل الوردية التي تضيفها محله في ذلك اليوم. الإطار المتقطع يعني أنها لم تُنشر بعد.')}</p>
           </div>
         </>
       ) : (

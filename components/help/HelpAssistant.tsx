@@ -4,6 +4,7 @@ import * as ReactRouterDOM from 'react-router-dom';
 import { buildIndex, findHelp, normalise, type HelpEntry, type HelpFor } from '../../utils/helpMatch';
 import { LEGAL_EMAIL } from '../saas/legalText';
 import { useL } from '../workplace/ui';
+import { showTourAgain } from '../workplace/WelcomeTour';
 import { FACTS, FIRST_QUESTIONS, helpFor } from './helpContent';
 
 const { Link, useLocation } = ReactRouterDOM as any;
@@ -83,7 +84,7 @@ export const HelpAssistant: React.FC<{ who: HelpFor }> = ({ who }) => {
   return (
     <>
       <button
-        ref={opener} type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}
+        ref={opener} type="button" data-tour={website ? undefined : 'help'} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}
         aria-label={website ? L('Ask a question', 'اسأل سؤالاً') : L('Help', 'المساعدة')}
         className={website
           ? `${pathname === '/login' ? 'absolute top-[calc(1rem+env(safe-area-inset-top,0px))] end-4 min-[761px]:end-auto min-[761px]:start-4' : `fixed end-4 bottom-[calc(1.75rem+env(safe-area-inset-bottom,0px))] ${onFilm && !scrolled ? 'max-[760px]:hidden' : ''}`} z-50 h-12 w-12 min-[761px]:w-auto min-[761px]:px-5 rounded-full bg-[#0d213b] text-white font-semibold text-base shadow-[0_8px_24px_rgb(13_33_59/.3)] hover:bg-[#1e3e69] print:hidden`
@@ -109,6 +110,7 @@ export const HelpAssistant: React.FC<{ who: HelpFor }> = ({ who }) => {
               <div>
                 <p className="text-base">{website ? L('Type your question, or choose one.', 'اكتب سؤالك أو اختر واحداً.') : L('Type what you want to do, or choose a question.', 'اكتب ما تريد فعله أو اختر سؤالاً.')}</p>
                 {turns.length === 0 && choices(first)}
+                {turns.length === 0 && who === 'staff' && <button type="button" onClick={() => { setOpen(false); showTourAgain(); }} className="pill navy mt-5">{L('Show me around again', 'أعد الجولة التعريفية')}</button>}
               </div>
 
               {turns.map((t, i) => {

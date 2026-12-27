@@ -173,6 +173,8 @@ describe('Workplace features: rules', () => {
     await assertFails(getDoc(doc(as('admin'), 'kiosk_punches/x')));
     await assertFails(updateDoc(doc(as('sam'), 'users/sam'), { isKiosk: true }));
     await assertSucceeds(updateDoc(doc(as('sam'), 'users/sam'), { remindersOn: true, language: 'ar' }));
+    await assertSucceeds(updateDoc(doc(as('sam'), 'users/sam'), { tourDone: true }));
+    await assertFails(updateDoc(doc(as('mona'), 'users/sam'), { tourDone: true }));
     await assertSucceeds(updateDoc(doc(as('admin'), 'users/mona'), { isKiosk: true }));
   });
 

@@ -271,6 +271,7 @@ export interface User {
   invitedAt?: string;         // When the last email invite went out
   inviteSent?: boolean;       // False when that email could not be sent
   joinedAt?: string;          // First sign-in after an invite
+  tourDone?: boolean;         // Has seen the first look around
 
   // ── Organizational / HR Profile Fields ──────────────────────────────────────
   managerId?: string;          // Direct reporting manager UID within company

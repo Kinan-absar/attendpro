@@ -98,7 +98,7 @@ const MyTeamFlow: React.FC<{ user: User; history: AttendanceRecord[]; onRefreshU
             <p className="mt-1 text-base">{L('Until', 'حتى')} <Times from={next.endTime} />{next.name ? ` · ${next.name}` : ''}</p>
           </div>
         ) : (
-          <p className="text-2xl md:text-4xl font-semibold max-w-xl leading-snug">{L('Nothing planned in the next two weeks. Open shifts are in the rota.', 'لا يوجد دوام مخطط خلال الأسبوعين القادمين. تجد الورديات المتاحة في جدول الورديات.')}</p>
+          <p className="text-2xl md:text-4xl font-semibold max-w-xl leading-snug">{L('Nothing planned in the next two weeks. Shifts you can take are under Shifts.', 'لا يوجد دوام مخطط خلال الأسبوعين القادمين. تجد الورديات المتاحة لك في "الورديات".')}</p>
         )}
       </section>
 

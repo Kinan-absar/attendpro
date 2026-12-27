@@ -40,6 +40,8 @@ import AttendanceFixes from './components/workplace/AttendanceFixes';
 import HelpAssistant from './components/help/HelpAssistant';
 import ControlPanel from './components/owner/ControlPanel';
 import KioskScreen from './components/workplace/KioskScreen';
+import WelcomeTour from './components/workplace/WelcomeTour';
+import { InstallMenuItem, InstallSheet } from './components/workplace/InstallGuide';
 import { teamService } from './services/teamService';
 import { hasWorkplaceFeatures } from './utils/companyAccess';
 import { userHasApprovalRole } from './utils/workflowEngine';
@@ -127,7 +129,7 @@ const Navigation = ({
 
   const modern = hasWorkplaceFeatures(user.companyId);
   const only = (...links: NavLink[]) => (modern ? links : []);
-  const rotaLabel = isRtl ? 'جدول الورديات' : 'Rota';
+  const rotaLabel = isRtl ? 'ورديات الأسبوع' : 'Weekly shifts';
   const checklistsLabel = isRtl ? 'قوائم المهام' : 'Checklists';
   const meLabel = isRtl ? 'حسابي' : 'My TeamFlow';
 
@@ -136,7 +138,7 @@ const Navigation = ({
     ? [
         { id: 'today', label: isRtl ? 'اليوم' : 'Today', icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }, { path: '/admin/active', label: t('navActive') }, ...only({ path: '/checklists', label: checklistsLabel }, { path: '/me', label: meLabel }), { path: '/history', label: t('navMyLogs') }] },
         { id: 'requests', label: requestsLabel, icon: 'fa-inbox', links: [{ path: '/requests', label: requestsLabel }, { path: '/admin/workflows', label: t('navWorkflows') }] },
-        { id: 'people', label: isRtl ? 'الفريق' : 'People', icon: 'fa-users', links: [{ path: '/admin/users', label: t('navStaff') }, ...only({ path: '/rota', label: rotaLabel }), { path: '/admin/shifts', label: t('navSchedules') }, ...only({ path: '/admin/fixes', label: isRtl ? 'أوقات للمراجعة' : 'Times to check' }), { path: '/admin/location', label: t('navWorksite') }, { path: '/admin/broadcasts', label: t('navNotices') }] },
+        { id: 'people', label: isRtl ? 'الفريق' : 'People', icon: 'fa-users', links: [{ path: '/admin/users', label: t('navStaff') }, ...only({ path: '/rota', label: rotaLabel }), { path: '/admin/shifts', label: modern ? (isRtl ? 'الدوام الثابت' : 'Fixed hours') : t('navSchedules') }, ...only({ path: '/admin/fixes', label: isRtl ? 'أوقات للمراجعة' : 'Times to check' }), { path: '/admin/location', label: t('navWorksite') }, { path: '/admin/broadcasts', label: t('navNotices') }] },
         { id: 'pay', label: isRtl ? 'الرواتب' : 'Pay', icon: 'fa-wallet', links: [{ path: '/admin', label: t('navReports') }, { path: '/admin/payroll-settings', label: isRtl ? 'سياسة الرواتب' : 'Payroll Policy' }, { path: '/admin/logs-export', label: t('navLogExport') }] },
         { id: 'company', label: isRtl ? 'الشركة' : 'Company', icon: 'fa-building', links: [{ path: '/settings', label: t('navSettings') }, { path: '/admin/billing', label: isRtl ? 'الفوترة والاشتراك' : 'Billing' }] },
       ]
@@ -150,7 +152,7 @@ const Navigation = ({
     : [
         { id: 'today', label: t('navHome'), icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }, ...(hasTeam ? [{ path: '/team', label: isRtl ? 'فريقي' : 'My team' }] : []), { path: '/checklists', label: checklistsLabel }] },
         { id: 'requests', label: requestsLabel, icon: 'fa-inbox', links: [{ path: '/requests', label: requestsLabel }] },
-        { id: 'rota', label: isRtl ? 'الورديات' : 'Rota', icon: 'fa-calendar-week', links: [{ path: '/rota', label: rotaLabel }] },
+        { id: 'rota', label: isRtl ? 'الورديات' : 'Shifts', icon: 'fa-calendar-week', links: [{ path: '/rota', label: rotaLabel }] },
         { id: 'me', label: isRtl ? 'حسابي' : 'Me', icon: 'fa-user', links: [{ path: '/me', label: meLabel }, { path: '/history', label: t('navMyLogs') }, { path: '/settings', label: t('navSettings') }] },
       ];
   if (isPlatformOwner) {
@@ -163,6 +165,7 @@ const Navigation = ({
   const subsRef = useRef<HTMLElement>(null);
   useEffect(() => { subsRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [location.pathname]);
 
+  const [installOpen, setInstallOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setAccountOpen(false); }, [location.pathname]);
@@ -184,7 +187,7 @@ const Navigation = ({
           <Link to="/" aria-label={t('navHome')} className="shrink-0"><BrandLogo variant="full" theme="dark" size="sm" /></Link>
           <nav aria-label={isRtl ? 'الأقسام' : 'Sections'} className="hidden min-[900px]:flex items-center gap-1">
             {spaces.map((s) => (
-              <Link key={s.id} to={s.links[0].path} className="space" aria-current={s.id === current.id ? 'true' : undefined}>
+              <Link key={s.id} to={s.links[0].path} data-tour={`space-${s.id}`} className="space" aria-current={s.id === current.id ? 'true' : undefined}>
                 <span>{s.label}</span>{badge(s.id)}
               </Link>
             ))}
@@ -213,7 +216,7 @@ const Navigation = ({
                     </label>
                   )}
                   <div className="sm:hidden flex"><LanguageSelector align="start" fullWidth /></div>
-                  <PWAInstallButton />
+                  {modern ? <InstallMenuItem onOpen={() => { setAccountOpen(false); setInstallOpen(true); }} /> : <PWAInstallButton />}
                   <button type="button" onClick={onLogout} className="w-full h-11 rounded-xl bg-slate-100 hover:bg-rose-50 text-rose-700 font-medium">{t('navSignOut')}</button>
                 </div>
               )}
@@ -221,6 +224,8 @@ const Navigation = ({
           </div>
         </div>
       </header>
+
+      {installOpen && <InstallSheet onClose={() => setInstallOpen(false)} />}
 
       {current.links.length > 1 && (
         <nav ref={subsRef} aria-label={current.label} className="subs max-w-[86rem] mx-auto px-4 md:px-8 pt-4 print:hidden">
@@ -230,7 +235,7 @@ const Navigation = ({
 
       <nav aria-label={isRtl ? 'الأقسام' : 'Sections'} className="tabbar on-navy print:hidden">
         {spaces.map((s) => (
-          <Link key={s.id} to={s.links[0].path} aria-current={s.id === current.id ? 'true' : undefined}>
+          <Link key={s.id} to={s.links[0].path} data-tour={`space-${s.id}`} aria-current={s.id === current.id ? 'true' : undefined}>
             <i className={`fa-solid ${s.icon} text-lg`} aria-hidden="true"></i><span className="truncate max-w-full px-1">{s.label}</span>{badge(s.id)}
           </Link>
         ))}
@@ -342,6 +347,8 @@ const App: React.FC = () => {
     if (
       typeof window !== 'undefined' &&
       isStandalonePwa() &&
+      // Elsewhere the tour and the card on Home ask, after saying what the alerts are for
+      !hasWorkplaceFeatures(user.companyId) &&
       !pwaFirstOpenAttemptedRef.current &&
       localStorage.getItem(PWA_FIRST_OPEN_KEY) !== 'done'
     ) {
@@ -576,7 +583,8 @@ const App: React.FC = () => {
         <OfflineIndicator />
         <ReloadPrompt />
         <Routes>
-          <Route path="/" element={<PublicWebsite section="home" />} />
+          {/* Opened from the home screen icon, people want to sign in, not read the website */}
+          <Route path="/" element={isStandalonePwa() ? <Navigate to="/login" replace /> : <PublicWebsite section="home" />} />
           <Route path="/features" element={<PublicWebsite section="features" />} />
           <Route path="/pricing" element={<PublicWebsite section="pricing" />} />
           <Route path="/how-it-works" element={<PublicWebsite section="how-it-works" />} />
@@ -802,6 +810,7 @@ const App: React.FC = () => {
           }}
         />
       )}
+      {modern && user.role !== 'admin' && <WelcomeTour key={user.id} user={user} onRefreshUser={refreshUser} />}
       <div className="min-h-screen bg-slate-50 overflow-x-clip">
         <Navigation
           user={user}
@@ -817,7 +826,7 @@ const App: React.FC = () => {
             <SubscriptionBanner subscription={subscription} isAdmin={user.role === 'admin'} />
             <PendingApprovalsBanner count={pendingApprovalsCount} />
             <Routes>
-              <Route path="/" element={<Dashboard user={user} history={history} onAction={refreshData} />} />
+              <Route path="/" element={<Dashboard user={user} history={history} onAction={refreshData} onRefreshUser={refreshUser} />} />
               <Route path="/requests" element={<RequestsHub user={user} />} />
               <Route path="/history" element={<History history={history} user={user} onRefresh={refreshData} />} />
               {modern && <Route path="/me" element={<MyTeamFlow user={user} history={history} onRefreshUser={refreshUser} />} />}
