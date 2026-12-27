@@ -37,6 +37,7 @@ import Rota from './components/workplace/Rota';
 import Checklists from './components/workplace/Checklists';
 import TeamToday from './components/workplace/TeamToday';
 import AttendanceFixes from './components/workplace/AttendanceFixes';
+import HelpAssistant from './components/help/HelpAssistant';
 import ControlPanel from './components/owner/ControlPanel';
 import KioskScreen from './components/workplace/KioskScreen';
 import { teamService } from './services/teamService';
@@ -189,6 +190,7 @@ const Navigation = ({
             ))}
           </nav>
           <div className="flex items-center gap-2 shrink-0">
+            {modern && <HelpAssistant who={isAdmin ? 'admin' : 'staff'} />}
             <NotificationBell user={user} notifications={notifications} pendingApprovalsCount={pendingApprovalsCount} align="end" compact />
             <span className="hidden sm:block"><LanguageSelector align="end" light /></span>
             <div className="relative" ref={accountRef}>
@@ -588,6 +590,7 @@ const App: React.FC = () => {
           <Route path="/login" element={<Login onLogin={setUser} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <HelpAssistant who="web" />
       </HashRouter>
     );
   }
