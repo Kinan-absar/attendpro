@@ -13,6 +13,7 @@ import type {
 } from '../types';
 import { addDays, DEFAULT_ANNUAL_LEAVE_DAYS, toYmd, weekStartOf } from '../utils/workday';
 import { payslipFrom } from '../utils/payslip';
+import { newDeviceKey } from '../utils/deviceCode';
 import { dataService } from './dataService';
 
 const ROTA = 'rota_shifts';
@@ -108,6 +109,19 @@ class TeamService {
 
   collectDevice(key: string, code: string) {
     return callTeam<{ ready: false } | { ready: true; token: string; companyId: string }>('device-collect', { key, code });
+  }
+
+  // ── The home screen icon on an iPhone ──────────────────────────────────────
+  /** A pass that signs this person in once, from their own new icon. */
+  async makeIconPass(): Promise<string> {
+    const { key, id } = await newDeviceKey();
+    await callTeam('icon-pass', { id, companyId: cid() }, true);
+    return key;
+  }
+
+  async openIconPass(key: string): Promise<User> {
+    const { companyId, token } = await callTeam<{ token: string; companyId: string }>('icon-open', { key });
+    return dataService.loginWithToken(companyId, token);
   }
 
   // ── Settings ───────────────────────────────────────────────────────────────

@@ -41,11 +41,14 @@ import HelpAssistant from './components/help/HelpAssistant';
 import ControlPanel from './components/owner/ControlPanel';
 import KioskScreen from './components/workplace/KioskScreen';
 import WelcomeTour from './components/workplace/WelcomeTour';
+import { SlowNote } from './components/SlowNote';
 import { PhoneApproval } from './components/workplace/PhoneApproval';
 import { readCode } from './utils/deviceCode';
 import { InstallMenuItem, InstallSheet } from './components/workplace/InstallGuide';
 import { teamService } from './services/teamService';
 import { hasWorkplaceFeatures } from './utils/companyAccess';
+import { iconStart, setIconStart } from './utils/homeIcon';
+import { useInstall } from './utils/installApp';
 import { userHasApprovalRole } from './utils/workflowEngine';
 import {
   enableOptionalPush,
@@ -326,6 +329,31 @@ const App: React.FC = () => {
     });
   }, []);
 
+  // First time from a new iPhone icon: it brings a pass, so nobody signs in twice
+  const [iconPass, setIconPass] = useState(iconStart.pass);
+  const iconTried = useRef(false);
+  useEffect(() => {
+    if (loading || !iconPass || iconTried.current) return;
+    iconTried.current = true;
+    if (user) { setIconPass(''); return; }
+    // A pass that was used or is too old leads to the sign-in page, with the company and email filled in
+    const tooLong = window.setTimeout(() => setIconPass(''), 15000);
+    teamService.openIconPass(iconPass)
+      .then(setUser)
+      .catch((err) => console.warn('Icon pass:', err))
+      .finally(() => { window.clearTimeout(tooLong); setIconPass(''); });
+  }, [loading, iconPass, user]);
+
+  // Safari on an iPhone: what the icon will open with, ready before anyone presses Share
+  const { way } = useInstall();
+  const iconFor = way === 'iphone' && user && hasWorkplaceFeatures(user.companyId) && !user.isKiosk && !isAccountBlocked ? user : null;
+  const iconSet = useRef(false);
+  useEffect(() => {
+    if (!iconFor && !iconSet.current) return;
+    iconSet.current = Boolean(iconFor);
+    setIconStart(iconFor ? { company: iconFor.companyId || '', email: iconFor.email || '', lang: isRtl ? 'ar' : 'en' } : null).catch((err) => console.warn('Icon:', err));
+  }, [iconFor?.companyId, iconFor?.email, isRtl]);
+
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     const handleSwMessage = (event: MessageEvent) => {
@@ -581,7 +609,7 @@ const App: React.FC = () => {
     }
   };
 
-  if (loading) {
+  if (loading || (iconPass && !user)) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-5 bg-slate-50 px-6">
         <BrandLogo variant="full" theme="light" size="lg" />
@@ -590,6 +618,7 @@ const App: React.FC = () => {
           role="status"
           aria-label="Loading"
         />
+        <SlowNote />
       </div>
     );
   }

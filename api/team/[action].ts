@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { getAuth } from 'firebase-admin/auth';
-import { approveDeviceSignIn, collectDeviceSignIn, DeviceError, startDeviceSignIn } from '../../jobs/deviceSignIn.js';
+import { approveDeviceSignIn, collectDeviceSignIn, DeviceError, makeIconPass, openIconPass, startDeviceSignIn } from '../../jobs/deviceSignIn.js';
 import { acceptInvite, InviteError, readInvite, sendInvite } from '../../jobs/invites.js';
 import { serverDeps } from '../../jobs/tick.js';
 
@@ -27,15 +27,18 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json(await acceptInvite(deps, body.token, body.password));
       case 'device-start':
         return res.status(200).json(startDeviceSignIn(device, body, { userAgent: String(req.headers?.['user-agent'] || ''), country: String(req.headers?.['x-vercel-ip-country'] || '') }));
+      case 'icon-pass':
       case 'device-approve': {
         const token = String(req.headers?.authorization || '').replace(/^Bearer /, '');
         // `true` also refuses people who were signed out everywhere or whose account was switched off
         const caller = await auth.verifyIdToken(token, true).catch(() => null);
         if (!caller) throw new DeviceError('SIGN_IN', 401);
-        return res.status(200).json(await approveDeviceSignIn(device, caller.uid, body));
+        return res.status(200).json(await (req.query.action === 'icon-pass' ? makeIconPass : approveDeviceSignIn)(device, caller.uid, body));
       }
       case 'device-collect':
         return res.status(200).json(await collectDeviceSignIn(device, body));
+      case 'icon-open':
+        return res.status(200).json(await openIconPass(device, body));
       default:
         throw new InviteError('NOT_FOUND', 404);
     }

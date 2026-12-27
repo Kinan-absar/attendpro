@@ -24,6 +24,8 @@ export class DeviceError extends Error {
 }
 
 const SAVED = 'device_signins';
+/** Long enough to add the icon and open it. */
+export const ICON_PASS_SECONDS = 1800;
 const fingerprint = (key: string) => createHash('sha256').update(key).digest('base64url').slice(0, 22);
 const sign = (secret: string, body: string) => createHmac('sha256', secret).update(`device-sign-in|${body}`).digest('base64url').slice(0, 16);
 const isActive = (u: any) => Boolean(u) && u.disabled !== true && u.isKiosk !== true && !['pending', 'suspended'].includes(u.activationStatus);
@@ -54,18 +56,17 @@ function check(deps: Pick<DeviceDeps, 'now' | 'secret'>, code: unknown, extra = 
   return parts;
 }
 
-/** Step 2, phone: the signed-in person says yes. */
-export async function approveDeviceSignIn(deps: DeviceDeps, uid: string, input: { code?: unknown; companyId?: unknown }) {
-  const { id } = check(deps, input.code);
+/** Saves the yes of a signed-in person under a fingerprint, for a limited time. */
+async function save(deps: DeviceDeps, uid: string, id: string, company: unknown, seconds: number, kind: 'computer' | 'icon') {
   const { db, now } = deps;
   const user = (await db.collection('users').doc(uid).get()).data();
-  const companyId = String(input.companyId || user?.companyId || '').trim().toUpperCase();
+  const companyId = String(company || user?.companyId || '').trim().toUpperCase();
   if (!isActive(user) || !/^[A-Z0-9_-]{1,64}$/.test(companyId) || !hasWorkplaceFeatures(user!.companyId) || !hasWorkplaceFeatures(companyId)) throw new DeviceError('FORBIDDEN', 403);
   const mine = await db.collection(SAVED).where('uid', '==', uid).get();
   await Promise.all(mine.docs.filter((d) => d.data().expires < now.getTime() - 600_000).map((d) => d.ref.delete()));
   try {
     // create() refuses a code that someone already said yes to
-    await db.collection(SAVED).doc(id).create({ uid, companyId, expires: now.getTime() + CODE_SECONDS * 1000, used: false });
+    await db.collection(SAVED).doc(id).create({ uid, companyId, kind, expires: now.getTime() + seconds * 1000, used: false });
   } catch (err: any) {
     if (err?.code === 6) throw new DeviceError('USED', 409);
     throw err;
@@ -73,21 +74,45 @@ export async function approveDeviceSignIn(deps: DeviceDeps, uid: string, input: 
   return { ok: true };
 }
 
-/** Step 3, computer: asks every two seconds, and gets the sign-in once. */
-export async function collectDeviceSignIn(deps: DeviceDeps, input: { key?: unknown; code?: unknown }) {
-  const { id } = check(deps, input.code, CODE_SECONDS); // a yes in the last second still counts
-  const key = String(input.key || '');
-  if (!/^[0-9a-f]{64}$/.test(key) || fingerprint(key) !== id) throw new DeviceError('INVALID_CODE', 410);
+/** Uses up what was saved, once, and signs that person in. */
+async function redeem(deps: DeviceDeps, id: string, kind: 'computer' | 'icon') {
   const { db, now } = deps;
   const ref = db.collection(SAVED).doc(id);
-  if (!(await ref.get()).exists) return { ready: false as const };
   const saved = await db.runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data();
-    if (!d || d.used || d.expires < now.getTime()) throw new DeviceError('EXPIRED', 410);
+    if (!d || d.kind !== kind || d.used || d.expires < now.getTime()) throw new DeviceError('EXPIRED', 410);
     tx.update(ref, { used: true });
     return d;
   });
   // Someone suspended in between stays out
   if (!isActive((await db.collection('users').doc(saved.uid).get()).data())) throw new DeviceError('FORBIDDEN', 403);
   return { ready: true as const, token: await deps.auth.createCustomToken(saved.uid), companyId: saved.companyId as string };
+}
+
+/** Step 2, phone: the signed-in person says yes. */
+export async function approveDeviceSignIn(deps: DeviceDeps, uid: string, input: { code?: unknown; companyId?: unknown }) {
+  return save(deps, uid, check(deps, input.code).id, input.companyId, CODE_SECONDS, 'computer');
+}
+
+/** iPhone: Safari, where the person is signed in, prepares a pass for their own home screen icon. */
+export async function makeIconPass(deps: DeviceDeps, uid: string, input: { id?: unknown; companyId?: unknown }) {
+  const id = String(input.id || '');
+  if (!/^[\w-]{22}$/.test(id)) throw new DeviceError('BAD_REQUEST');
+  return save(deps, uid, id, input.companyId, ICON_PASS_SECONDS, 'icon');
+}
+
+/** iPhone: the icon opens for the first time and hands in its pass. */
+export async function openIconPass(deps: DeviceDeps, input: { key?: unknown }) {
+  const key = String(input.key || '');
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new DeviceError('BAD_REQUEST');
+  return redeem(deps, fingerprint(key), 'icon');
+}
+
+/** Step 3, computer: asks every two seconds, and gets the sign-in once. */
+export async function collectDeviceSignIn(deps: DeviceDeps, input: { key?: unknown; code?: unknown }) {
+  const { id } = check(deps, input.code, CODE_SECONDS); // a yes in the last second still counts
+  const key = String(input.key || '');
+  if (!/^[0-9a-f]{64}$/.test(key) || fingerprint(key) !== id) throw new DeviceError('INVALID_CODE', 410);
+  if (!(await deps.db.collection(SAVED).doc(id).get()).exists) return { ready: false as const };
+  return redeem(deps, id, 'computer');
 }

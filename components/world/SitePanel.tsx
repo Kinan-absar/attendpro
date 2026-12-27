@@ -35,7 +35,7 @@ export const SitePanel: React.FC<{
       <div className="sky" style={{ background: s.gradient }} />
       <div className="stars" style={{ opacity: Math.max(0, s.night - 0.5) * 1.6 }} />
       <div className="digits" aria-hidden="true">{digits}</div>
-      <WorksiteCanvas onReady={(w) => { site.current = w; applyRef.current(); }} />
+      <WorksiteCanvas later onReady={(w) => { site.current = w; applyRef.current(); }} />
       {children}
     </div>
   );

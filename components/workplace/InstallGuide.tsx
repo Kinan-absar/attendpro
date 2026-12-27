@@ -1,8 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { teamService } from '../../services/teamService';
+import { setIconStart } from '../../utils/homeIcon';
 import { useInstall } from '../../utils/installApp';
 import { qrPath } from '../../utils/qr';
 import { ModalShell } from '../requests/RequestDesignPrimitives';
 import { useL } from './ui';
+import { dataService } from '../../services/dataService';
+import { hasWorkplaceFeatures } from '../../utils/companyAccess';
 
 const address = () => `${window.location.origin}/#/login`;
 
@@ -24,11 +28,32 @@ const Steps: React.FC<{ list: React.ReactNode[] }> = ({ list }) => (
   </ol>
 );
 
+const FRESH_MS = 20 * 60_000; // the server allows 30 minutes
+
+/** Keeps a pass in the icon while the steps are on screen, so the new icon opens already signed in. */
+function useIconPass(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    let made = 0;
+    let gone = false;
+    const renew = () => {
+      if (document.hidden || Date.now() - made < FRESH_MS) return;
+      made = Date.now();
+      teamService.makeIconPass().then((pass) => (gone ? undefined : setIconStart({ pass }))).catch((err) => { made = 0; console.warn('Icon pass:', err); });
+    };
+    renew();
+    const timer = window.setInterval(renew, 60_000);
+    document.addEventListener('visibilitychange', renew);
+    return () => { gone = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', renew); };
+  }, [on]);
+}
+
 /** What to press on this very device to get the TeamFlow icon. */
 export const InstallGuide: React.FC = () => {
   const { L } = useL();
   const { way, oneTap, install } = useInstall();
   const [copied, setCopied] = useState(false);
+  useIconPass(way === 'iphone' && hasWorkplaceFeatures(dataService.getCurrentUser()?.companyId));
   const qr = useMemo(() => (way === 'computer' ? qrPath(address()) : null), [way]);
 
   if (way === 'done') return <p className="text-base leading-relaxed">{L('TeamFlow is on your home screen. Open it from the icon from now on.', 'أصبح TeamFlow على شاشتك الرئيسية. افتحه من الأيقونة من الآن فصاعداً.')}</p>;
@@ -55,7 +80,7 @@ export const InstallGuide: React.FC = () => {
       <Steps list={[
         <>{L('Press Share', 'اضغط "مشاركة"')} <ShareMark />{L('. If you cannot see it, press the three dots first.', '. إذا لم تجده فاضغط النقاط الثلاث أولاً.')}</>,
         L('Scroll down and press Add to Home Screen.', 'مرّر للأسفل واضغط "إضافة إلى الشاشة الرئيسية".'),
-        L('Press Add. Then open TeamFlow from the new icon and sign in once more.', 'اضغط "إضافة"، ثم افتح TeamFlow من الأيقونة الجديدة وسجّل الدخول مرة أخرى.'),
+        L('Press Add, then open TeamFlow from the new icon straight away. If it asks, type your password once.', 'اضغط "إضافة"، ثم افتح TeamFlow من الأيقونة الجديدة مباشرة. إذا طلب كلمة المرور فاكتبها مرة واحدة.'),
       ]} />
     </div>
   );

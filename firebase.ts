@@ -1,6 +1,6 @@
 
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 
 const liveConfig = {
@@ -28,7 +28,11 @@ if (isTestSite && (!firebaseConfig.projectId || firebaseConfig.projectId === liv
 const app = initializeApp(firebaseConfig);
 
 // ✅ THESE TWO EXPORTS ARE REQUIRED
-export const auth = getAuth(app);
+// getAuth() would also load Google's pop-up sign-in helper, and on phones it holds back the whole app until that
+// has arrived. Nobody signs in with a pop-up here. The order below is the one getAuth() uses, so people stay signed in.
+export const auth = initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+});
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({
     tabManager: persistentMultipleTabManager()

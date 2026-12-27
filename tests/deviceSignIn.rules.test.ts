@@ -3,7 +3,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { approveDeviceSignIn, collectDeviceSignIn, deviceLetters, startDeviceSignIn, type DeviceDeps } from '../jobs/deviceSignIn.js';
+import { approveDeviceSignIn, collectDeviceSignIn, deviceLetters, makeIconPass, openIconPass, startDeviceSignIn, type DeviceDeps } from '../jobs/deviceSignIn.js';
 import { codeFromLink, codeLink, newDeviceKey, readCode } from '../utils/deviceCode.js';
 import { qrPath } from '../utils/qr.js';
 
@@ -84,4 +84,36 @@ test('the code tells the phone which computer it is, fits in a QR, and only our 
   assert.equal(codeFromLink(link, 'https://teamflow-absar.vercel.app'), code);
   assert.equal(codeFromLink(link, 'https://teamflow-absar.vercel.app.evil.test'), null);
   assert.equal(codeFromLink('https://evil.test/#/q/' + code, 'https://teamflow-absar.vercel.app'), null);
+});
+
+test('a new iPhone icon signs its owner in once, within half an hour', async () => {
+  const a = await newDeviceKey();
+  await makeIconPass(at(), 'sara', { id: a.id, companyId: 'demo' });
+  await refuses(() => openIconPass(at(5), { key: '0'.repeat(64) }), 'EXPIRED');
+  const got = await Promise.allSettled([1, 2, 3].map(() => openIconPass(at(1700), { key: a.key })));
+  const yes = got.filter((g) => g.status === 'fulfilled') as PromiseFulfilledResult<any>[];
+  assert.equal(yes.length, 1);
+  assert.deepEqual(yes[0].value, { ready: true, token: 'token-sara', companyId: 'DEMO' });
+  await refuses(() => openIconPass(at(1701), { key: a.key }), 'EXPIRED');
+  const late = await newDeviceKey();
+  await makeIconPass(at(), 'sara', { id: late.id });
+  await refuses(() => openIconPass(at(1801), { key: late.key }), 'EXPIRED');
+});
+
+test('an icon pass is refused for blocked people, and is not a computer code', async () => {
+  for (const who of ['off', 'new', 'tablet', 'absar', 'nobody']) { const { id } = await newDeviceKey(); await refuses(() => makeIconPass(at(), who, { id }), 'FORBIDDEN'); }
+  await refuses(() => makeIconPass(at(), 'sara', { id: 'short' }), 'BAD_REQUEST');
+  await refuses(() => openIconPass(at(), { key: 'short' }), 'BAD_REQUEST');
+  const a = await newDeviceKey();
+  await makeIconPass(at(), 'sara', { id: a.id });
+  await refuses(() => makeIconPass(at(), 'omar', { id: a.id }), 'USED');
+  await db.doc('users/sara').update({ disabled: true });
+  await refuses(() => openIconPass(at(5), { key: a.key }), 'FORBIDDEN');
+  const pc = await show();
+  await approveDeviceSignIn(at(1), 'omar', { code: pc.code });
+  await refuses(() => openIconPass(at(2), { key: pc.key }), 'EXPIRED');
+  const icon = await newDeviceKey();
+  const { code } = startDeviceSignIn(at(), { id: icon.id }, { userAgent: CHROME_MAC });
+  await makeIconPass(at(), 'omar', { id: icon.id });
+  await refuses(() => collectDeviceSignIn(at(3), { code, key: icon.key }), 'EXPIRED');
 });

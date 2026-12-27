@@ -11,6 +11,7 @@ import {
   updateDoc,
   setDoc,
   deleteDoc,
+  getDocFromCache,
   getDocFromServer,
   runTransaction,
   Timestamp,
@@ -278,9 +279,16 @@ class DataService {
     }
   }
 
+  /** Both lookups answer with an empty list when they fail, so this never throws. */
+  private fetchCompanyLinks(uid: string) {
+    return Promise.all([this.fetchUserMemberships(uid), this.fetchOwnedCompanyIds(uid)]);
+  }
+
   private async applyCompanyScopedSessionContext(
     user: User,
-    requestedCompanyId?: string | null
+    requestedCompanyId?: string | null,
+    /** Already on its way, so the person does not wait for it a second time. */
+    companies?: ReturnType<DataService['fetchCompanyLinks']>
   ): Promise<{ user: User; matched: boolean; authorizedCompanies: string[] }> {
     // Firebase Authentication UID is authoritative. A legacy `id` property in
     // users/{uid} must never shadow it when we validate ownership/membership.
@@ -296,10 +304,7 @@ class DataService {
       ? user.allowedCompanies.map((c) => normalizeCompanyCode(c)).filter(Boolean)
       : [];
 
-    const [memberships, ownedIds] = await Promise.all([
-      this.fetchUserMemberships(uid),
-      this.fetchOwnedCompanyIds(uid),
-    ]);
+    const [memberships, ownedIds] = await (companies || this.fetchCompanyLinks(uid));
 
     const membershipMap = new Map<string, Record<string, any>>();
     for (const m of memberships) {
@@ -714,6 +719,9 @@ class DataService {
       signedInForAttempt = true;
       // Do not validate a freshly signed-in customer against a stale cached
       // profile, especially when it was just provisioned via the Admin SDK.
+      // Everything that does not depend on another answer is asked for at the same time.
+      const privateProfile = this.fetchOwnPrivateProfile(cred.user.uid);
+      const companyLinks = this.fetchCompanyLinks(cred.user.uid);
       const snap = await getDocFromServer(doc(db, USERS, cred.user.uid));
       if (!snap.exists()) {
         // Allow recovery if this user owns a company doc directly
@@ -730,7 +738,7 @@ class DataService {
       }
       const data = snap.data();
 
-      const privateData = await this.fetchOwnPrivateProfile(cred.user.uid);
+      const privateData = await privateProfile;
       const baseUser: User = mergePrivateIntoUser(
         cred.user.uid,
         { email: cred.user.email || email, ...data },
@@ -740,7 +748,7 @@ class DataService {
       // Match hyphenated or hyphenless Company ID (e.g. TFCODH06UW -> TFCO-DH06UW)
       // across primary companyId, allowedCompanies, active company_memberships, and owned companies.
       const { user: scopedUser, matched, authorizedCompanies } =
-        await this.applyCompanyScopedSessionContext(baseUser, providedCompanyId);
+        await this.applyCompanyScopedSessionContext(baseUser, providedCompanyId, companyLinks);
 
       if (authorizedCompanies.length === 0) {
         await signOut(auth);
@@ -756,12 +764,14 @@ class DataService {
 
       // First sign-in after an invite: the staff list stops showing them as invited
       if (data.invitedAt && !data.joinedAt) {
-        await updateDoc(doc(db, USERS, cred.user.uid), { joinedAt: new Date().toISOString() }).catch((err) =>
+        // Not waited for: Firestore keeps it and sends it, and the person is already welcome
+        void updateDoc(doc(db, USERS, cred.user.uid), { joinedAt: new Date().toISOString() }).catch((err) =>
           console.warn('[Non-fatal] First sign-in was not recorded:', err)
         );
       }
 
-      const resolvedUser = await this.resolveAndCorrectCompanyName(scopedUser);
+      // The company was read from the server a moment ago to check access, so its name is already here
+      const resolvedUser = await this.resolveAndCorrectCompanyName(scopedUser, true);
       this.setActiveCompanyPreference(cred.user.uid, resolvedUser.companyId || '');
       this.currentUser = resolvedUser;
       return resolvedUser;
@@ -1288,7 +1298,7 @@ class DataService {
     };
   }
 
-  async resolveAndCorrectCompanyName(user: User): Promise<User> {
+  async resolveAndCorrectCompanyName(user: User, justRead = false): Promise<User> {
     if (!user || !user.companyId) return user;
     const cid = user.companyId.trim().toUpperCase();
     
@@ -1302,7 +1312,8 @@ class DataService {
 
     // 2. Try fetching the real company name from the DB in an isolated try-catch so permission errors don't crash fallback assignments
     try {
-      const compSnap = await getDoc(doc(db, COMPANIES, cid));
+      const ref = doc(db, COMPANIES, cid);
+      const compSnap = justRead ? await getDocFromCache(ref).catch(() => getDoc(ref)) : await getDoc(ref);
       if (compSnap.exists()) {
         const dbName = compSnap.data()?.name;
         if (dbName) {
@@ -1361,6 +1372,8 @@ class DataService {
         return;
       }
       try {
+        const privateProfile = this.fetchOwnPrivateProfile(fbUser.uid);
+        const companyLinks = this.fetchCompanyLinks(fbUser.uid);
         const snap = await getDoc(doc(db, USERS, fbUser.uid));
         if (!snap.exists()) {
           this.currentUser = null;
@@ -1368,7 +1381,7 @@ class DataService {
           onUser(null);
           return;
         }
-        const privateData = await this.fetchOwnPrivateProfile(fbUser.uid);
+        const privateData = await privateProfile;
         const baseUser = mergePrivateIntoUser(
           fbUser.uid,
           { email: fbUser.email || '', ...snap.data() },
@@ -1379,7 +1392,8 @@ class DataService {
         const preferredCompanyId = this.getActiveCompanyPreference(fbUser.uid);
         const context = await this.applyCompanyScopedSessionContext(
           baseUser,
-          preferredCompanyId || undefined
+          preferredCompanyId || undefined,
+          companyLinks
         );
         // A remembered company is not a trusted authorization. When its
         // ownership/membership no longer verifies, clear the preference and
@@ -1408,7 +1422,8 @@ class DataService {
         }
 
         const isAccountBlocked = Boolean(this.currentUser.disabled) || this.currentUser.activationStatus === 'pending';
-        if (!isAccountBlocked) {
+        // Companies with the workplace features run this as soon as the app is open (App.tsx), so nobody waits for it
+        if (!isAccountBlocked && !hasWorkplaceFeatures(this.currentUser.companyId)) {
           try {
             if (this.currentUser.role === 'admin') {
               await this.processAllAutoClosures();
