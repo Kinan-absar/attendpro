@@ -3,6 +3,7 @@ import * as ReactRouterDOM from 'react-router-dom';
 import { BrandLogo, APP_NAME, APP_NAME_AR } from '../BrandLogo';
 import { useLanguage } from '../../utils/LanguageContext';
 import { ENTERPRISE_PLAN, SAAS_PLANS } from '../../utils/saasPlans';
+import { LEGAL, LEGAL_EMAIL, LEGAL_UPDATED } from './legalText';
 import type { BillingInterval } from '../../types';
 import { WorksiteCanvas } from '../world/WorksiteCanvas';
 import { CrowdCanvas } from '../world/CrowdCanvas';
@@ -291,73 +292,35 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
   );
 
   const renderLegalPage = (type: 'terms' | 'privacy') => {
-    const isTerms = type === 'terms';
+    const page = LEGAL[type];
+    const mail = <a href={`mailto:${LEGAL_EMAIL}`} dir="ltr" className="font-medium underline underline-offset-4 break-all">{LEGAL_EMAIL}</a>;
     return (
       <section className="max-w-3xl mx-auto px-5 sm:px-8 pt-36 pb-28">
-        <div className="space-y-6">
-          <h1 className="disp text-4xl sm:text-6xl text-brand">
-            {isTerms
-              ? isAr ? 'شروط استخدام منصة تيم فلو' : 'TeamFlow Terms of Service'
-              : isAr ? 'سياسة الخصوصية وحماية البيانات' : 'TeamFlow Privacy Policy'}
-          </h1>
-          <p className="text-base text-slate-700 leading-relaxed">
-            {isAr
-              ? 'هذا النص يمثل نموذجاً أساسياً مبدئياً ويجب مراجعته واعتماده قانونياً قبل الإطلاق التجاري النهائي.'
-              : 'This placeholder policy should be reviewed and finalized by legal counsel prior to full commercial launch.'}
-          </p>
-          <div className="space-y-8 text-base text-slate-700 leading-relaxed">
-            <div>
-              <h2 className="text-xl font-semibold text-slate-900 mb-2">
-                {isTerms
-                  ? isAr ? '1. الاشتراكات والفوترة' : '1. Subscriptions & Billing'
-                  : isAr ? '1. عزل بيانات الشركات' : '1. Company Data Isolation'}
-              </h2>
-              <p>
-                {isTerms
-                  ? isAr
-                    ? 'تُدار الاشتراكات بشكل دوري عبر PayPal وفق الباقة والفترة المختارة. يُحتسب الحد الأقصى للمستخدمين النشطين شاملاً المدراء والموظفين النشطين.'
-                    : 'Subscriptions renew automatically through PayPal according to your selected plan and interval. Active user limits include both admins and active employees.'
-                  : isAr
-                    ? 'تُخزّن بيانات كل شركة بشكل معزول تماماً باستخدام معرّف الشركة، وتُفصل بيانات الرواتب والهوية والبنوك في مجموعة محمية.'
-                    : 'Each tenant organization is isolated by its company identifier, with salary, identity, and banking records separated into protected private documents.'}
-              </p>
+        <h1 className="disp text-4xl sm:text-6xl text-brand">{isAr ? page.titleAr : page.titleEn}</h1>
+        <p className="mt-4 text-base text-slate-600">
+          {L('Last updated ', 'آخر تحديث ')}
+          {new Date(`${LEGAL_UPDATED}T12:00:00`).toLocaleDateString(isAr ? 'ar-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+        </p>
+        <p className="mt-6 text-xl leading-relaxed text-slate-800">{isAr ? page.introAr : page.introEn}</p>
+        <div className="mt-12 space-y-10 text-lg text-slate-700 leading-relaxed">
+          {page.sections.map((x) => (
+            <div key={x.en}>
+              <h2 className="text-2xl font-semibold text-slate-900 mb-2">{isAr ? x.ar : x.en}</h2>
+              <div className="space-y-3">{(isAr ? x.bodyAr : x.bodyEn).map((t) => <p key={t}>{t}</p>)}</div>
             </div>
-            <div>
-              <h2 className="text-xl font-semibold text-slate-900 mb-2">
-                {isTerms
-                  ? isAr ? '2. الإلغاء وحفظ البيانات' : '2. Cancellation & Data Retention'
-                  : isAr ? '2. معالجة المدفوعات' : '2. Payment Processing'}
-              </h2>
-              <p>
-                {isTerms
-                  ? isAr
-                    ? 'عند إلغاء الاشتراك يتوقف التجديد التلقائي ويستمر الوصول حتى نهاية الفترة المدفوعة، وتبقى بيانات الشركة محفوظة.'
-                    : 'Cancelling stops future renewals while preserving paid access through the end of the current billing period. Company records are never deleted automatically.'
-                  : isAr
-                    ? 'لا تقوم منصة تيم فلو بتخزين بيانات بطاقات الدفع أو كلمات مرور PayPal، وتُعالج جميع المدفوعات مباشرة عبر PayPal.'
-                    : 'TeamFlow never stores payment card numbers or PayPal passwords. All billing transactions are processed directly by PayPal.'}
-              </p>
-            </div>
+          ))}
+          <div>
+            <h2 className="text-2xl font-semibold text-slate-900 mb-2">{L('Contact us', 'تواصل معنا')}</h2>
+            <p>{L('Email', 'راسلنا على')} {mail}</p>
           </div>
-          <div className="pt-4  flex flex-wrap gap-3">
-            <Link
-              to="/get-started"
-              className="pill navy "
-            >
-              {isAr ? 'ابدأ الآن' : 'Get started'}
-            </Link>
-            <Link
-              to="/"
-              className="pill line "
-            >
-              {isAr ? 'العودة للرئيسية' : 'Back to home'}
-            </Link>
-          </div>
+        </div>
+        <div className="pt-12 flex flex-wrap gap-3">
+          <Link to="/get-started" className="pill navy">{L('Get started', 'ابدأ الآن')}</Link>
+          <Link to={type === 'terms' ? '/privacy' : '/terms'} className="pill line">{type === 'terms' ? L('Privacy Policy', 'سياسة الخصوصية') : L('Terms of Service', 'شروط الاستخدام')}</Link>
         </div>
       </section>
     );
   };
-
 
   const renderContactSection = () => (
     <section className="wrap pt-36 pb-28">
