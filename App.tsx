@@ -242,6 +242,8 @@ const Navigation = ({
 const App: React.FC = () => {
   const { t, isRtl } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
+  // An invite opens even when someone else is signed in on this device
+  const [openInvite, setOpenInvite] = useState(() => window.location.hash.startsWith('#/login?invite='));
   const [history, setHistory] = useState<AttendanceRecord[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
@@ -568,7 +570,7 @@ const App: React.FC = () => {
     );
   }
 
-  if (!user) {
+  if (!user || openInvite) {
     return (
       <HashRouter>
         <OfflineIndicator />
@@ -587,7 +589,7 @@ const App: React.FC = () => {
           <Route path="/checkout/pending" element={<CheckoutStatus mode="pending" />} />
           <Route path="/checkout/cancel" element={<CheckoutStatus mode="cancel" />} />
           <Route path="/checkout/failed" element={<CheckoutStatus mode="failed" />} />
-          <Route path="/login" element={<Login onLogin={setUser} />} />
+          <Route path="/login" element={<Login onLogin={(u) => { if (openInvite) window.location.hash = '#/'; setOpenInvite(false); setUser(u); }} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <HelpAssistant who="web" />

@@ -312,4 +312,23 @@ describe('Workplace features: rules', () => {
     await assertFails(getDocs(query(collection(as('aTab'), 'attendance'), where('companyId', '==', 'ABSAR'), where('checkOut', '==', null))));
     await assertFails(clockIn('mona', { companyId: 'ABSAR', projectId: null }));
   });
+
+  it('invites: an admin can mark a person as invited, the person can record joining, and nobody can read or write the invite itself', async () => {
+    const now = new Date().toISOString();
+    await assertSucceeds(updateDoc(doc(as('bossB'), 'users/ben'), { invitedAt: now, inviteSent: false }));
+    await assertSucceeds(updateDoc(doc(as('ben'), 'users/ben'), { joinedAt: now }));
+    await assertFails(updateDoc(doc(as('bossB'), 'users/sam'), { invitedAt: now }));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'invites/ben'), { hash: 'x', companyId: 'COMPB' }));
+    for (const who of ['bossB', 'ben']) {
+      await assertFails(getDoc(doc(as(who), 'invites/ben')));
+      await assertFails(setDoc(doc(as(who), 'invites/ben'), { hash: 'y' }));
+    }
+  });
+
+  it('plan limit: an admin cannot add or activate anyone behind the server’s back', async () => {
+    const person = { name: 'New', email: 'new@x.test', role: 'employee', companyId: 'COMPB' };
+    await assertFails(setDoc(doc(as('bossB'), 'users/new1'), { ...person, disabled: false, activationStatus: 'active' }));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'users/new2'), { ...person, disabled: true, activationStatus: 'pending' }));
+    await assertFails(updateDoc(doc(as('bossB'), 'users/new2'), { disabled: false, activationStatus: 'active' }));
+  });
 });

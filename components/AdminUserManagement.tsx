@@ -6,11 +6,15 @@ import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
 import { APPROVAL_ROLES } from '../utils/workflowEngine';
 import UserEditModal from './UserEditModal';
+import { InvitePeople } from './workplace/InvitePeople';
+import { teamService } from '../services/teamService';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
+import { inviteProblem, isInvited } from '../utils/invite';
 import BulkEmployeeImportModal from './BulkEmployeeImportModal';
 
 const { useLocation } = ReactRouterDOM as any;
 
-type StatusFilter = 'all' | 'pending' | 'active' | 'suspended';
+type StatusFilter = 'all' | 'invited' | 'pending' | 'active' | 'suspended';
 
 interface Props {
   currentUser?: User;
@@ -33,6 +37,10 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
   const [shifts, setShifts] = useState<ShiftSchedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingUser, setEditingUser] = useState<Partial<User> | null>(null);
+  const modern = hasWorkplaceFeatures(currentUser?.companyId || dataService.getCurrentUser()?.companyId);
+  const L = (en: string, ar: string) => (isRtl ? ar : en);
+  const [showInvite, setShowInvite] = useState(false);
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -46,8 +54,8 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
     }
   }, [location.search]);
 
-  const fetchUsers = async () => {
-    setLoading(true);
+  const fetchUsers = async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       const [data, projList, shiftList] = await Promise.all([
         dataService.getUsers(),
@@ -88,9 +96,31 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
       );
       await showAlert(t('accountActivatedSuccess'), t('success'), 'success');
     } catch (err: any) {
-      await showAlert(err?.message || t('updateFailed'), t('error'), 'error');
+      const planFull = err?.code === 'SEAT_LIMIT_REACHED' || /maximum number of active users/i.test(err?.message || '');
+      await showAlert(
+        modern && planFull
+          ? L('Your plan is full, so this person was not activated. Choose a bigger plan under Company, or suspend someone who has left.', 'اكتملت مقاعد باقتك، لذلك لم يُفعّل هذا الموظف. اختر باقة أكبر من "الشركة" أو علّق حساب من غادر.')
+          : err?.message || t('updateFailed'),
+        t('error'), 'error'
+      );
     } finally {
       setActivatingId(null);
+    }
+  };
+
+  const handleSendAgain = async (target: User) => {
+    if (sendingId) return;
+    setSendingId(target.id);
+    try {
+      const { sent } = await teamService.sendInvite(target.id, isRtl ? 'ar' : 'en');
+      setUsers((prev) => prev.map((u) => (u.id === target.id ? { ...u, invitedAt: new Date().toISOString(), inviteSent: sent } : u)));
+      if (sent) await showAlert(L(`Invite sent again to ${target.email}. Ask them to check their spam folder too.`, `أُعيد إرسال الدعوة إلى ${target.email}. اطلب منه تفقد البريد غير المرغوب أيضاً.`), t('success'), 'success');
+      else await showAlert(L('The email could not be sent. Try again later, or check the address.', 'تعذر إرسال البريد. حاول لاحقاً أو تحقق من العنوان.'), t('error'), 'error');
+    } catch (err: any) {
+      if (err?.code === 'ALREADY_JOINED') setUsers((prev) => prev.map((u) => (u.id === target.id ? { ...u, joinedAt: new Date().toISOString() } : u)));
+      await showAlert(L(...inviteProblem(err)), t('warning'), 'warning');
+    } finally {
+      setSendingId(null);
     }
   };
 
@@ -114,20 +144,24 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
     let pending = 0;
     let active = 0;
     let suspended = 0;
+    let invited = 0;
     for (const u of users) {
+      if (isInvited(u)) invited++;
       const state = getUserAccountState(u);
       if (state === 'pending') pending++;
       else if (state === 'suspended') suspended++;
       else active++;
     }
-    return { all: users.length, pending, active, suspended };
+    return { all: users.length, pending, active, suspended, invited };
   }, [users]);
 
   const filteredUsers = useMemo(() => {
     const term = searchTerm.toLowerCase();
     return users
       .filter((u) => {
-        if (statusFilter !== 'all' && getUserAccountState(u) !== statusFilter) {
+        if (statusFilter === 'invited') {
+          if (!isInvited(u)) return false;
+        } else if (statusFilter !== 'all' && getUserAccountState(u) !== statusFilter) {
           return false;
         }
         if (!term) return true;
@@ -162,6 +196,12 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
           <p className="text-slate-500 mt-1">{t('staffSub')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          {modern && (
+            <button type="button" onClick={() => setShowInvite(true)} className="h-11 px-6 bg-[#ff6b4a] text-[#0d213b] rounded-2xl font-semibold text-sm hover:bg-[#ff8265] transition inline-flex items-center gap-2 whitespace-nowrap">
+              <i className="fa-solid fa-paper-plane" aria-hidden="true"></i>
+              <span>{L('Invite people', 'دعوة موظفين')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowBulkImport(true)}
@@ -226,6 +266,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
               [
                 { id: 'all', label: t('allStatusesFilter'), count: counts.all },
                 { id: 'pending', label: t('pendingActivationFilter'), count: counts.pending },
+                ...(modern && counts.invited > 0 ? [{ id: 'invited' as const, label: L('Invited', 'مدعوون'), count: counts.invited }] : []),
                 { id: 'active', label: t('active'), count: counts.active },
                 { id: 'suspended', label: t('suspended'), count: counts.suspended },
               ] as const
@@ -353,6 +394,11 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                               <i className="fa-solid fa-clock"></i>
                               {t('pendingBadge')}
                             </span>
+                          ) : isInvited(u) ? (
+                            <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium gap-1.5 whitespace-nowrap ${u.inviteSent === false ? 'bg-rose-50 text-rose-700' : 'bg-[#ffe9d6] text-[#0d213b]'}`}>
+                              <i className="fa-solid fa-envelope" aria-hidden="true"></i>
+                              {u.inviteSent === false ? L('Email not sent', 'لم يُرسل البريد') : L('Invited', 'تمت دعوته')}
+                            </span>
                           ) : accountState === 'active' ? (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium gap-1.5 whitespace-nowrap bg-emerald-50 text-emerald-700 animate-badgeIn">
                               <span className="status-dot-live w-1.5 h-1.5 text-emerald-500" aria-hidden="true"></span>
@@ -368,6 +414,11 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                         </td>
                         <td className="px-6 py-4 text-end">
                           <div className="flex gap-1.5 justify-end items-center">
+                            {isInvited(u) && (
+                              <button type="button" onClick={() => handleSendAgain(u)} disabled={sendingId === u.id} className="h-8 px-3 rounded-lg bg-brand text-white text-xs font-medium hover:bg-brand-hover transition whitespace-nowrap disabled:opacity-50">
+                                {sendingId === u.id ? L('Sending', 'جارٍ الإرسال') : L('Send again', 'إعادة الإرسال')}
+                              </button>
+                            )}
                             {accountState === 'pending' && (
                               <button
                                 type="button"
@@ -415,6 +466,8 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
           }} 
         />
       )}
+
+      {showInvite && <InvitePeople users={users} projects={projects} onClose={() => setShowInvite(false)} onChanged={() => fetchUsers(true)} />}
 
       {showBulkImport && (
         <BulkEmployeeImportModal

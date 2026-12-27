@@ -6,7 +6,7 @@ import {
   addDoc, collection, deleteDoc, deleteField, doc, getCountFromServer, getDoc, getDocs, query, serverTimestamp, setDoc,
   Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import type {
   AttendanceCorrection, AttendanceRecord, Checklist, ChecklistRun, EmployeeRequest, Payslip, PayrollPeriodSnapshot,
   Project, RotaShift, User, WorkplaceSettings,
@@ -59,7 +59,44 @@ export function defaultSettings(companyId: string): WorkplaceSettings {
   };
 }
 
+/** Calls api/team. A refusal carries a short code that the screens turn into words. */
+async function callTeam<T>(action: string, body: object, signedIn = false): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (signedIn) headers.Authorization = `Bearer ${await auth.currentUser?.getIdToken()}`;
+  const resp = await fetch(`/api/team/${action}`, { method: 'POST', headers, body: JSON.stringify(body) });
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok || !data) throw Object.assign(new Error(`team/${action} ${resp.status}`), { code: data?.code || 'FAILED' });
+  return data as T;
+}
+
 class TeamService {
+  // ── Invites ────────────────────────────────────────────────────────────────
+  /** Adds the person, which uses a place in the plan, then emails them. The server refuses when the plan is full. */
+  async inviteByEmail(person: Partial<User>, lang: 'en' | 'ar'): Promise<{ sent: boolean; uid: string }> {
+    const unguessable = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const uid = await dataService.adminCreateUser({ ...person, disabled: false, activationStatus: 'active' }, unguessable);
+    try {
+      return { ...(await this.sendInvite(uid, lang)), uid };
+    } catch (err) {
+      // They are added either way, so the list must offer to send it again
+      console.error('Invite email failed:', err);
+      await updateDoc(doc(db, 'users', uid), { invitedAt: new Date().toISOString(), inviteSent: false }).catch(() => {});
+      return { sent: false, uid };
+    }
+  }
+
+  sendInvite(userId: string, lang: 'en' | 'ar') {
+    return callTeam<{ sent: boolean }>('invite', { userId, lang }, true);
+  }
+
+  readInvite(token: string) {
+    return callTeam<{ email: string; name: string; companyId: string; company: string }>('invite-info', { token });
+  }
+
+  acceptInvite(token: string, password: string) {
+    return callTeam<{ email: string; companyId: string }>('accept', { token, password });
+  }
+
   // ── Settings ───────────────────────────────────────────────────────────────
   async getSettings(): Promise<WorkplaceSettings> {
     const base = defaultSettings(cid());

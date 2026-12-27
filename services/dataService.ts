@@ -743,6 +743,13 @@ class DataService {
         throw new Error(`The account ${email} is not registered with company ID ${companyId}.`);
       }
 
+      // First sign-in after an invite: the staff list stops showing them as invited
+      if (data.invitedAt && !data.joinedAt) {
+        await updateDoc(doc(db, USERS, cred.user.uid), { joinedAt: new Date().toISOString() }).catch((err) =>
+          console.warn('[Non-fatal] First sign-in was not recorded:', err)
+        );
+      }
+
       const resolvedUser = await this.resolveAndCorrectCompanyName(scopedUser);
       this.setActiveCompanyPreference(cred.user.uid, resolvedUser.companyId || '');
       this.currentUser = resolvedUser;

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import * as ReactRouterDOM from 'react-router-dom';
 import { dataService } from '../services/dataService';
 import { User } from '../types';
+import { AcceptInvite } from './workplace/AcceptInvite';
 import { useLanguage } from '../utils/LanguageContext';
 import { LanguageSelector } from './LanguageSelector';
 import { BrandLogo } from './BrandLogo';
@@ -20,10 +21,11 @@ const Login: React.FC<Props> = ({ onLogin }) => {
   const [searchParams] = useSearchParams();
   
   // Navigation tabs: 'signin' | 'signup'
-  const [activeTab, setActiveTab] = useState<'signin' | 'signup'>('signin');
+  const [activeTab, setActiveTab] = useState<'signin' | 'signup'>(searchParams.get('join') ? 'signup' : 'signin');
+  const inviteToken = searchParams.get('invite');
   
   // Form fields
-  const [companyId, setCompanyId] = useState(() => (searchParams.get('companyId') || '').toUpperCase());
+  const [companyId, setCompanyId] = useState(() => (searchParams.get('companyId') || searchParams.get('join') || '').toUpperCase());
   const [email, setEmail] = useState(() => searchParams.get('email') || '');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -142,6 +144,7 @@ const Login: React.FC<Props> = ({ onLogin }) => {
           <Link to="/"><BrandLogo variant="full" theme="light" size="md" /></Link>
           <LanguageSelector align="end" />
         </div>
+        {inviteToken ? <AcceptInvite token={inviteToken} onLogin={onLogin} /> : <>
         <h1 className="disp text-4xl sm:text-5xl text-brand !leading-[1.05]">
           {activeTab === 'signin' ? (isRtl ? 'أهلاً بعودتك.' : 'Good to see you.') : (isRtl ? 'انضم إلى الفريق.' : 'Join your team.')}
         </h1>
@@ -357,6 +360,7 @@ const Login: React.FC<Props> = ({ onLogin }) => {
           </div>
         </form>
         <p className="mt-6 text-sm text-slate-500 leading-relaxed">{t('pwaNotice')}</p>
+        </>}
       </main>
 
       {showFixModal && typeof document !== 'undefined' && createPortal(

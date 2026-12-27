@@ -93,8 +93,14 @@ export const HELP: HelpEntry[] = [
 
   // ── Admin: people ────────────────────────────────────────────────────
   e('add-staff', ['admin'], '/admin/users',
-    ['How do I add an employee?', ['Open People, then Staff Management.', 'Press Register New Employee.', 'Fill in the name, email, employee ID and a first password, then press Create Profile.', 'Give the person your Company ID, their email and that password so they can sign in.'], 'add new employee staff user create register member hire worker invite account person team'],
-    ['كيف أضيف موظفاً؟', ['افتح "الفريق" ثم "إدارة الموظفين".', 'اضغط "تسجيل موظف جديد".', 'أدخل الاسم والبريد والرقم الوظيفي وكلمة مرور أولى، ثم اضغط "إنشاء ملف تعريف".', 'أعطِ الموظف رمز الشركة وبريده وكلمة المرور ليسجل الدخول.'], 'اضافة موظف جديد مستخدم انشاء حساب عامل تسجيل دعوة']),
+    ['How do I add an employee?', ['Open People, then Staff Management.', 'Press Register New Employee.', 'Fill in the name, email, employee ID and a first password, then press Create Profile.', 'Give the person your Company ID, their email and that password so they can sign in.'], 'add new employee staff user create register member hire worker account person team first password no email'],
+    ['كيف أضيف موظفاً؟', ['افتح "الفريق" ثم "إدارة الموظفين".', 'اضغط "تسجيل موظف جديد".', 'أدخل الاسم والبريد والرقم الوظيفي وكلمة مرور أولى، ثم اضغط "إنشاء ملف تعريف".', 'أعطِ الموظف رمز الشركة وبريده وكلمة المرور ليسجل الدخول.'], 'اضافة موظف جديد مستخدم انشاء حساب عامل تسجيل بدون بريد']),
+  e('invite', ['admin'], '/admin/users',
+    ['How do I invite people?', ['Open People, then Staff Management, and press Invite people.', 'By email: enter their name and email and press Send invite. They choose their own password and can start straight away.', 'By link or QR: copy the link or print the poster. Each person signs up, and you press Activate next to their name.', 'You can invite as many people as your plan has places for.'], 'invite invitation send link qr code poster join team email whatsapp share onboarding invite new employee worker staff by link'],
+    ['كيف أدعو الموظفين؟', ['افتح "الفريق" ثم "إدارة الموظفين" واضغط "دعوة موظفين".', 'بالبريد: أدخل الاسم والبريد واضغط "إرسال الدعوة". يختار الموظف كلمة مروره ويبدأ فوراً.', 'برابط أو QR: انسخ الرابط أو اطبع الملصق. يسجل كل موظف نفسه ثم تضغط "تفعيل" بجانب اسمه.', 'يمكنك دعوة عدد يساوي المقاعد المتبقية في باقتك.'], 'دعوة ادعو ارسال رابط رمز باركود ملصق انضمام مشاركة واتساب دعوة موظف جديد']),
+  e('invite-missing', ['admin'], '/admin/users',
+    ['The invite email did not arrive', ['Ask the person to check their spam folder.', 'Open People, then Staff Management, and find the person. They are marked Invited.', 'Press Send again. Each invite works for 7 days, and only the newest one works.', 'If the address was wrong, delete the person and invite them again.'], 'invite invitation email not received resend send again expired link old did not get it spam never came'],
+    ['لم تصل رسالة الدعوة', ['اطلب من الموظف تفقد البريد غير المرغوب.', 'افتح "الفريق" ثم "إدارة الموظفين" وابحث عن الموظف، وتجد بجانبه "تمت دعوته".', 'اضغط "إعادة الإرسال". تعمل كل دعوة لمدة 7 أيام، والأحدث فقط هي الصالحة.', 'إذا كان البريد خاطئاً فاحذف الموظف وادعه من جديد.'], 'الدعوة لم تصل اعادة ارسال انتهت الرابط قديم لم يستلم البريد سبام']),
   e('import', ['admin'], '/admin/users',
     ['How do I add many employees from Excel?', ['Open People, then Staff Management, and press Import employees.', 'Press Download Excel Template and fill one row for each person.', 'Upload the file and check the preview. Rows with errors are marked.', 'Press Confirm Import. A file can hold up to 500 people.'], 'import excel bulk upload spreadsheet many employees list template xlsx file'],
     ['كيف أضيف عدة موظفين من إكسل؟', ['افتح "الفريق" ثم "إدارة الموظفين" واضغط "استيراد الموظفين".', 'اضغط "تنزيل قالب إكسل" واملأ صفاً لكل موظف.', 'ارفع الملف وراجع المعاينة. تُعلَّم الصفوف التي بها أخطاء.', 'اضغط "تأكيد الاستيراد". يتسع الملف حتى 500 موظف.'], 'استيراد اكسل ملف رفع دفعة واحدة قالب جماعي']),
@@ -204,8 +210,8 @@ export const HELP: HelpEntry[] = [
     ['How do I sign in?', ['Open Log in.', 'Enter your Company ID, work email and password.', 'If your account says Pending Activation, ask your company admin to activate it.'], 'login log in sign in enter employee access account cannot pending activation'],
     ['كيف أسجل الدخول؟', ['افتح "تسجيل الدخول".', 'أدخل رمز الشركة وبريد العمل وكلمة المرور.', 'إذا ظهر أن حسابك بانتظار التفعيل فاطلب من مسؤول شركتك تفعيله.'], 'دخول الموظف حسابي لا يفتح بانتظار التفعيل']),
   e('employee-join', ['web'], '/login',
-    ['My company uses TeamFlow. How do I join?', ['Get the Company ID from your manager.', 'Open Log in and choose Sign Up.', 'Enter the Company ID, your name, work email and a password.', 'Your admin activates your account, and then you can sign in.'], 'employee join company sign up my boss gave me a company code i have a company code register staff worker account code manager'],
-    ['شركتي تستخدم TeamFlow، كيف أنضم؟', ['احصل على رمز الشركة من مديرك.', 'افتح "تسجيل الدخول" واختر "إنشاء حساب جديد".', 'أدخل رمز الشركة واسمك وبريد عملك وكلمة مرور.', 'يفعّل المسؤول حسابك ثم يمكنك الدخول.'], 'موظف انضمام التسجيل كود الشركة حساب موظف']),
+    ['My company uses TeamFlow. How do I join?', ['If you got an invite email, press the button in it and choose a password. That is all.', 'If you got a link or a QR code, open it. The Company ID is already filled in.', 'If you only have a Company ID, open Log in and choose Sign Up.', 'Enter your name, work email and a password. Your admin then activates your account.'], 'employee join company sign up my boss gave me a company code i have a company code register staff worker account code manager invite invitation link qr email'],
+    ['شركتي تستخدم TeamFlow، كيف أنضم؟', ['إذا وصلتك دعوة بالبريد فاضغط الزر فيها واختر كلمة مرور، وهذا كل شيء.', 'إذا وصلك رابط أو رمز QR فافتحه. ستجد رمز الشركة مكتوباً.', 'إذا كان لديك رمز الشركة فقط فافتح "تسجيل الدخول" واختر "إنشاء حساب جديد".', 'أدخل اسمك وبريد عملك وكلمة مرور. بعدها يفعّل المسؤول حسابك.'], 'موظف انضمام التسجيل كود الشركة حساب موظف']),
   e('payment-method', ['web', 'admin'], undefined,
     ['How do I pay?', ['Paid plans go through PayPal, monthly or yearly, in US dollars.', 'They renew by themselves until you cancel. TeamFlow never sees your card number.'], 'pay payment method paypal credit card visa mastercard bank transfer invoice mada'],
     ['كيف أدفع؟', ['تُدفع الباقات عبر PayPal شهرياً أو سنوياً بالدولار الأمريكي.', 'تتجدد تلقائياً حتى تلغيها. لا يرى TeamFlow رقم بطاقتك.'], 'طريقة الدفع باي بال بطاقة فيزا مدى تحويل فاتورة']),
@@ -247,11 +253,11 @@ export const HELP: HelpEntry[] = [
 export const helpFor = (who: HelpFor) => HELP.filter((x) => x.for.includes(who));
 
 /** Answers that explain something, so their lines are not numbered as steps. */
-export const FACTS = new Set(['cancel-request', 'my-shift', 'install', 'language', 'my-team', 'company-id', 'who-is-in', 'rota-vs', 'annual-leave-set', 'refund', 'what-is', 'price', 'free-plan', 'payment-method', 'privacy', 'late', 'delete-account', 'two-companies', 'who-for', 'discount', 'integrations']);
+export const FACTS = new Set(['employee-join', 'cancel-request', 'my-shift', 'install', 'language', 'my-team', 'company-id', 'who-is-in', 'rota-vs', 'annual-leave-set', 'refund', 'what-is', 'price', 'free-plan', 'payment-method', 'privacy', 'late', 'delete-account', 'two-companies', 'who-for', 'discount', 'integrations']);
 
 /** Shown before anything is typed. */
 export const FIRST_QUESTIONS: Record<HelpFor, string[]> = {
   staff: ['forgot-out', 'leave', 'swap', 'payslip', 'cannot-clock-in'],
-  admin: ['add-staff', 'worksite', 'rota-make', 'close-month', 'approve-fix', 'annual-leave-set'],
+  admin: ['invite', 'worksite', 'rota-make', 'close-month', 'approve-fix', 'annual-leave-set'],
   web: ['what-is', 'price', 'start', 'employee-join', 'password'],
 };

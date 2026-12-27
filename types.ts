@@ -268,6 +268,9 @@ export interface User {
   isKiosk?: boolean;         // Shared tablet account, not a person
   language?: 'en' | 'ar';     // Language for reminders sent while the app is closed
   remindersOn?: boolean;
+  invitedAt?: string;         // When the last email invite went out
+  inviteSent?: boolean;       // False when that email could not be sent
+  joinedAt?: string;          // First sign-in after an invite
 
   // ── Organizational / HR Profile Fields ──────────────────────────────────────
   managerId?: string;          // Direct reporting manager UID within company
