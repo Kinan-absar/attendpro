@@ -34,6 +34,7 @@ import {
   StatusIndicator,
 } from './RequestDesignPrimitives';
 import { EmployeeRequestTypeOption } from './EmployeeRequestModal';
+import { LetterOfRequest } from '../workplace/Letters';
 import { LeaveKindField } from './LeaveKindField';
 import { hasWorkplaceFeatures } from '../../utils/companyAccess';
 import { leaveKindLabel } from '../../utils/workday';
@@ -365,6 +366,10 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
             </>
           )}
         </dl>
+
+        {request.category === 'employee' && request.requestType === 'letter_request' && hasWorkplaceFeatures(request.companyId) && (
+          <LetterOfRequest key={`letter-${request.id}`} request={request} user={user} />
+        )}
 
         {/* RETURNED FOR CORRECTION BANNER */}
         {request.status === 'returned' && (

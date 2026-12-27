@@ -5,6 +5,7 @@ import { useLanguage } from '../../utils/LanguageContext';
 import { ENTERPRISE_PLAN, SAAS_PLANS } from '../../utils/saasPlans';
 import { LEGAL, LEGAL_EMAIL, LEGAL_UPDATED } from './legalText';
 import type { BillingInterval } from '../../types';
+import { demoLink } from '../../utils/demo';
 import { WorksiteCanvas } from '../world/WorksiteCanvas';
 import { CrowdCanvas } from '../world/CrowdCanvas';
 import type { Shot, Worksite } from '../world/worksite';
@@ -265,6 +266,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
         <div className="day-menu">
           {navItems.map((n) => <Link key={n.to} to={n.to} className="disp" onClick={() => setMenu(false)}>{n.label}</Link>)}
           <div className="row">
+            <a href={demoLink} className="chip">{L('Try the demo', 'جرّب النسخة التجريبية')}</a>
             <Link to="/login" className="chip" onClick={() => setMenu(false)}>{L('Log in', 'تسجيل الدخول')}</Link>
             {otherLang}
           </div>
@@ -281,6 +283,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
           <Link to="/features">{L('The day', 'يوم العمل')}</Link>
           <Link to="/pricing">{L('Pricing', 'الأسعار')}</Link>
           <Link to="/faq">{L('Questions', 'الأسئلة')}</Link>
+          <a href={demoLink}>{L('Try the demo', 'جرّب النسخة التجريبية')}</a>
           <Link to="/contact">{L('Contact', 'تواصل معنا')}</Link>
           <Link to="/terms">{L('Terms', 'الشروط')}</Link>
           <Link to="/privacy">{L('Privacy', 'الخصوصية')}</Link>
@@ -409,6 +412,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
               <p>{L('Attendance, requests, approvals and payroll for shops, clinics, warehouses, offices and building sites. Scroll through one working day.', 'الحضور والطلبات والموافقات والرواتب للمتاجر والعيادات والمستودعات والمكاتب ومواقع البناء. مرّر لتعيش يوم عمل كامل.')}</p>
               <div className="row">
                 <Link to="/get-started" className="pill">{L('Start free', 'ابدأ مجاناً')}</Link>
+                <a href={demoLink} className="pill navy">{L('Try the demo', 'جرّب النسخة التجريبية')}</a>
                 <Link to="/login" className="pill line">{L('Employee login', 'دخول الموظفين')}</Link>
               </div>
             </div></div></section>

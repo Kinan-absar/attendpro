@@ -13,6 +13,7 @@ import { hasWorkplaceFeatures } from '../utils/companyAccess';
 import { MorningCard } from './workplace/MorningCard';
 import { ShiftNudge } from './workplace/ShiftNudge';
 import { SetupCard } from './workplace/SetupCard';
+import { isDemo } from '../utils/demo';
 
 const { Link } = ReactRouterDOM as any;
 
@@ -235,7 +236,7 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction, onRefreshUser }) 
         <div role="alert" className="px-5 py-4 bg-amber-50 rounded-2xl text-amber-900 text-base">{t(locationErrorKey)}</div>
       )}
 
-      {hasWorkplaceFeatures(user.companyId) && <div className="empty:hidden"><SetupCard user={user} onRefreshUser={onRefreshUser} /></div>}
+      {hasWorkplaceFeatures(user.companyId) && !isDemo && <div className="empty:hidden"><SetupCard user={user} onRefreshUser={onRefreshUser} /></div>}
 
       {hasWorkplaceFeatures(user.companyId) && (isAdmin ? <MorningCard user={user} /> : <div className="empty:hidden"><ShiftNudge user={user} active={activeRecord} /></div>)}
 

@@ -13,6 +13,7 @@ import {
   RequestAttachment,
   RequestCategory,
   RequestStatus,
+  StaffLetter,
   User,
 } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
@@ -60,6 +61,8 @@ import {
 import { MaterialRequestModal } from './requests/MaterialRequestModal';
 import { DecisionMoment, RouteTrack, type SignedMoment } from './requests/RouteMotion';
 import { RequestDetailDrawer } from './requests/RequestDetailDrawer';
+import { LetterMaker, LetterSheet } from './workplace/Letters';
+import { letterKindOf, letterName } from '../utils/letters';
 
 interface Props {
   user: User;
@@ -183,6 +186,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   const [empRequestDate, setEmpRequestDate] = useState(() => formatLocalDateYmd(new Date()));
   const [empStartDate, setEmpStartDate] = useState('');
   const [empLeaveKind, setEmpLeaveKind] = useState('');
+  const [letterFor, setLetterFor] = useState<EmployeeRequest | null>(null);
+  const [givenLetter, setGivenLetter] = useState<StaffLetter | null>(null);
   const [empEndDate, setEmpEndDate] = useState('');
   const [submittingEmp, setSubmittingEmp] = useState(false);
 
@@ -644,6 +649,12 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       }
     }
 
+    const isLetter = empType === 'letter_request' && hasWorkplaceFeatures(user.companyId);
+    if (isLetter && !letterKindOf({ leaveCategory: empLeaveKind })) {
+      await showAlert(isRtl ? 'اختر الخطاب الذي تحتاجه.' : 'Choose which letter you need.', t('warning'), 'warning');
+      return;
+    }
+
     setSubmittingEmp(true);
     try {
       const project = projects.find((p) => p.id === effectiveProjectId);
@@ -658,7 +669,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         projectName: project?.name,
         startDate: empType === 'leave' ? empStartDate : undefined,
         endDate: empType === 'leave' ? empEndDate : undefined,
-        leaveCategory: empType === 'leave' ? empLeaveKind : undefined,
+        leaveCategory: empType === 'leave' || isLetter ? empLeaveKind : undefined,
       });
       setEmployeeRequests((prev) => [created, ...prev]);
       setShowEmpModal(false);
@@ -1693,10 +1704,10 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         empType={empType}
         onTypeChange={(nextType) => {
           setEmpType(nextType);
+          setEmpLeaveKind('');
           if (nextType !== 'leave') {
             setEmpStartDate('');
             setEmpEndDate('');
-            setEmpLeaveKind('');
           }
         }}
         empTitle={empTitle}
@@ -1750,7 +1761,17 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         submitting={submittingMat}
       />
 
-      <DecisionMoment moment={signedMoment} onDone={() => setSignedMoment(null)} />
+      <DecisionMoment
+        moment={signedMoment}
+        onDone={() => {
+          const signed = signedMoment?.type === 'approve' ? employeeRequests.find((r) => r.id === signedMoment.request.id) : undefined;
+          setSignedMoment(null);
+          // The last approval of a letter request: the letter is written, and only needs a look
+          if (signed?.requestType === 'letter_request' && signed.status === 'approved' && user.role === 'admin' && hasWorkplaceFeatures(user.companyId)) setLetterFor(signed);
+        }}
+      />
+      {letterFor && <LetterMaker request={letterFor} onClose={() => setLetterFor(null)} onGiven={(x) => { setLetterFor(null); setGivenLetter(x); }} />}
+      {givenLetter && <LetterSheet letter={givenLetter} onClose={() => setGivenLetter(null)} />}
 
       {/* REQUEST DETAIL & APPROVAL SLIDE-OVER DRAWER */}
       <RequestDetailDrawer
@@ -1975,7 +1996,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     <p className="font-medium text-slate-500 ">{t('requestTypeLabel')}</p>
                     <p className="font-medium text-slate-900 mt-0.5">
                       {getRequestTypeLabel(printTarget)}
-                      {printTarget.leaveCategory ? ` (${leaveKindLabel(printTarget.leaveCategory, isRtl)})` : ''}
+                      {printTarget.leaveCategory ? ` (${letterKindOf(printTarget) ? letterName(letterKindOf(printTarget)!, isRtl) : leaveKindLabel(printTarget.leaveCategory, isRtl)})` : ''}
                     </p>
                   </div>
                 )}

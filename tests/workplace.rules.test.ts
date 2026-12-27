@@ -333,4 +333,42 @@ describe('Workplace features: rules', () => {
     await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'users/new2'), { ...person, disabled: true, activationStatus: 'pending' }));
     await assertFails(updateDoc(doc(as('bossB'), 'users/new2'), { disabled: false, activationStatus: 'active' }));
   });
+
+  it('document dates: only admins write them, only the person and admins read them', async () => {
+    const path = 'staff_papers/OWNCO_sam';
+    const data = { companyId: 'OWNCO', userId: 'sam', dates: { id: '2027-05-01' }, updatedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(as('sam'), path), data));
+    await assertFails(setDoc(doc(as('bossB'), path), data));
+    await assertSucceeds(setDoc(doc(as('admin'), path), data));
+    await assertFails(setDoc(doc(as('admin'), path), { ...data, dates: { secret: '2027-05-01' } }));
+    await assertSucceeds(getDoc(doc(as('sam'), path)));
+    await assertSucceeds(getDocs(query(collection(as('mona'), 'staff_papers'), where('companyId', '==', 'OWNCO'), where('userId', '==', 'mona')))); // none yet
+    for (const other of ['mona', 'lead', 'bossB', 'tablet']) await assertFails(getDoc(doc(as(other), path)));
+    await assertSucceeds(getDocs(query(collection(as('admin'), 'staff_papers'), where('companyId', '==', 'OWNCO'))));
+    await assertFails(getDocs(query(collection(as('mona'), 'staff_papers'), where('companyId', '==', 'OWNCO'))));
+  });
+
+  it('letters: only for an approved request, readable by its owner, never changed afterwards', async () => {
+    const head = { nameEn: 'A', nameAr: 'أ', details: '', logo: `data:image/png;base64,${'A'.repeat(80000)}`, signerName: '', signerTitle: '' };
+    await assertSucceeds(setDoc(doc(as('admin'), 'letterheads/OWNCO'), { companyId: 'OWNCO', head, updatedAt: serverTimestamp() }));
+    await assertFails(getDoc(doc(as('sam'), 'letterheads/OWNCO')));
+    await assertFails(setDoc(doc(as('admin'), 'letterheads/OWNCO'), { companyId: 'OWNCO', head: { ...head, logo: 'https://x.test/a.png' }, updatedAt: serverTimestamp() }));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const req = { companyId: 'OWNCO', requesterId: 'sam', requestType: 'letter_request', status: 'approved', viewerUids: ['sam'] };
+      await setDoc(doc(ctx.firestore(), 'employee_requests/ok'), req);
+      await setDoc(doc(ctx.firestore(), 'employee_requests/wait'), { ...req, status: 'pending' });
+    });
+    const letter = (requestId: string, extra = {}) => ({
+      companyId: 'OWNCO', userId: 'sam', requestId, requestCode: 'REQ-1', kind: 'salary', to: '', issuedOn: ymd(), name: 'Sam', employeeId: '', idNumber: '', jobTitle: '', joiningDate: '2024-01-01', leavingDate: '',
+      currency: 'SAR', grossSalary: 5000, basicSalary: 0, housingAllowance: 0, otherAllowances: 0, head, createdAt: serverTimestamp(), ...extra,
+    });
+    await assertFails(setDoc(doc(as('sam'), 'staff_letters/OWNCO_ok'), letter('ok')));
+    await assertFails(setDoc(doc(as('admin'), 'staff_letters/OWNCO_wait'), letter('wait')));
+    await assertFails(setDoc(doc(as('admin'), 'staff_letters/OWNCO_ok'), letter('ok', { userId: 'mona' })));
+    await assertSucceeds(setDoc(doc(as('admin'), 'staff_letters/OWNCO_ok'), letter('ok')));
+    await assertFails(updateDoc(doc(as('admin'), 'staff_letters/OWNCO_ok'), { grossSalary: 9000 }));
+    await assertSucceeds(getDoc(doc(as('sam'), 'staff_letters/OWNCO_ok')));
+    await assertFails(getDoc(doc(as('mona'), 'staff_letters/OWNCO_ok')));
+    await assertSucceeds(getDocs(query(collection(as('sam'), 'staff_letters'), where('companyId', '==', 'OWNCO'), where('userId', '==', 'sam'))));
+  });
 });

@@ -35,6 +35,7 @@ import { OwnerWelcomeModal } from './components/saas/OwnerWelcomeModal';
 import MyTeamFlow from './components/workplace/MyTeamFlow';
 import Rota from './components/workplace/Rota';
 import Checklists from './components/workplace/Checklists';
+import StaffDocuments from './components/workplace/StaffDocuments';
 import TeamToday from './components/workplace/TeamToday';
 import AttendanceFixes from './components/workplace/AttendanceFixes';
 import HelpAssistant from './components/help/HelpAssistant';
@@ -47,6 +48,7 @@ import { readCode } from './utils/deviceCode';
 import { InstallMenuItem, InstallSheet } from './components/workplace/InstallGuide';
 import { teamService } from './services/teamService';
 import { hasWorkplaceFeatures } from './utils/companyAccess';
+import { isDemo } from './utils/demo';
 import { iconStart, iconStepsReady, keepCompanyInAddress, leaveIconSteps } from './utils/homeIcon';
 import { useInstall } from './utils/installApp';
 import { buildTime } from './utils/appUpdate';
@@ -147,9 +149,9 @@ const Navigation = ({
     ? [
         { id: 'today', label: isRtl ? 'اليوم' : 'Today', icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }, { path: '/admin/active', label: t('navActive') }, ...only({ path: '/checklists', label: checklistsLabel }, { path: '/me', label: meLabel }), { path: '/history', label: t('navMyLogs') }] },
         { id: 'requests', label: requestsLabel, icon: 'fa-inbox', links: [{ path: '/requests', label: requestsLabel }, { path: '/admin/workflows', label: t('navWorkflows') }] },
-        { id: 'people', label: isRtl ? 'الفريق' : 'People', icon: 'fa-users', links: [{ path: '/admin/users', label: t('navStaff') }, ...only({ path: '/rota', label: rotaLabel }), { path: '/admin/shifts', label: modern ? (isRtl ? 'الدوام الثابت' : 'Fixed hours') : t('navSchedules') }, ...only({ path: '/admin/fixes', label: isRtl ? 'أوقات للمراجعة' : 'Times to check' }), { path: '/admin/location', label: t('navWorksite') }, { path: '/admin/broadcasts', label: t('navNotices') }] },
+        { id: 'people', label: isRtl ? 'الفريق' : 'People', icon: 'fa-users', links: [{ path: '/admin/users', label: t('navStaff') }, ...only({ path: '/rota', label: rotaLabel }, { path: '/admin/documents', label: isRtl ? 'الوثائق' : 'Documents' }), { path: '/admin/shifts', label: modern ? (isRtl ? 'الدوام الثابت' : 'Fixed hours') : t('navSchedules') }, ...only({ path: '/admin/fixes', label: isRtl ? 'أوقات للمراجعة' : 'Times to check' }), { path: '/admin/location', label: t('navWorksite') }, { path: '/admin/broadcasts', label: t('navNotices') }] },
         { id: 'pay', label: isRtl ? 'الرواتب' : 'Pay', icon: 'fa-wallet', links: [{ path: '/admin', label: t('navReports') }, { path: '/admin/payroll-settings', label: isRtl ? 'سياسة الرواتب' : 'Payroll Policy' }, { path: '/admin/logs-export', label: t('navLogExport') }] },
-        { id: 'company', label: isRtl ? 'الشركة' : 'Company', icon: 'fa-building', links: [{ path: '/settings', label: t('navSettings') }, { path: '/admin/billing', label: isRtl ? 'الفوترة والاشتراك' : 'Billing' }] },
+        { id: 'company', label: isRtl ? 'الشركة' : 'Company', icon: 'fa-building', links: [{ path: '/settings', label: t('navSettings') }, ...(isDemo ? [] : [{ path: '/admin/billing', label: isRtl ? 'الفوترة والاشتراك' : 'Billing' }])] },
       ]
     : !modern
     ? [
@@ -225,12 +227,12 @@ const Navigation = ({
                     </label>
                   )}
                   <div className="sm:hidden flex"><LanguageSelector align="start" fullWidth /></div>
-                  {modern && window.matchMedia?.('(pointer: coarse)').matches && (
+                  {modern && !isDemo && window.matchMedia?.('(pointer: coarse)').matches && (
                     <button type="button" onClick={() => { setAccountOpen(false); onScan(); }} className="w-full min-h-[3rem] px-4 rounded-xl bg-slate-100 font-medium flex items-center gap-3 text-start"><i className="fa-solid fa-qrcode text-xl w-7 text-center" aria-hidden="true"></i>{isRtl ? 'تسجيل الدخول على كمبيوتر' : 'Sign in on a computer'}</button>
                   )}
-                  {modern ? <InstallMenuItem onOpen={() => { setAccountOpen(false); setInstallOpen(true); }} /> : <PWAInstallButton />}
-                  <button type="button" onClick={onLogout} className="w-full h-11 rounded-xl bg-slate-100 hover:bg-rose-50 text-rose-700 font-medium">{t('navSignOut')}</button>
-                  {buildTime && (
+                  {isDemo ? null : modern ? <InstallMenuItem onOpen={() => { setAccountOpen(false); setInstallOpen(true); }} /> : <PWAInstallButton />}
+                  <button type="button" onClick={onLogout} className="w-full h-11 rounded-xl bg-slate-100 hover:bg-rose-50 text-rose-700 font-medium">{isDemo ? (isRtl ? 'الخروج من التجربة' : 'Leave the demo') : t('navSignOut')}</button>
+                  {buildTime && !isDemo && (
                     <p className="text-sm text-slate-500">
                       {isRtl ? 'الإصدار' : 'Version'} <span dir="ltr">{new Date(buildTime).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                       {isAdmin && modern && lastSignIn() && <span className="block">{isRtl ? 'آخر تسجيل دخول' : 'Last sign-in'}: <span dir="ltr">{lastSignIn()}</span></span>}
@@ -354,7 +356,7 @@ const App: React.FC = () => {
 
   // iPhone: someone who uses Share without our steps still gets the company code in the icon
   const { way } = useInstall();
-  const iconFor = way === 'iphone' && user && hasWorkplaceFeatures(user.companyId) && !user.isKiosk && !isAccountBlocked ? user : null;
+  const iconFor = !isDemo && way === 'iphone' && user && hasWorkplaceFeatures(user.companyId) && !user.isKiosk && !isAccountBlocked ? user : null;
   const iconSet = useRef(false);
   useEffect(() => {
     if (!iconFor && !iconSet.current) return;
@@ -567,6 +569,7 @@ const App: React.FC = () => {
           user.role === 'admin' &&
           sub &&
           !sub.isInternal &&
+          !isDemo &&
           user.companyId !== 'ABSAR' &&
           localStorage.getItem(`tf_welcome_done_${user.companyId}`) !== '1'
         ) {
@@ -794,7 +797,7 @@ const App: React.FC = () => {
   return (
     <HashRouter>
       <OfflineIndicator />
-      <ReloadPrompt />
+      {!isDemo && <ReloadPrompt />}
       {showPwaFirstOpenModal && typeof document !== 'undefined' && createPortal(
         <div
           className="fixed inset-0 z-[260] bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6 print:hidden animate-backdropIn"
@@ -901,9 +904,10 @@ const App: React.FC = () => {
                   <Route path="/admin/users" element={<AdminUserManagement currentUser={user} onRefreshUser={refreshUser} />} />
                   <Route path="/admin/workflows" element={<WorkflowManagement currentUser={user} />} />
                   <Route path="/admin/shifts" element={<AdminShiftManagement />} />
+                  {modern && <Route path="/admin/documents" element={<StaffDocuments />} />}
                   {modern && <Route path="/admin/fixes" element={<AttendanceFixes user={user} />} />}
                   <Route path="/admin/broadcasts" element={<AdminBroadcastManagement />} />
-                  <Route path="/admin/billing" element={<BillingDashboard user={user} />} />
+                  {!isDemo && <Route path="/admin/billing" element={<BillingDashboard user={user} />} />}
                 </>
               )}
               {/* Always listed, so a link from an email works at once. The server decides who gets the figures. */}

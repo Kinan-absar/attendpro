@@ -7,7 +7,9 @@ import { useDialog } from '../../utils/DialogContext';
 import { DEFAULT_ANNUAL_LEAVE_DAYS, leaveBalance, toYmd } from '../../utils/workday';
 import { css, skyAt } from '../world/sky';
 import { FixTimesModal } from './FixTimesModal';
+import { MyLetters } from './Letters';
 import { PayslipSheet } from './PayslipSheet';
+import { MyPapers } from './StaffDocuments';
 import { turnOnPhoneAlerts } from './phoneAlerts';
 import { useMyPlan } from './useMyPlan';
 import { hhmm, inputCls, Notice, Panel, Spinner, Switch, Times, useL } from './ui';
@@ -134,6 +136,9 @@ const MyTeamFlow: React.FC<{ user: User; history: AttendanceRecord[]; onRefreshU
             </ul>
           )}
         </Panel>
+
+        <MyPapers user={user} />
+        <MyLetters user={user} />
 
         <Panel title={L('My recent times', 'أوقاتي الأخيرة')} action={<button type="button" className="pill line !min-h-[2.75rem] !text-base" onClick={() => setFixing('new')}>{L('Add a missing day', 'إضافة يوم ناقص')}</button>}>
           {recent.length === 0 && <p className="text-base text-slate-600">{L('No clock-ins in the last two weeks.', 'لا يوجد تسجيل حضور خلال آخر أسبوعين.')}</p>}

@@ -103,6 +103,8 @@ const NotificationBell: React.FC<Props> = ({
     switch (type) {
       case 'account_activation_needed':
         return { icon: 'fa-user-clock', cls: 'bg-amber-100 text-amber-700' };
+      case 'document_expiring':
+        return { icon: 'fa-id-card', cls: 'bg-amber-100 text-amber-700' };
       case 'approval_needed':
         return { icon: 'fa-bell', cls: 'bg-brand-soft text-brand' };
       case 'step_approved':
@@ -124,7 +126,7 @@ const NotificationBell: React.FC<Props> = ({
       dataService.markNotificationRead(notif.id).catch(() => {});
     }
     const target =
-      notif.link && (notif.link.startsWith('/requests') || notif.link.startsWith('/admin/users'))
+      notif.link && (notif.link.startsWith('/requests') || notif.link.startsWith('/admin/users') || notif.type === 'document_expiring')
         ? notif.link
         : `/requests?id=${encodeURIComponent(notif.requestId)}&category=${encodeURIComponent(notif.requestCategory)}`;
     navigate(target);
@@ -311,6 +313,8 @@ const NotificationBell: React.FC<Props> = ({
                         <span>
                           {notif.type === 'account_activation_needed'
                             ? t('openStaffManagementLabel')
+                            : notif.type === 'document_expiring'
+                            ? (isRtl ? 'عرض التواريخ' : 'See the dates')
                             : t('openRequestLabel')}
                         </span>
                         <i className={`fa-solid ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'} text-2xs`}></i>

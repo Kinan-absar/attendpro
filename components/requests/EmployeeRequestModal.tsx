@@ -8,6 +8,9 @@ import {
 import { useLanguage } from '../../utils/LanguageContext';
 import { parseLocalDateYmd, resolveWorkflowForProject } from '../../utils/workflowEngine';
 import { LeaveKindField } from './LeaveKindField';
+import { hasWorkplaceFeatures } from '../../utils/companyAccess';
+import { LETTER_KINDS } from '../../utils/letters';
+import { LetterKindField } from '../workplace/Letters';
 import {
   ApprovalPipelinePreview,
   BRAND_INPUT_CLS,
@@ -196,6 +199,17 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
             ))}
           </select>
         </div>
+
+        {empType === 'letter_request' && hasWorkplaceFeatures(user.companyId) && (
+          <LetterKindField
+            value={empLeaveKind}
+            onChange={(kind, title) => {
+              onLeaveKindChange(kind);
+              // Keep a title the person wrote themselves
+              if (!empTitle.trim() || LETTER_KINDS.some((k) => k.en === empTitle || k.ar === empTitle)) onTitleChange(title);
+            }}
+          />
+        )}
 
         <div className="min-w-0">
           <FieldLabel htmlFor="emp-title" required>

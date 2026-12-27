@@ -137,3 +137,35 @@ test('the web address refuses anyone without the secret', async () => {
   assert.equal(await call('Bearer wrong'), 401);
   delete process.env.CRON_SECRET;
 });
+
+test('expiring documents: each step is announced once, to admins and the person', async () => {
+  const put = (uid: string, dates: any) => db.doc(`staff_papers/DEMO_${uid}`).set({ companyId: 'DEMO', userId: uid, dates });
+  await put('sam', { id: '2026-12-31', contract: '2027-01-03', passport: '2028-01-01' }); // 24 and 27 days
+  await put('old', { id: '2026-12-09' }); // no longer works here
+  await db.doc('users/boss').update({ language: 'ar' });
+  await tick(riyadh(7, 30));
+  assert.equal(mails.length, 0, 'not at night or early morning');
+  const r = await tick(riyadh(8, 10));
+  assert.equal(r.failed, 0);
+  assert.deepEqual(mails.map((m) => m.to), ['boss@x.test']);
+  assert.match(mails[0].html, /dir="rtl"/);
+  const bells = (await db.collection('notifications').where('type', '==', 'document_expiring').get()).docs.map((d) => d.data());
+  assert.deepEqual(bells.map((b) => [b.recipientUid, b.link]).sort(), [['boss', '/admin/documents'], ['sam', '/me'], ['sam', '/me']]);
+  mails = [];
+  await tick(riyadh(9, 10));
+  await tick(new Date(riyadh(8, 10).getTime() + 86400000));
+  assert.equal(mails.filter((m) => /renew|تجديد/.test(m.subject + m.html)).length, 0, 'the same step is never sent twice');
+  mails = [];
+  await tick(new Date(riyadh(8, 10).getTime() + 18 * 86400000)); // now 6 and 9 days: only the ID reached a new step
+  assert.equal(mails.length, 1);
+});
+
+test('expiring documents: when the email server is down, the next hour tries again', async () => {
+  await db.doc('staff_papers/DEMO_sam').set({ companyId: 'DEMO', userId: 'sam', dates: { id: '2026-12-10' } });
+  const now = riyadh(8, 5);
+  await runTick({ db, now, appUrl: 'https://app.test', sendEmail: async () => { throw new Error('down'); }, sendPush: async () => {} });
+  assert.equal((await db.collection('notifications').where('type', '==', 'document_expiring').get()).size, 0);
+  await db.doc('workplace_settings/DEMO').update({ summaryTo: {} });
+  await tick(riyadh(9, 5));
+  assert.deepEqual(mails.map((m) => m.to), ['boss@x.test']);
+});

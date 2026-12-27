@@ -6,6 +6,7 @@ import { hasWorkplaceFeatures } from '../utils/companyAccess';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
 import { APPROVAL_ROLES } from '../utils/workflowEngine';
+import { PapersInProfile } from './workplace/StaffDocuments';
 
 interface Props {
   user: Partial<User>;
@@ -319,6 +320,8 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
               </div>
             )}
           </div>
+
+          {modern && editingUser.id && !editingUser.isKiosk && <PapersInProfile userId={editingUser.id} />}
 
           {/* SECTION 3: PAYROLL & POLICY */}
           <div className="space-y-3">

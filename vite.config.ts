@@ -73,7 +73,7 @@ export default defineConfig({
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        globIgnores: ['**/assets/aistudio/**'],
+        globIgnores: ['**/assets/aistudio/**', '**/assets/DemoApp-*.js'], // the demo loads only when somebody opens it
         // Openings are answered by public/open-sw.js, newest version first
         navigateFallback: null,
         directoryIndex: null,

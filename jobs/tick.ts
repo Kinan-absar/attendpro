@@ -2,10 +2,11 @@ import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import nodemailer from 'nodemailer';
 import { sendNotification, setVapidDetails } from 'web-push';
-import type { AttendanceRecord, Holiday, RotaShift, ShiftSchedule, User, WorkplaceSettings } from '../types.js';
+import type { AttendanceRecord, Holiday, PaperKind, RotaShift, ShiftSchedule, StaffPapers, User, WorkplaceSettings } from '../types.js';
 import { hasWorkplaceFeatures } from '../utils/companyAccess.js';
 import { getPlan } from '../utils/saasPlans.js';
 import { escapeHtml } from '../utils/notificationEngine.js';
+import { inDays, paperDates, paperName, warningFor } from '../utils/staffPapers.js';
 import { addDays, dayPresence, plannedShifts, shiftForCheckIn, summariseDay, toYmd, type DaySummary } from '../utils/workday.js';
 
 type Lang = 'en' | 'ar';
@@ -81,6 +82,25 @@ async function claim(db: Firestore, id: string, now: Date): Promise<boolean> {
   }
 }
 
+/** Sends an alert to every device where this person allowed them, and forgets devices that are gone. */
+const pusher = (deps: TickDeps, cid: string) => async (uid: string, title: string, body: string, tag: string, link: string) => {
+  const subs = await deps.db.collection('push_subscriptions').where('userId', '==', uid).get();
+  const payload = JSON.stringify({ title, body, tag, url: `/#${link}` });
+  let sent = 0;
+  for (const d of subs.docs) {
+    const s = d.data() as any;
+    if (s.companyId !== cid || s.enabled === false) continue;
+    try {
+      await deps.sendPush({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }, payload);
+      sent++;
+    } catch (err: any) {
+      if ([404, 410].includes(Number(err?.statusCode))) await d.ref.delete().catch(() => {});
+      else console.warn('[Tick] Phone alert failed:', err?.statusCode || err?.message);
+    }
+  }
+  return sent;
+};
+
 async function runCompany(settings: WorkplaceSettings, leadMinutes: number, deps: TickDeps) {
   const { db, now, appUrl } = deps;
   const cid = settings.companyId;
@@ -117,23 +137,7 @@ async function runCompany(settings: WorkplaceSettings, leadMinutes: number, deps
     new Map([...docs<any>(todaySnap), ...docs<any>(openSnap)].map((r) => [r.id, { ...r, checkIn: wallDate(r.checkIn), checkOut: wallDate(r.checkOut) } as AttendanceRecord])).values()
   ).filter((r) => r.checkIn);
 
-  const push = async (uid: string, title: string, body: string, tag: string, link: string) => {
-    const subs = await db.collection('push_subscriptions').where('userId', '==', uid).get();
-    const payload = JSON.stringify({ title, body, tag, url: `/#${link}` });
-    let sent = 0;
-    for (const d of subs.docs) {
-      const s = d.data() as any;
-      if (s.companyId !== cid || s.enabled === false) continue;
-      try {
-        await deps.sendPush({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }, payload);
-        sent++;
-      } catch (err: any) {
-        if ([404, 410].includes(Number(err?.statusCode))) await d.ref.delete().catch(() => {});
-        else console.warn('[Tick] Phone alert failed:', err?.statusCode || err?.message);
-      }
-    }
-    return sent;
-  };
+  const push = pusher(deps, cid);
 
   if (summaryDue && (await claim(db, `${cid}_summary_${day}`, now))) {
     const [privateSnap, leaveSnap, reviewCount, empCount, matCount, company] = await Promise.all([
@@ -206,6 +210,104 @@ async function runCompany(settings: WorkplaceSettings, leadMinutes: number, deps
   return result;
 }
 
+interface DuePaper { uid: string; name: string; kind: PaperKind; date: string; days: number; claim: string }
+
+export function papersEmail(due: Pick<DuePaper, 'name' | 'kind' | 'date' | 'days'>[], company: string, lang: Lang, appUrl: string) {
+  const ar = lang === 'ar';
+  const heading = ar ? 'وثائق تحتاج إلى تجديد' : 'Documents to renew';
+  const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(ar ? 'ar-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const lines = due.map((p) => ({ who: p.name, what: `${paperName(p.kind, ar)} ${inDays(p.days, ar)}`, when: day(p.date), late: p.days <= 7 }));
+  const html = `<!doctype html><html lang="${lang}" dir="${ar ? 'rtl' : 'ltr'}"><body style="margin:0;background:#ffe9d6;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;color:#0d213b">
+<div style="max-width:560px;margin:0 auto;padding:28px 16px">
+<div style="background:#0d213b;color:#fff;border-radius:24px;padding:28px"><div style="color:#ffd0a6;font-size:15px">${escapeHtml(company)}</div>
+<div style="font-size:32px;font-weight:700;line-height:1.25;margin-top:8px">${heading}</div></div>
+<div style="background:#fff;border-radius:24px;padding:16px 28px 28px;margin-top:12px;font-size:16px">
+${lines.map((l) => `<div style="padding:12px 0;border-bottom:1px solid #e8e0d7"><strong>${escapeHtml(l.who)}</strong><br><span style="color:${l.late ? '#be123c' : '#415166'}">${l.what}</span> · ${l.when}</div>`).join('')}
+<a href="${appUrl}/#/admin/documents" style="display:inline-block;margin-top:24px;background:#ff6b4a;color:#0d213b;text-decoration:none;font-weight:700;padding:14px 26px;border-radius:99px">${ar ? 'عرض كل التواريخ' : 'See all dates'}</a>
+</div></div></body></html>`;
+  return { subject: `${company.replace(/[\r\n]+/g, ' ')}: ${heading} (${due.length})`, html, text: [heading, ...lines.map((l) => `${l.who}: ${l.what} (${l.when})`), `${appUrl}/#/admin/documents`].join('\n') };
+}
+
+/** Warns admins and the person before an ID, contract or licence runs out. Each warning goes out once. */
+async function runPapers(settings: WorkplaceSettings, deps: TickDeps): Promise<number> {
+  const { db, now, appUrl } = deps;
+  const cid = settings.companyId;
+  if (!hasWorkplaceFeatures(cid)) return 0;
+  const wall = toWall(now, settings.timezone || 'Asia/Riyadh');
+  // In the morning, with two more tries if an hour was missed
+  if (wall.getHours() < 8 || wall.getHours() > 10) return 0;
+  const today = toYmd(wall);
+  const papers = (await db.collection('staff_papers').where('companyId', '==', cid).get()).docs.map((d) => d.data() as StaffPapers);
+  const near = papers.flatMap((p) => paperDates(p, today).flatMap((d) => {
+    const step = warningFor(d.days);
+    return step === null ? [] : [{ uid: p.userId, name: '', ...d, claim: `${cid}_paper_${p.userId}_${d.kind}_${d.date}_${step}` }];
+  }));
+  if (!near.length) return 0;
+
+  const log = db.collection('job_log');
+  const known = await db.getAll(...near.map((n) => log.doc(n.claim)));
+  const fresh: DuePaper[] = near.filter((_, i) => !known[i].exists);
+  if (!fresh.length) return 0;
+  const [sub, company, userSnap] = await Promise.all([
+    db.collection('subscriptions').doc(cid).get(), db.collection('companies').doc(cid).get(), db.collection('users').where('companyId', '==', cid).get(),
+  ]);
+  if (['suspended', 'expired'].includes(sub.data()?.status)) return 0;
+  const users = new Map(userSnap.docs.map((d) => [d.id, { ...d.data(), id: d.id } as User]));
+  const works = (u?: User) => Boolean(u && !u.disabled && u.activationStatus !== 'pending' && !u.isKiosk);
+
+  const due: DuePaper[] = [];
+  for (const p of fresh) {
+    const person = users.get(p.uid);
+    if (works(person) && (await claim(db, p.claim, now))) due.push({ ...p, name: person!.name || person!.email });
+  }
+  if (!due.length) return 0;
+  due.sort((a, b) => a.days - b.days);
+
+  const admins = [...users.values()].filter((u) => works(u) && u.role === 'admin');
+  const ownerId = company.data()?.ownerId;
+  // The owner of two companies has their record under the other one
+  if (ownerId && !users.has(ownerId)) {
+    const owner = await db.collection('users').doc(ownerId).get();
+    if (owner.exists && !owner.data()!.disabled) admins.push({ ...owner.data(), id: ownerId } as User);
+  }
+  const companyName = company.data()?.name || cid;
+  const push = pusher(deps, cid);
+  const bell = (uid: string, title: string, message: string, link: string) => db.collection('notifications').add({
+    companyId: cid, recipientUid: uid, senderUid: 'teamflow', senderName: 'TeamFlow', type: 'document_expiring', title, message,
+    requestId: 'papers', requestCode: 'PAPERS', requestCategory: 'employee', link, read: false, createdAt: now,
+  });
+  const quietly = (what: Promise<unknown>) => what.catch((err: any) => console.warn('[Tick] Paper notice failed:', err?.message || err));
+
+  let mailed = 0, tried = 0;
+  for (const a of admins) {
+    if (!a.email) continue;
+    tried++;
+    await deps.sendEmail(a.email, papersEmail(due, companyName, a.language === 'ar' ? 'ar' : 'en', appUrl)).then(() => { mailed++; }).catch((err: any) => console.warn('[Tick] Paper email failed:', err?.message || err));
+  }
+  // When no email went out, the next hour starts again, so nothing else is sent now
+  if (tried && !mailed) {
+    await Promise.all(due.map((p) => log.doc(p.claim).delete().catch(() => {})));
+    return 0;
+  }
+  for (const a of admins) {
+    const ar = a.language === 'ar';
+    const title = ar ? 'وثائق تحتاج إلى تجديد' : 'Documents to renew';
+    const names = due.slice(0, 3).map((p) => `${p.name}${ar ? '، ' : ', '}${paperName(p.kind, ar)}: ${inDays(p.days, ar)}`).join(ar ? '؛ ' : '; ') + (due.length > 3 ? ` +${due.length - 3}` : '');
+    await quietly(bell(a.id, title, names.slice(0, 480), '/admin/documents'));
+    await quietly(push(a.id, title, names, `papers-${today}`, '/admin/documents'));
+  }
+  const isAdminId = new Set(admins.map((a) => a.id));
+  for (const p of due) {
+    if (isAdminId.has(p.uid)) continue; // already told above
+    const ar = users.get(p.uid)!.language === 'ar';
+    const title = `${paperName(p.kind, ar)} ${inDays(p.days, ar)}`;
+    const body = ar ? `تاريخ الانتهاء ${p.date}. تحدث مع مديرك بشأن التجديد.` : `The date is ${p.date}. Talk to your manager about renewing it.`;
+    await quietly(bell(p.uid, title, body, '/me'));
+    await quietly(push(p.uid, title, body, `paper-${p.kind}`, '/me'));
+  }
+  return due.length;
+}
+
 export function newCompanyEmail(c: any, cid: string, lang: Lang, appUrl: string) {
   const ar = lang === 'ar';
   const name = String(c.name || c.companyName || cid);
@@ -268,7 +370,7 @@ export async function runTick(deps: TickDeps) {
   const leadMinutes = Math.min(75, Math.max(10, gap + 5));
   await last.set({ at: now });
 
-  const total = { companies: 0, summaries: 0, reminders: 0, failed: 0, newCompanies: 0 };
+  const total = { companies: 0, summaries: 0, reminders: 0, papers: 0, failed: 0, newCompanies: 0 };
   try {
     total.newCompanies = await announceNewCompanies(deps);
   } catch (err: any) {
@@ -280,6 +382,7 @@ export async function runTick(deps: TickDeps) {
       total.companies++;
       total.summaries += r.summaries;
       total.reminders += r.reminders;
+      total.papers += await runPapers({ ...(d.data() as WorkplaceSettings), companyId: d.id }, deps);
     } catch (err: any) {
       total.failed++; // one company's problem never stops the others
       console.error(`[Tick] ${d.id}:`, err?.message || err);

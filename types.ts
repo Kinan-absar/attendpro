@@ -200,7 +200,8 @@ export type NotificationType =
   | 'request_approved'
   | 'request_rejected'
   | 'request_cancelled'
-  | 'account_activation_needed';
+  | 'account_activation_needed'
+  | 'document_expiring';
 
 export interface AppNotification {
   id: string;
@@ -660,6 +661,58 @@ export interface AttendanceCorrection {
   note?: string;
   decidedBy?: string;
   createdAt: Date;
+}
+
+export type PaperKind = 'id' | 'passport' | 'permit' | 'contract' | 'health' | 'licence' | 'other';
+
+/** When someone's papers run out. Dates only: no numbers and no copies. */
+export interface StaffPapers {
+  id: string; // `${companyId}_${userId}`
+  companyId: string;
+  userId: string;
+  dates: Partial<Record<PaperKind, string>>; // YYYY-MM-DD
+}
+
+/** What the top and the signature of a company's letters say. */
+export interface CompanyLetterhead {
+  nameEn: string;
+  nameAr: string;
+  /** Address, phone and registration number, as the company wants them printed. */
+  details: string;
+  /** A small picture, kept inside the record. */
+  logo: string;
+  signerName: string;
+  signerTitle: string;
+}
+
+export type LetterKind = 'salary' | 'employment';
+
+/** A letter as it was given out. It never changes afterwards, whatever happens to the staff record. */
+export interface StaffLetter {
+  id: string; // `${companyId}_${requestId}`
+  companyId: string;
+  userId: string;
+  requestId: string;
+  requestCode: string;
+  kind: LetterKind;
+  /** Empty means "to whom it may concern". */
+  to: string;
+  issuedOn: string;
+  name: string;
+  employeeId: string;
+  idNumber: string;
+  jobTitle: string;
+  /** The same in the other language, for the other half of the letter. */
+  nameOther?: string;
+  jobTitleOther?: string;
+  joiningDate: string;
+  leavingDate: string;
+  currency: string;
+  grossSalary: number;
+  basicSalary: number;
+  housingAllowance: number;
+  otherAllowances: number;
+  head: CompanyLetterhead;
 }
 
 /** One person's copy of a finalized payroll month. */

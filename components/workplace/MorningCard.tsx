@@ -4,6 +4,7 @@ import type { User } from '../../types';
 import { dataService } from '../../services/dataService';
 import { teamService } from '../../services/teamService';
 import { addDays, dayPresence, summariseDay, toYmd, type DaySummary } from '../../utils/workday';
+import { PapersStrip } from './StaffDocuments';
 import { useL } from './ui';
 
 const { Link } = ReactRouterDOM as any;
@@ -50,6 +51,7 @@ export const MorningCard: React.FC<{ user: User }> = ({ user }) => {
     { n: s?.shiftsToReview, label: L('times to check', 'أوقات للمراجعة'), to: '/admin/fixes', on: 'bg-[#ccf3ed]' },
   ];
   return (
+    <div>
     <section aria-label={L('Today in numbers', 'اليوم بالأرقام')} aria-busy={!s} className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
       {tiles.map((t, i) => (
         <Link key={t.label} to={t.to} className={`rounded-3xl p-5 min-h-[9.5rem] flex flex-col text-[#0d213b] hover:brightness-95 transition ${t.n ? t.on : 'bg-white'} ${i === 4 ? 'col-span-2 md:col-span-1' : ''}`}>
@@ -59,5 +61,7 @@ export const MorningCard: React.FC<{ user: User }> = ({ user }) => {
         </Link>
       ))}
     </section>
+    <PapersStrip />
+    </div>
   );
 };
