@@ -35,6 +35,8 @@ import {
   resolveWorkflowForProject,
   userHasApprovalRole,
 } from '../utils/workflowEngine';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
+import { leaveKindLabel } from '../utils/workday';
 import {
   dataUrlToBlobUrl,
   encodeRequestFile,
@@ -142,6 +144,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   const [editEmpDescription, setEditEmpDescription] = useState('');
   const [editEmpRequestDate, setEditEmpRequestDate] = useState('');
   const [editEmpStartDate, setEditEmpStartDate] = useState('');
+  const [editEmpLeaveKind, setEditEmpLeaveKind] = useState('');
   const [editEmpEndDate, setEditEmpEndDate] = useState('');
   const [editMatTitle, setEditMatTitle] = useState('');
   const [editMatDescription, setEditMatDescription] = useState('');
@@ -179,6 +182,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   const [empProjectId, setEmpProjectId] = useState('');
   const [empRequestDate, setEmpRequestDate] = useState(() => formatLocalDateYmd(new Date()));
   const [empStartDate, setEmpStartDate] = useState('');
+  const [empLeaveKind, setEmpLeaveKind] = useState('');
   const [empEndDate, setEmpEndDate] = useState('');
   const [submittingEmp, setSubmittingEmp] = useState(false);
 
@@ -402,6 +406,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       setEditEmpRequestDate(req.requestDate || formatLocalDateYmd(req.createdAt));
       setEditEmpStartDate(req.requestType === 'leave' ? req.startDate || '' : '');
       setEditEmpEndDate(req.requestType === 'leave' ? req.endDate || '' : '');
+      setEditEmpLeaveKind(req.requestType === 'leave' ? req.leaveCategory || '' : '');
     } else {
       const reqDate = req.requestDate || formatLocalDateYmd(req.createdAt);
       const minDel = getMinMaterialDeliveryDate(parseLocalDateYmd(reqDate));
@@ -550,6 +555,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
     setEmpRequestDate(formatLocalDateYmd(new Date()));
     setEmpStartDate('');
     setEmpEndDate('');
+    setEmpLeaveKind('');
     setShowEmpModal(true);
   };
 
@@ -624,6 +630,10 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       return;
     }
     if (empType === 'leave') {
+      if (!empLeaveKind && hasWorkplaceFeatures(user.companyId)) {
+        await showAlert(isRtl ? 'اختر نوع الإجازة، فهو يحدد هل الأيام مدفوعة.' : 'Choose the kind of leave. It decides whether the days are paid.', t('warning'), 'warning');
+        return;
+      }
       if (!empStartDate || !empEndDate) {
         await showAlert(t('leaveDatesRequiredError'), t('warning'), 'warning');
         return;
@@ -648,6 +658,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         projectName: project?.name,
         startDate: empType === 'leave' ? empStartDate : undefined,
         endDate: empType === 'leave' ? empEndDate : undefined,
+        leaveCategory: empType === 'leave' ? empLeaveKind : undefined,
       });
       setEmployeeRequests((prev) => [created, ...prev]);
       setShowEmpModal(false);
@@ -927,6 +938,10 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         return;
       }
       if (editEmpType === 'leave') {
+        if (!editEmpLeaveKind && hasWorkplaceFeatures(user.companyId)) {
+          await showAlert(isRtl ? 'اختر نوع الإجازة، فهو يحدد هل الأيام مدفوعة.' : 'Choose the kind of leave. It decides whether the days are paid.', t('warning'), 'warning');
+          return;
+        }
         if (!editEmpStartDate || !editEmpEndDate) {
           await showAlert(t('leaveDatesRequiredError'), t('warning'), 'warning');
           return;
@@ -947,6 +962,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
           requestDate: editEmpRequestDate,
           startDate: editEmpType === 'leave' ? editEmpStartDate : undefined,
           endDate: editEmpType === 'leave' ? editEmpEndDate : undefined,
+          leaveCategory: editEmpType === 'leave' ? editEmpLeaveKind : undefined,
           resubmissionNote: resubmissionNote.trim() || undefined,
         });
         setResubmissionNote('');
@@ -1680,6 +1696,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
           if (nextType !== 'leave') {
             setEmpStartDate('');
             setEmpEndDate('');
+            setEmpLeaveKind('');
           }
         }}
         empTitle={empTitle}
@@ -1688,6 +1705,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         onStartDateChange={setEmpStartDate}
         empEndDate={empEndDate}
         onEndDateChange={setEmpEndDate}
+        empLeaveKind={empLeaveKind}
+        onLeaveKindChange={setEmpLeaveKind}
         empDescription={empDescription}
         onDescriptionChange={setEmpDescription}
         submitting={submittingEmp}
@@ -1760,6 +1779,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
           if (nextType !== 'leave') {
             setEditEmpStartDate('');
             setEditEmpEndDate('');
+            setEditEmpLeaveKind('');
           }
         }}
         editEmpTitle={editEmpTitle}
@@ -1772,6 +1792,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         onEditEmpStartDateChange={setEditEmpStartDate}
         editEmpEndDate={editEmpEndDate}
         onEditEmpEndDateChange={setEditEmpEndDate}
+        editEmpLeaveKind={editEmpLeaveKind}
+        onEditEmpLeaveKindChange={setEditEmpLeaveKind}
         editMatTitle={editMatTitle}
         onEditMatTitleChange={setEditMatTitle}
         editMatDescription={editMatDescription}
@@ -1953,7 +1975,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
                     <p className="font-medium text-slate-500 ">{t('requestTypeLabel')}</p>
                     <p className="font-medium text-slate-900 mt-0.5">
                       {getRequestTypeLabel(printTarget)}
-                      {printTarget.leaveCategory ? ` (${printTarget.leaveCategory})` : ''}
+                      {printTarget.leaveCategory ? ` (${leaveKindLabel(printTarget.leaveCategory, isRtl)})` : ''}
                     </p>
                   </div>
                 )}

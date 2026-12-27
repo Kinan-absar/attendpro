@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import * as ReactRouterDOM from 'react-router-dom';
 import { dataService } from '../services/dataService';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
+import { teamService } from '../services/teamService';
 import type {
   ApprovedLeaveEntry,
   AttendanceRecord,
@@ -558,6 +560,37 @@ const AdminReports: React.FC = () => {
     }
   };
 
+  // Payslips staff can open for this month
+  const payslipsOn = hasWorkplaceFeatures(currentCompanyId);
+  const [payslipCount, setPayslipCount] = useState(0);
+  const [sendingPayslips, setSendingPayslips] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    setPayslipCount(0);
+    if (isPeriodFinalized && payslipsOn) teamService.countPayslips(activePeriod.periodKey).then((n) => { if (!gone) setPayslipCount(n); }).catch((e) => console.warn('Payslips:', e));
+    return () => { gone = true; };
+  }, [isPeriodFinalized, payslipsOn, activePeriod.periodKey]);
+
+  const handleSendPayslips = async () => {
+    if (!periodSnapshot) return;
+    const ok = await showConfirm(
+      isRtl ? 'سيرى كل موظف قسيمة راتبه فقط، بالعربية والإنجليزية.' : 'Each person sees only their own payslip, in Arabic and English.',
+      isRtl ? `إرسال قسائم ${activePeriod.periodKey}؟` : `Send payslips for ${activePeriod.periodKey}?`
+    );
+    if (!ok) return;
+    setSendingPayslips(true);
+    try {
+      const n = await teamService.publishPayslips(periodSnapshot);
+      setPayslipCount(n);
+      await showAlert(isRtl ? `القسائم متاحة الآن (${n}).` : `${n} payslips are ready for staff to open.`, isRtl ? 'تم الإرسال' : 'Payslips sent', 'success');
+    } catch (err) {
+      console.error(err);
+      await showAlert(isRtl ? 'تعذر إرسال القسائم. حاول مرة أخرى.' : 'The payslips could not be sent. Try again.', t('error'), 'error');
+    } finally {
+      setSendingPayslips(false);
+    }
+  };
+
   const handleReopenPeriod = () => {
     setReopenReason('');
     setShowReopenModal(true);
@@ -580,6 +613,11 @@ const AdminReports: React.FC = () => {
       setPeriodSnapshot(prev => (prev ? { ...prev, status: 'reopened', reopenReason: trimmed } : null));
       setShowReopenModal(false);
       setReopenReason('');
+      // The figures are open again, so staff should not keep the old payslips
+      if (payslipsOn) await teamService.withdrawPayslips(activePeriod.periodKey).catch(async (err) => {
+        console.error(err);
+        await showAlert(isRtl ? 'أُعيد فتح الشهر، لكن تعذر سحب القسائم القديمة. أعد إرسالها بعد الاعتماد.' : 'The month is open again, but the old payslips could not be taken back. Send them again after you finalize.', t('warning'), 'warning');
+      });
     } catch (err: any) {
       await showAlert(err?.message || 'Failed to reopen period.', t('error'), 'error');
     } finally {
@@ -839,6 +877,17 @@ const AdminReports: React.FC = () => {
               </button>
             </div>
 
+            {isPeriodFinalized && payslipsOn && (
+              <button
+                type="button"
+                onClick={handleSendPayslips}
+                disabled={sendingPayslips || isFinalizing}
+                className="h-9 px-3.5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand-hover inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <i className="fa-solid fa-file-invoice"></i>
+                <span>{payslipCount > 0 ? (isRtl ? `أُرسلت ${payslipCount} قسيمة، إرسال مجدداً` : `${payslipCount} payslips sent, send again`) : (isRtl ? 'إرسال قسائم الراتب' : 'Send payslips')}</span>
+              </button>
+            )}
             {isPeriodFinalized ? (
               <button
                 type="button"

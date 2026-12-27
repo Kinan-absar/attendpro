@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ApprovalRole, Project, User } from '../types';
 import { dataService } from '../services/dataService';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
 import { APPROVAL_ROLES } from '../utils/workflowEngine';
@@ -18,6 +19,9 @@ const ASSIGNABLE_WORKFLOW_ROLES = APPROVAL_ROLES.filter(
   (r) => r.value !== 'admin' && r.value !== 'employee_manager'
 );
 
+// A tablet earns nothing, so payroll must treat it as never employed
+const TABLET_LEFT = '2000-01-01';
+
 const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allUsers = [], onClose, onSave }) => {
   const { t, isRtl } = useLanguage();
   const { showAlert } = useDialog();
@@ -30,6 +34,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
       ? projects.filter((p) => (p.assignedUserIds || []).includes(initialUser.id!)).map((p) => p.id)
       : []
   );
+  const modern = hasWorkplaceFeatures(editingUser.companyId || dataService.getCurrentUser()?.companyId);
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -343,6 +348,10 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                 <label className="block text-2xs font-semibold text-slate-500 mb-1 ms-1 text-start">Leaving / Last Working Date</label>
                 <input type="date" value={editingUser.leavingDate || ''} onChange={(e) => setEditingUser({ ...editingUser, leavingDate: e.target.value || undefined })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
               </div>
+              {modern && <div className="min-w-0">
+                <label htmlFor="annual-leave-days" className="block text-2xs font-semibold text-slate-500 mb-1 ms-1 text-start">{isRtl ? 'أيام الإجازة السنوية' : 'Annual leave days'}</label>
+                <input id="annual-leave-days" type="number" min="0" max="365" value={editingUser.annualLeaveDays ?? ''} onChange={(e) => setEditingUser({ ...editingUser, annualLeaveDays: e.target.value === '' ? null : Math.min(365, Math.max(0, Math.round(Number(e.target.value) || 0))) })} placeholder={isRtl ? 'حسب إعداد الشركة' : 'Company setting'} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-xs focus:ring-2 focus:ring-brand/25 outline-none text-start" />
+              </div>}
             </div>
 
             {Number(editingUser.grossSalary || 0) > 0 && !(Number(editingUser.basicSalary || 0) > 0) && (
@@ -424,6 +433,28 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                 </p>
               )}
             </div>
+
+            {modern && editingUser.id && editingUser.role !== 'admin' && (
+              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+                <div className="text-start">
+                  <p className="text-xs font-semibold text-slate-900">{isRtl ? 'جهاز مشترك لتسجيل الحضور' : 'Shared tablet for clocking in'}</p>
+                  <p className="text-2xs font-semibold text-slate-500">{isRtl ? 'هذا الحساب لجهاز وليس لموظف. يفتح شاشة الأسماء والرموز، ولا يدخل في الرواتب.' : 'This account is a device, not a person. It opens the name and PIN screen and stays out of payroll.'}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(editingUser.isKiosk)}
+                  aria-label={isRtl ? 'جهاز مشترك لتسجيل الحضور' : 'Shared tablet for clocking in'}
+                  onClick={() => {
+                    const isKiosk = !editingUser.isKiosk;
+                    setEditingUser({ ...editingUser, isKiosk, leavingDate: isKiosk ? TABLET_LEFT : editingUser.leavingDate === TABLET_LEFT ? '' : editingUser.leavingDate });
+                  }}
+                  className={`w-12 h-6 rounded-full relative transition duration-300 shrink-0 ${editingUser.isKiosk ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                >
+                  <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition duration-300 shadow-sm ${editingUser.isKiosk ? 'start-7' : 'start-1'}`}></div>
+                </button>
+              </div>
+            )}
 
             {/* SUSPEND ACCESS TOGGLE */}
             <div className="p-4 bg-rose-50/50 rounded-xl border border-rose-100 flex items-center justify-between gap-3">

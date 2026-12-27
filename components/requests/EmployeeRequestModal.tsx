@@ -7,6 +7,7 @@ import {
 } from '../../types';
 import { useLanguage } from '../../utils/LanguageContext';
 import { parseLocalDateYmd, resolveWorkflowForProject } from '../../utils/workflowEngine';
+import { LeaveKindField } from './LeaveKindField';
 import {
   ApprovalPipelinePreview,
   BRAND_INPUT_CLS,
@@ -44,6 +45,8 @@ interface EmployeeRequestModalProps {
   onStartDateChange: (val: string) => void;
   empEndDate: string;
   onEndDateChange: (val: string) => void;
+  empLeaveKind: string;
+  onLeaveKindChange: (val: string) => void;
   empDescription: string;
   onDescriptionChange: (val: string) => void;
   submitting: boolean;
@@ -71,6 +74,8 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
   onStartDateChange,
   empEndDate,
   onEndDateChange,
+  empLeaveKind,
+  onLeaveKindChange,
   empDescription,
   onDescriptionChange,
   submitting,
@@ -209,6 +214,7 @@ export const EmployeeRequestModal: React.FC<EmployeeRequestModalProps> = ({
 
         {empType === 'leave' && (
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <LeaveKindField id="emp-leave-kind" value={empLeaveKind} onChange={onLeaveKindChange} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="min-w-0">
                 <FieldLabel htmlFor="emp-leave-start" required>

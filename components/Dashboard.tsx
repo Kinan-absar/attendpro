@@ -9,6 +9,9 @@ import * as ReactRouterDOM from 'react-router-dom';
 import { RouteTrack } from './requests/RouteMotion';
 import { SitePanel } from './world/SitePanel';
 import { clock } from './world/sky';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
+import { MorningCard } from './workplace/MorningCard';
+import { ShiftNudge } from './workplace/ShiftNudge';
 
 const { Link } = ReactRouterDOM as any;
 
@@ -169,8 +172,8 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
       .then(([a, b]) => { if (!gone) setRequests([...a, ...b].filter((r) => r.status === 'pending').sort((x, y) => new Date(y.createdAt).getTime() - new Date(x.createdAt).getTime())); })
       .catch((e) => console.error('Requests load error:', e));
     if (isAdmin) {
-      dataService.getAllAttendance()
-        .then((all) => { if (!gone) setOnSite(all.filter((r) => r.checkIn && !r.checkOut && Date.now() - new Date(r.checkIn).getTime() < 86400000)); })
+      dataService.getAttendanceForToday()
+        .then((all) => { if (!gone) setOnSite(all.filter((r) => !r.checkOut && Date.now() - new Date(r.checkIn).getTime() < 86400000)); })
         .catch((e) => console.error('Attendance load error:', e));
     }
     return () => { gone = true; };
@@ -228,6 +231,8 @@ const Dashboard: React.FC<Props> = ({ user, history, onAction }) => {
       {locationErrorKey && (
         <div role="alert" className="px-5 py-4 bg-amber-50 rounded-2xl text-amber-900 text-base">{t(locationErrorKey)}</div>
       )}
+
+      {hasWorkplaceFeatures(user.companyId) && (isAdmin ? <MorningCard user={user} /> : <div className="empty:hidden"><ShiftNudge user={user} active={activeRecord} /></div>)}
 
       {broadcasts.map(b => (
         <article key={b.id} className={`rounded-3xl px-6 md:px-9 py-6 ${b.type === 'urgent' ? 'bg-rose-700 text-white' : b.type === 'warning' ? 'bg-amber-200 text-slate-900' : 'bg-brand-soft text-slate-900'}`}>

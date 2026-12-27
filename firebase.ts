@@ -3,7 +3,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 
-export const firebaseConfig = {
+const liveConfig = {
   apiKey: "AIzaSyCyfBxORQy_csaM8QF0XPLe6QULz_YMZu0",
   authDomain: "attendance-pro-a9257.firebaseapp.com",
   projectId: "attendance-pro-a9257",
@@ -11,6 +11,18 @@ export const firebaseConfig = {
   messagingSenderId: "77825011533",
   appId: "1:77825011533:web:5f2e37c4e1ff53302f5104",
 };
+
+// A test site sets VITE_FIREBASE_CONFIG in Vercel to its own Firebase project.
+// The live site leaves it empty. A broken value stops the app instead of reaching live data.
+const testConfig = (import.meta as any).env?.VITE_FIREBASE_CONFIG?.trim();
+export const isTestSite = Boolean(testConfig);
+// Reads the block exactly as Firebase shows it: apiKey: "...", projectId: "..."
+const readConfig = (text: string) =>
+  Object.fromEntries([...text.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']*)["']/g)].map((m) => [m[1], m[2]])) as typeof liveConfig;
+export const firebaseConfig: typeof liveConfig = testConfig ? readConfig(testConfig) : liveConfig;
+if (isTestSite && (!firebaseConfig.projectId || firebaseConfig.projectId === liveConfig.projectId)) {
+  throw new Error('This test site must use its own Firebase project.');
+}
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);

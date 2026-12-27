@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { dataService } from '../services/dataService';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
 import { formatMinutesToHHMM } from '../utils/format';
 import { AttendanceRecord, User } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
@@ -16,64 +17,49 @@ const ActiveEmployees: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(new Date());
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000); 
     return () => clearInterval(timer);
   }, []);
 
-  const load = async () => {
+  // Live list of open shifts only. The staff list is read once, not on every refresh.
+  useEffect(() => {
     setLoading(true);
     setError(null);
-    try {
-      const [users, allAttendance] = await Promise.all([
-        dataService.getUsers(),
-        dataService.getAllAttendance()
-      ]);
-      
-      const todayStr = new Date().toDateString();
-      
-      // Filter records: Must have no checkOut AND must have started TODAY
-      // If they started yesterday, they are "Awaiting Auto-Close" and shouldn't show in Live Active tab
-      const currentActiveRecords = allAttendance.filter(r => 
-        r.checkIn && 
-        r.checkIn.getTime() > 1000000 && 
-        !r.checkOut &&
-        r.checkIn.toDateString() === todayStr
-      );
-      
-      const activeShifts: ActiveShift[] = [];
-      const processedUserIds = new Set<string>();
-
-      currentActiveRecords.sort((a, b) => b.checkIn.getTime() - a.checkIn.getTime()).forEach(record => {
-        if (!processedUserIds.has(record.userId)) {
-          const user = users.find(u => u.id === record.userId);
-          if (user) {
-            activeShifts.push({ user, record });
-            processedUserIds.add(record.userId);
-          }
-        }
-      });
-
-      setActive(activeShifts);
-    } catch (err: any) {
+    const nights = hasWorkplaceFeatures(dataService.getCurrentUser()?.companyId);
+    let gone = false;
+    let stop = () => {};
+    const fail = (err: any) => {
+      if (gone) return;
       console.error("Failed to load active employees", err);
-      if (err.message?.includes('PERMISSION_DENIED') || err.code === 'permission-denied') {
-        setError(t('activeDatabaseRestricted'));
-      } else {
-        setError(t('activeFailedSync'));
-      }
-    } finally {
+      const denied = err?.message?.includes('PERMISSION_DENIED') || err?.code === 'permission-denied';
+      setError(t(denied ? 'activeDatabaseRestricted' : 'activeFailedSync'));
       setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // Refresh active list every 30 seconds to catch auto-closures
-    const refreshTimer = setInterval(load, 30000);
-    return () => clearInterval(refreshTimer);
-  }, []);
+    };
+    dataService.getUsers()
+      .then((users) => {
+        if (gone) return;
+        const byId = new Map(users.map((u) => [u.id, u]));
+        stop = dataService.subscribeToOpenAttendance((records) => {
+          const newest = new Map<string, ActiveShift>();
+          records
+            // Night shifts that began yesterday still count. Anything older is a forgotten clock-out.
+            .filter((r) => Date.now() - r.checkIn.getTime() < 24 * 3600000 && (nights || r.checkIn.toDateString() === new Date().toDateString()))
+            .sort((a, b) => b.checkIn.getTime() - a.checkIn.getTime())
+            .forEach((record) => {
+              const user = byId.get(record.userId);
+              if (user && !newest.has(user.id)) newest.set(user.id, { user, record });
+            });
+          setActive(Array.from(newest.values()));
+          setError(null);
+          setLoading(false);
+        }, fail);
+      })
+      .catch(fail);
+    return () => { gone = true; stop(); };
+  }, [reload]);
 
   const getDuration = (start: Date) => {
     const diffMs = Math.max(0, now.getTime() - start.getTime());
@@ -92,7 +78,7 @@ const ActiveEmployees: React.FC = () => {
       <i className="fa-solid fa-shield-halved text-4xl text-rose-500"></i>
       <h3 className="text-lg font-semibold text-rose-900 ">{t('activeAccessRestricted')}</h3>
       <p className="text-sm text-rose-700 font-medium leading-relaxed">{error}</p>
-      <button onClick={load} className="px-6 py-2 bg-rose-600 text-white rounded-xl font-medium text-xs ">{t('activeRetrySync')}</button>
+      <button onClick={() => setReload((n) => n + 1)} className="px-6 py-2 bg-rose-600 text-white rounded-xl font-medium text-xs ">{t('activeRetrySync')}</button>
     </div>
   );
 
@@ -104,7 +90,7 @@ const ActiveEmployees: React.FC = () => {
           <p className="text-slate-500">{t('activeSubtext')}</p>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={load} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-brand rounded-xl transition shadow-sm" title={t('refresh')}>
+          <button onClick={() => setReload((n) => n + 1)} className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-brand rounded-xl transition shadow-sm" title={t('refresh')}>
             <i className="fa-solid fa-rotate"></i>
           </button>
           <div className="bg-brand text-white px-4 py-2 rounded-2xl font-semibold text-xs shadow-lg flex items-center gap-2 animate-badgeIn">

@@ -34,6 +34,9 @@ import {
   StatusIndicator,
 } from './RequestDesignPrimitives';
 import { EmployeeRequestTypeOption } from './EmployeeRequestModal';
+import { LeaveKindField } from './LeaveKindField';
+import { hasWorkplaceFeatures } from '../../utils/companyAccess';
+import { leaveKindLabel } from '../../utils/workday';
 
 type UnifiedRequest = EmployeeRequest | MaterialRequest;
 
@@ -78,6 +81,8 @@ interface RequestDetailDrawerProps {
   onEditEmpStartDateChange: (val: string) => void;
   editEmpEndDate: string;
   onEditEmpEndDateChange: (val: string) => void;
+  editEmpLeaveKind: string;
+  onEditEmpLeaveKindChange: (val: string) => void;
   editMatTitle: string;
   onEditMatTitleChange: (val: string) => void;
   editMatDescription: string;
@@ -144,6 +149,8 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
   onEditEmpStartDateChange,
   editEmpEndDate,
   onEditEmpEndDateChange,
+  editEmpLeaveKind,
+  onEditEmpLeaveKindChange,
   editMatTitle,
   onEditMatTitleChange,
   editMatDescription,
@@ -175,7 +182,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
   uploadingInvoice,
   onUploadInvoiceFile,
 }) => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
 
   if (!request) return null;
 
@@ -318,6 +325,13 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               <dd className="font-semibold text-slate-900 mt-0.5 font-mono tabular-nums" dir="ltr">
                 {request.startDate || '—'} → {request.endDate || '—'}
               </dd>
+              {request.requestType === 'leave' && hasWorkplaceFeatures(request.companyId) && (
+                <dd className={`mt-1 font-semibold ${request.leaveCategory ? 'text-slate-900' : 'text-amber-800'}`}>
+                  {request.leaveCategory
+                    ? leaveKindLabel(request.leaveCategory, isRtl)
+                    : isRtl ? 'لم يُحدد النوع، وستُحتسب مدفوعة' : 'No kind chosen, so it counts as paid'}
+                </dd>
+              )}
             </div>
           )}
 
@@ -522,6 +536,9 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                     className={`${BRAND_INPUT_CLS} h-9 px-3 text-sm font-medium`}
                   />
                 </div>
+                {editEmpType === 'leave' && (
+                  <LeaveKindField id="edit-leave-kind" value={editEmpLeaveKind} onChange={onEditEmpLeaveKindChange} />
+                )}
                 {editEmpType === 'leave' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>

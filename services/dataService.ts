@@ -75,6 +75,7 @@ import {
   RequestAttachment,
   RequestCategory,
   RequestPriority,
+  RotaShift,
   ShiftSchedule,
   SubscriptionRecord,
   User,
@@ -127,6 +128,8 @@ import {
   NotificationDispatchPlan
 } from '../utils/notificationEngine';
 import { ImportMode, ParsedEmployeeRow } from '../utils/employeeExcel';
+import { addDays, resolveAutoClose, resolveAutoCloseOriginal, toYmd } from '../utils/workday';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
 
 export enum OperationType {
   CREATE = 'create',
@@ -161,6 +164,7 @@ const EMPLOYEE_PRIVATE = 'employee_private';
 const ATTENDANCE = 'attendance';
 const PROJECTS = 'projects';
 const SHIFTS = 'shifts';
+const ROTA_SHIFTS = 'rota_shifts';
 const SETTINGS = 'settings';
 const HOLIDAYS = 'holidays';
 const BROADCASTS = 'broadcasts';
@@ -1479,87 +1483,51 @@ class DataService {
   /* 🕒 AUTO-CLOSE ENGINE */
 
   /**
-   * Returns true if a record was checked out recently enough (within the last
-   * 2 hours on the same calendar day as checkIn) that auto-close must NOT
-   * override it. This guards against the heartbeat racing with a legitimate
-   * checkout that hasn't propagated yet, or a Firestore listener firing before
-   * the checkOut field is visible to the query.
+   * Closes forgotten shifts at their planned end and flags them for review.
+   * Clock-ins from today are never touched. See resolveAutoClose for the rules.
    */
-  private isRecentlyCheckedOut(checkIn: Date, now: Date): boolean {
-    // If the employee checked in today, never auto-close — they may still be working
-    // or just checked out and the update hasn't propagated.
-    return checkIn.toDateString() === now.toDateString();
+  private async closeForgottenShifts(companyId: string, userId?: string): Promise<boolean> {
+    const filters = [where('companyId', '==', companyId), where('checkOut', '==', null)];
+    if (userId) filters.push(where('userId', '==', userId));
+    const snap = await getDocs(query(collection(db, ATTENDANCE), ...filters));
+    const now = new Date();
+    const forgotten = snap.docs.flatMap((d) => {
+      const checkIn = this.convertToDate(d.data().checkIn);
+      return checkIn && toYmd(checkIn) !== toYmd(now)
+        ? [{ ref: d.ref, userId: String(d.data().userId || ''), checkIn }]
+        : [];
+    });
+    if (forgotten.length === 0) return false;
+
+    const days = Array.from(
+      new Set(forgotten.flatMap((r) => [-1, 0, 1].map((n) => addDays(toYmd(r.checkIn), n))))
+    );
+    const modern = hasWorkplaceFeatures(companyId);
+    const [schedules, rota] = await Promise.all([this.getShiftSchedules(), modern ? this.getRotaForDays(days) : []]);
+
+    const batch = writeBatch(db);
+    let count = 0;
+    for (const r of forgotten.slice(0, 400)) {
+      const close = (modern ? resolveAutoClose : resolveAutoCloseOriginal)({ userId: r.userId, checkIn: r.checkIn, now, schedules, rota });
+      if (!close) continue;
+      batch.update(r.ref, {
+        checkOut: Timestamp.fromDate(close.checkOut),
+        duration: close.durationMinutes,
+        autoClosed: true,
+        needsReview: true,
+      });
+      count++;
+    }
+    if (count === 0) return false;
+    await batch.commit();
+    return true;
   }
 
   async processAllAutoClosures(): Promise<boolean> {
     try {
       this.ensureAdmin();
       const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
-      if (!companyId) return false;
-      const q = query(collection(db, ATTENDANCE), where('companyId', '==', companyId), where('checkOut', '==', null));
-      const snap = await getDocs(q);
-      if (snap.empty) return false;
-
-      const shiftsSnap = await getDocs(query(collection(db, SHIFTS), where('companyId', '==', companyId)));
-      const schedules = shiftsSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as ShiftSchedule));
-
-      const now = new Date();
-      const batch = writeBatch(db);
-      let count = 0;
-
-      snap.docs.forEach(d => {
-        const data = d.data();
-        const checkIn = this.convertToDate(data.checkIn);
-        if (!checkIn) return;
-
-        // GUARD: never auto-close a record that started today —
-        // the employee may have checked out normally and the write
-        // just hasn't been reflected in this query yet.
-        if (this.isRecentlyCheckedOut(checkIn, now)) return;
-
-        const isPastGracePeriod = now.getHours() >= 10; // 10 AM grace period
-        const isVeryOld = (now.getTime() - checkIn.getTime()) > 16 * 3600000; // 16 hours old
-
-        // Only auto-close records from a PREVIOUS day, past the grace period
-        const shouldAutoClose = isPastGracePeriod || isVeryOld;
-        if (!shouldAutoClose) return;
-
-        // Check if user has ANY shift schedule with midnight closure disabled
-        const hasExemption = schedules.some(s =>
-          s.assignedUserIds.includes(data.userId) && s.disableAutoClose === true
-        );
-
-        if (hasExemption) {
-          const diffHours = (now.getTime() - checkIn.getTime()) / 3600000;
-          if (diffHours > 24) {
-            batch.update(d.ref, {
-              checkOut: Timestamp.fromDate(now),
-              autoClosed: true,
-              needsReview: true,
-              duration: diffHours * 60
-            });
-            count++;
-          }
-        } else {
-          // Close at 23:59:59 of the check-in day (genuine forgotten checkout)
-          const autoCloseTime = new Date(checkIn);
-          autoCloseTime.setHours(23, 59, 59, 999);
-          const duration = (autoCloseTime.getTime() - checkIn.getTime()) / 60000;
-          batch.update(d.ref, {
-            checkOut: Timestamp.fromDate(autoCloseTime),
-            duration: duration > 0 ? duration : 0,
-            autoClosed: true,
-            needsReview: true
-          });
-          count++;
-        }
-      });
-
-      if (count > 0) {
-        await batch.commit();
-        return true;
-      }
-      return false;
+      return companyId ? await this.closeForgottenShifts(companyId) : false;
     } catch (err) {
       console.warn("Global auto-close warning (non-fatal):", err);
       return false;
@@ -1569,74 +1537,7 @@ class DataService {
   async processAutoClosures(userId: string): Promise<boolean> {
     try {
       const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
-      if (!companyId) return false;
-
-      const q = query(
-        collection(db, ATTENDANCE),
-        where('companyId', '==', companyId),
-        where('userId', '==', userId),
-        where('checkOut', '==', null)
-      );
-      const snap = await getDocs(q);
-      if (snap.empty) return false;
-
-      const shiftsSnap = await getDocs(query(collection(db, SHIFTS), where('companyId', '==', companyId)));
-      const schedules = shiftsSnap.docs
-        .map(d => d.data() as ShiftSchedule)
-        .filter(s => Array.isArray(s.assignedUserIds) && s.assignedUserIds.includes(userId));
-      const hasNightShiftExemption = schedules.some(s => s.disableAutoClose === true);
-
-      const now = new Date();
-      const batch = writeBatch(db);
-      let count = 0;
-
-      snap.docs.forEach(d => {
-        const data = d.data();
-        const checkIn = this.convertToDate(data.checkIn);
-        if (!checkIn) return;
-
-        // GUARD: never auto-close a record that started today —
-        // the employee may have just checked out and Firestore hasn't
-        // propagated the update to this query yet.
-        if (this.isRecentlyCheckedOut(checkIn, now)) return;
-
-        const isPastGracePeriod = now.getHours() >= 10;
-        const isVeryOld = (now.getTime() - checkIn.getTime()) > 16 * 3600000;
-        const shouldAutoClose = isPastGracePeriod || isVeryOld;
-
-        if (shouldAutoClose) {
-          if (hasNightShiftExemption) {
-            const diffHours = (now.getTime() - checkIn.getTime()) / 3600000;
-            if (diffHours > 24) {
-              batch.update(d.ref, {
-                checkOut: serverTimestamp(),
-                autoClosed: true,
-                needsReview: true,
-                duration: diffHours * 60
-              });
-              count++;
-            }
-          } else {
-            // Close at 23:59:59 of the check-in day (genuine forgotten checkout)
-            const autoCloseTime = new Date(checkIn);
-            autoCloseTime.setHours(23, 59, 59, 999);
-            const duration = (autoCloseTime.getTime() - checkIn.getTime()) / 60000;
-            batch.update(d.ref, {
-              checkOut: Timestamp.fromDate(autoCloseTime),
-              duration: duration > 0 ? duration : 0,
-              autoClosed: true,
-              needsReview: true
-            });
-            count++;
-          }
-        }
-      });
-
-      if (count > 0) {
-        await batch.commit();
-        return true;
-      }
-      return false;
+      return companyId ? await this.closeForgottenShifts(companyId, userId) : false;
     } catch (err) {
       console.warn("User auto-close warning (non-fatal):", err);
       return false;
@@ -1775,7 +1676,8 @@ class DataService {
       userName: user.name || user.email || 'Unknown User',
       companyId: user.companyId || this.currentUser?.companyId || 'ABSAR',
       checkIn: serverTimestamp(),
-      checkOut: null, 
+      checkOut: null,
+      ...(hasWorkplaceFeatures(user.companyId || this.currentUser?.companyId || 'ABSAR') ? { day: toYmd(new Date()) } : {}),
       projectId: projectId || null,
       location: location || null,
       needsReview: false
@@ -2116,6 +2018,76 @@ class DataService {
       }
       return { id: d.id, ...r, checkIn: cin, checkOut: cout, duration } as AttendanceRecord;
     });
+  }
+
+  private mapAttendance(d: { id: string; data: () => any }): AttendanceRecord {
+    const r = d.data();
+    const checkIn = this.convertToDate(r.checkIn);
+    const checkOut = this.convertToDate(r.checkOut);
+    let duration = Number(r.duration);
+    if (!duration && checkIn && checkOut) duration = (checkOut.getTime() - checkIn.getTime()) / 60000;
+    return { id: d.id, ...r, checkIn, checkOut, duration } as AttendanceRecord;
+  }
+
+  private attendanceQuery(field: 'checkOut' | 'day', value: string | null, userId?: string) {
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    const filters = [where('companyId', '==', companyId), where(field, '==', value)];
+    if (userId) filters.push(where('userId', '==', userId));
+    return query(collection(db, ATTENDANCE), ...filters);
+  }
+
+  /** Live list of people clocked in now. Reads only open shifts, never the full history. */
+  subscribeToOpenAttendance(
+    onChange: (records: AttendanceRecord[]) => void,
+    onError: (err: any) => void
+  ): Unsubscribe {
+    this.ensureAuth();
+    return onSnapshot(
+      this.attendanceQuery('checkOut', null),
+      (snap) => onChange(snap.docs.map((d) => this.mapAttendance(d)).filter((r) => r.checkIn)),
+      onError
+    );
+  }
+
+  /** Today's clock-ins plus shifts still open from last night. Pass user ids for one team only. */
+  async getAttendanceForToday(userIds?: string[]): Promise<AttendanceRecord[]> {
+    this.ensureAuth();
+    const today = toYmd(new Date());
+    const people: (string | undefined)[] = userIds ?? [undefined];
+    const snaps = await Promise.all(
+      people.flatMap((uid) => [
+        getDocs(this.attendanceQuery('day', today, uid)),
+        getDocs(this.attendanceQuery('checkOut', null, uid)),
+      ])
+    );
+    const byId = new Map<string, AttendanceRecord>();
+    for (const snap of snaps) for (const d of snap.docs) byId.set(d.id, this.mapAttendance(d));
+    return Array.from(byId.values()).filter((r) => r.checkIn);
+  }
+
+  /** Published rota shifts for the given days. */
+  async getRotaForDays(days: string[]): Promise<RotaShift[]> {
+    const companyId = (this.currentUser?.companyId || '').trim().toUpperCase();
+    if (!companyId || days.length === 0) return [];
+    try {
+      const snaps = await Promise.all(
+        days.map((day) =>
+          getDocs(
+            query(
+              collection(db, ROTA_SHIFTS),
+              where('companyId', '==', companyId),
+              where('status', '==', 'published'),
+              where('day', '==', day)
+            )
+          )
+        )
+      );
+      return snaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as RotaShift)));
+    } catch (err) {
+      // The rota is optional: fixed weekly shifts still work without it
+      console.warn('[Non-fatal] Rota could not be loaded:', err);
+      return [];
+    }
   }
 
   private toLocalDateString(date: Date): string {
@@ -2896,7 +2868,8 @@ class DataService {
       checkIn: Timestamp.fromDate(updates.checkIn),
       checkOut: updates.checkOut ? Timestamp.fromDate(updates.checkOut) : null,
       duration: duration > 0 ? duration : 0,
-      needsReview: false 
+      needsReview: false,
+      ...(hasWorkplaceFeatures(this.currentUser?.companyId) ? { day: toYmd(updates.checkIn), autoClosed: false } : {})
     }));
   }
 
@@ -3286,7 +3259,13 @@ class DataService {
       APPROVAL_WORKFLOWS,
       EMPLOYEE_REQUESTS,
       MATERIAL_REQUESTS,
-      REQUEST_SEQUENCES
+      REQUEST_SEQUENCES,
+      ROTA_SHIFTS,
+      'employee_pins',
+      'attendance_corrections',
+      'payslips',
+      'checklists',
+      'checklist_runs'
     ];
 
     const deleteDocsInChunks = async (docs: Array<{ ref: any }>) => {
@@ -4531,6 +4510,7 @@ class DataService {
           requestDate?: string;
           startDate?: string;
           endDate?: string;
+          leaveCategory?: string;
           resubmissionNote?: string;
         }
       | {
@@ -4578,6 +4558,9 @@ class DataService {
         requestDate: effectiveRequestDate,
         startDate: cleanStartDate ? cleanStartDate : deleteField(),
         endDate: cleanEndDate ? cleanEndDate : deleteField(),
+        ...(hasWorkplaceFeatures(this.currentUser?.companyId)
+          ? { leaveCategory: input.requestType === 'leave' && input.leaveCategory ? input.leaveCategory : deleteField() }
+          : {}),
       };
     } else {
       if (!isValidMaterialDeliveryDate(input.neededByDate, parseLocalDateYmd(effectiveRequestDate))) {
@@ -5309,7 +5292,7 @@ service cloud.firestore {
         'fixedDeductions', 'standardHours', 'disableOvertime', 'overtimeEligible', 'disableDeductions',
         'iqamaNumber', 'bankCode', 'ibanNumber', 'mobileNumber', 'joiningDate',
         'leavingDate', 'contractualMonthlyHours', 'contractualDailyHours', 'standardHoursUnit',
-        'isOnLeave', 'leaveStartDate', 'leaveEndDate'
+        'isOnLeave', 'leaveStartDate', 'leaveEndDate', 'annualLeaveDays'
       ];
     }
 
@@ -5325,7 +5308,7 @@ service cloud.firestore {
           'fixedDeductions', 'standardHours', 'disableOvertime', 'overtimeEligible', 'disableDeductions',
           'iqamaNumber', 'bankCode', 'ibanNumber', 'mobileNumber', 'joiningDate',
           'leavingDate', 'contractualMonthlyHours', 'contractualDailyHours', 'standardHoursUnit',
-          'isOnLeave', 'leaveStartDate', 'leaveEndDate', 'updatedAt'
+          'isOnLeave', 'leaveStartDate', 'leaveEndDate', 'annualLeaveDays', 'updatedAt'
         ]) &&
         data.userId == id &&
         isValidCompanyId(data.companyId) &&
@@ -5342,6 +5325,7 @@ service cloud.firestore {
         (!('overtimeEligible' in data) || data.overtimeEligible == null || data.overtimeEligible is bool) &&
         (!('disableDeductions' in data) || data.disableDeductions is bool) &&
         (!('isOnLeave' in data) || data.isOnLeave is bool) &&
+        (!('annualLeaveDays' in data) || data.annualLeaveDays == null || (data.annualLeaveDays is number && data.annualLeaveDays >= 0 && data.annualLeaveDays <= 365)) &&
         (!('iqamaNumber' in data) || data.iqamaNumber == null || (data.iqamaNumber is string && data.iqamaNumber.size() <= 32)) &&
         (!('bankCode' in data) || data.bankCode == null || (data.bankCode is string && data.bankCode.size() <= 20)) &&
         (!('ibanNumber' in data) || data.ibanNumber == null || (data.ibanNumber is string && data.ibanNumber.size() <= 40)) &&
@@ -5668,7 +5652,7 @@ service cloud.firestore {
       return isActiveData(oldData) &&
         !keys.hasAny([
           'role', 'workflowRoles', 'disabled', 'activationStatus',
-          'managerId', 'managerName', 'email'
+          'managerId', 'managerName', 'email', 'isKiosk'
         ]) &&
         !keys.hasAny(sensitiveUserFields()) &&
         (
@@ -5749,6 +5733,7 @@ service cloud.firestore {
               (!('allowedCompanies' in request.resource.data) || request.resource.data.allowedCompanies.size() == 0) &&
               !('managerId' in request.resource.data) &&
               !('managerName' in request.resource.data) &&
+              !('isKiosk' in request.resource.data) &&
               (
                 (
                   request.resource.data.role == 'employee' &&
@@ -5891,13 +5876,106 @@ service cloud.firestore {
       allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
     }
 
+    // Companies that keep the original attendance rules. Same list as utils/companyAccess.ts
+    function keepsOriginalRules(cid) {
+      return cid == 'ABSAR';
+    }
+
+    // --- Clock-in location (checked here, not only on the phone) ---
+    // 15 m on top of the radius allows for normal GPS drift, the same as in the app.
+    function isInsideFence(loc, fence) {
+      return loc is map &&
+        loc.lat is number && loc.lng is number &&
+        latlng.value(loc.lat, loc.lng).distance(latlng.value(fence.lat, fence.lng)) <= fence.radius + 15;
+    }
+
+    function isFenceOn(project) {
+      return 'geofence' in project && project.geofence is map &&
+        'enabled' in project.geofence && project.geofence.enabled == true;
+    }
+
+    function projectData(pid) {
+      return get(/databases/$(database)/documents/projects/$(pid)).data;
+    }
+
+    function hasProject(data) {
+      return 'projectId' in data && data.projectId is string && data.projectId.size() > 0;
+    }
+
+    function isWorkplaceRequired(cid) {
+      return exists(/databases/$(database)/documents/workplace_settings/$(cid)) &&
+        get(/databases/$(database)/documents/workplace_settings/$(cid)).data.get('requireWorkplace', true) == true;
+    }
+
+    function isClockInPlaceAllowed(data) {
+      return keepsOriginalRules(data.companyId) || (hasProject(data)
+        ? (
+            projectData(data.projectId).companyId == data.companyId &&
+            (request.auth.uid in projectData(data.projectId).assignedUserIds || isCompanyAdmin(data.companyId)) &&
+            (!isFenceOn(projectData(data.projectId)) || isInsideFence(data.get('location', null), projectData(data.projectId).geofence))
+          )
+        : !isWorkplaceRequired(data.companyId));
+    }
+
+    // Clocking out away from the site is allowed, but it can never hide from review.
+    function isClockOutPlaceHonest(data) {
+      return keepsOriginalRules(data.companyId) ||
+        !hasProject(data) ||
+        !(data.get('checkOutLocation', null) is map) ||
+        data.get('needsReview', false) == true ||
+        !exists(/databases/$(database)/documents/projects/$(data.projectId)) ||
+        !isFenceOn(projectData(data.projectId)) ||
+        isInsideFence(data.checkOutLocation, projectData(data.projectId).geofence);
+    }
+
+    function userData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    // Direct manager of this person, in the same company
+    function isManagerOf(uid, cid) {
+      return !keepsOriginalRules(cid) &&
+        uid != request.auth.uid &&
+        exists(/databases/$(database)/documents/users/$(uid)) &&
+        userData(uid).get('managerId', '') == request.auth.uid &&
+        hasSameCompany(userData(uid), cid);
+    }
+
+    // The shared tablet signs in with its own account, which an admin has marked
+    function isKioskOf(cid) {
+      return callerExists() &&
+        !keepsOriginalRules(cid) &&
+        callerData().get('isKiosk', false) == true &&
+        isActiveMemberData(callerData(), cid);
+    }
+
+    // The tablet acts for someone only with that person's PIN, sent in the same save
+    function hasFreshPunch(punchId, uid, cid) {
+      return existsAfter(/databases/$(database)/documents/kiosk_punches/$(punchId)) &&
+        getAfter(/databases/$(database)/documents/kiosk_punches/$(punchId)).data.userId == uid &&
+        getAfter(/databases/$(database)/documents/kiosk_punches/$(punchId)).data.companyId == cid &&
+        getAfter(/databases/$(database)/documents/kiosk_punches/$(punchId)).data.createdAt == request.time;
+    }
+
+    // The clock-in day as the phone sees it. Any time zone is within a day of the server's.
+    function isDayNearNow(day) {
+      return day is string && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        timestamp.date(int(day[0:4]), int(day[5:7]), int(day[8:10])) <= request.time + duration.value(14, 'h') &&
+        timestamp.date(int(day[0:4]), int(day[5:7]), int(day[8:10])) >= request.time - duration.value(36, 'h');
+    }
+
     // ATTENDANCE — strictly isolated by companyId; employees check in/out only for themselves
     match /attendance/{id} {
       allow get: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         (
           isActiveCompanyMember(resource.data.companyId) &&
-          (resource.data.userId == request.auth.uid || isCompanyAdmin(resource.data.companyId))
+          (
+            resource.data.userId == request.auth.uid ||
+            isCompanyAdmin(resource.data.companyId) ||
+            isManagerOf(resource.data.userId, resource.data.companyId) ||
+            (resource.data.checkOut == null && isKioskOf(resource.data.companyId))
+          )
         )
       );
 
@@ -5905,7 +5983,12 @@ service cloud.firestore {
         isSuperAdmin() ||
         (
           isActiveCompanyMember(resource.data.companyId) &&
-          (resource.data.userId == request.auth.uid || isCompanyAdmin(resource.data.companyId))
+          (
+            resource.data.userId == request.auth.uid ||
+            isCompanyAdmin(resource.data.companyId) ||
+            (resource.data.checkOut == null && isKioskOf(resource.data.companyId)) ||
+            isManagerOf(resource.data.userId, resource.data.companyId)
+          )
         )
       );
 
@@ -5917,11 +6000,51 @@ service cloud.firestore {
         request.resource.data.checkIn == request.time &&
         request.resource.data.checkOut == null &&
         request.resource.data.keys().hasAll(['userId', 'companyId', 'checkIn', 'checkOut']) &&
-        request.resource.data.keys().hasOnly(['userId', 'userName', 'companyId', 'checkIn', 'checkOut', 'projectId', 'location', 'needsReview']) &&
+        request.resource.data.keys().hasOnly(['userId', 'userName', 'companyId', 'checkIn', 'checkOut', 'day', 'projectId', 'location', 'needsReview']) &&
+        (!('day' in request.resource.data) || isDayNearNow(request.resource.data.day)) &&
         (!('userName' in request.resource.data) || (request.resource.data.userName is string && request.resource.data.userName.size() <= 150)) &&
         (!('projectId' in request.resource.data) || request.resource.data.projectId == null || (request.resource.data.projectId is string && request.resource.data.projectId.size() <= 128)) &&
         (!('needsReview' in request.resource.data) || request.resource.data.needsReview == false) &&
-        (!('location' in request.resource.data) || request.resource.data.location == null || request.resource.data.location is map);
+        (!('location' in request.resource.data) || request.resource.data.location == null || request.resource.data.location is map) &&
+        isClockInPlaceAllowed(request.resource.data);
+
+      // Shared tablet: clock in
+      allow create: if isValidId(id) &&
+        isKioskOf(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId) &&
+        request.resource.data.keys().hasOnly(['userId', 'userName', 'companyId', 'checkIn', 'checkOut', 'day', 'projectId', 'location', 'needsReview']) &&
+        request.resource.data.userId is string &&
+        request.resource.data.checkIn == request.time &&
+        request.resource.data.checkOut == null &&
+        request.resource.data.needsReview == false &&
+        request.resource.data.location == null &&
+        isDayNearNow(request.resource.data.day) &&
+        hasProject(request.resource.data) &&
+        projectData(request.resource.data.projectId).companyId == request.resource.data.companyId &&
+        hasFreshPunch(id + '_in', request.resource.data.userId, request.resource.data.companyId);
+
+      // Admin adds a missing day while approving that person's own request for it
+      allow create: if isValidId(id) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        id == 'fix_' + request.resource.data.correctionId &&
+        request.resource.data.keys().hasOnly(['userId', 'userName', 'companyId', 'checkIn', 'checkOut', 'day', 'duration', 'projectId', 'location', 'needsReview', 'autoClosed', 'correctionId']) &&
+        request.resource.data.checkIn is timestamp &&
+        request.resource.data.checkOut is timestamp &&
+        request.resource.data.checkOut > request.resource.data.checkIn &&
+        getAfter(/databases/$(database)/documents/attendance_corrections/$(request.resource.data.correctionId)).data.userId == request.resource.data.userId &&
+        getAfter(/databases/$(database)/documents/attendance_corrections/$(request.resource.data.correctionId)).data.companyId == request.resource.data.companyId &&
+        getAfter(/databases/$(database)/documents/attendance_corrections/$(request.resource.data.correctionId)).data.status == 'approved';
+
+      // Shared tablet: clock out
+      allow update: if isValidId(id) &&
+        resource.data.checkOut == null &&
+        isKioskOf(resource.data.companyId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkOut', 'duration', 'needsReview', 'autoClosed']) &&
+        request.resource.data.checkOut == request.time &&
+        request.resource.data.duration is number && request.resource.data.duration >= 0 && request.resource.data.duration <= 10080 &&
+        request.resource.data.needsReview is bool &&
+        request.resource.data.autoClosed == false &&
+        hasFreshPunch(id + '_out', resource.data.userId, resource.data.companyId);
 
       allow update: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
@@ -5942,7 +6065,8 @@ service cloud.firestore {
               (
                 (
                   request.resource.data.checkOut == request.time &&
-                  (!('autoClosed' in request.resource.data) || request.resource.data.autoClosed == false)
+                  (!('autoClosed' in request.resource.data) || request.resource.data.autoClosed == false) &&
+                  isClockOutPlaceHonest(request.resource.data)
                 ) ||
                 (
                   request.resource.data.autoClosed == true &&
@@ -5959,7 +6083,7 @@ service cloud.firestore {
                 (
                   request.resource.data.userId == resource.data.userId &&
                   request.resource.data.companyId == resource.data.companyId &&
-                  request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkIn', 'checkOut', 'duration', 'needsReview', 'autoClosed', 'checkOutLocation']) &&
+                  request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkIn', 'checkOut', 'day', 'duration', 'needsReview', 'autoClosed', 'checkOutLocation']) &&
                   (!('duration' in request.resource.data) || (request.resource.data.duration is number && request.resource.data.duration >= 0))
                 ) ||
                 (callerExists() && isOwnerMigration(request.resource.data, resource.data, callerData()))
@@ -6008,6 +6132,200 @@ service cloud.firestore {
           isSuperAdmin()
         );
       allow delete: if isValidId(id) && isCompanyAdmin(resource.data.companyId);
+    }
+
+    // --- Workplace features: rota, shared tablet, checklists, attendance fixes, payslips ---
+    function isShortText(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function isClockTime(v) {
+      return v is string && v.matches('^[0-2][0-9]:[0-5][0-9]$');
+    }
+
+    // WORKPLACE SETTINGS — one per company; members read, admins write
+    match /workplace_settings/{cid} {
+      allow get: if isValidCompanyId(cid) && isActiveCompanyMember(cid);
+      allow create, update: if isValidCompanyId(cid) &&
+        isCompanyAdmin(cid) &&
+        request.resource.data.companyId == cid &&
+        request.resource.data.keys().hasOnly(['companyId', 'requireWorkplace', 'annualLeaveDays', 'summaryHour', 'summaryTo', 'timezone', 'updatedAt']) &&
+        request.resource.data.get('requireWorkplace', true) is bool &&
+        request.resource.data.get('annualLeaveDays', 21) is number &&
+        request.resource.data.get('annualLeaveDays', 21) >= 0 && request.resource.data.get('annualLeaveDays', 21) <= 365 &&
+        request.resource.data.get('summaryHour', 9) is int &&
+        request.resource.data.get('summaryHour', 9) >= 0 && request.resource.data.get('summaryHour', 9) <= 23 &&
+        request.resource.data.get('summaryTo', {}) is map &&
+        isShortText(request.resource.data.get('timezone', ''), 64);
+    }
+
+    // ROTA — admins plan; staff see published shifts, take open ones, and offer their own
+    function isValidRotaShift(data) {
+      return data.keys().hasAll(['companyId', 'week', 'day', 'startTime', 'endTime', 'userId', 'status', 'offered']) &&
+        data.keys().hasOnly(['companyId', 'week', 'day', 'startTime', 'endTime', 'userId', 'userName', 'projectId', 'projectName', 'note', 'status', 'offered', 'takenFrom', 'updatedAt']) &&
+        isValidCompanyId(data.companyId) &&
+        data.week is string && data.week.size() == 10 &&
+        data.day is string && data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isClockTime(data.startTime) && isClockTime(data.endTime) &&
+        (data.userId == null || isShortText(data.userId, 128)) &&
+        data.status in ['draft', 'published'] &&
+        data.offered is bool &&
+        isShortText(data.get('note', ''), 200);
+    }
+
+    match /rota_shifts/{id} {
+      allow get, list: if isActiveCompanyMember(resource.data.companyId) &&
+        (resource.data.status == 'published' || isCompanyAdmin(resource.data.companyId));
+      allow create: if isValidId(id) &&
+        isValidRotaShift(request.resource.data) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId);
+      allow update: if isValidId(id) &&
+        isValidRotaShift(request.resource.data) &&
+        request.resource.data.companyId == resource.data.companyId &&
+        isCompanyAdmin(resource.data.companyId);
+      // Offer my shift to colleagues, or take the offer back
+      allow update: if resource.data.status == 'published' &&
+        resource.data.userId == request.auth.uid &&
+        isActiveCompanyMember(resource.data.companyId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['offered', 'updatedAt']) &&
+        request.resource.data.offered is bool;
+      // Take a shift that is open or on offer
+      allow update: if resource.data.status == 'published' &&
+        (resource.data.userId == null || resource.data.offered == true) &&
+        resource.data.userId != request.auth.uid &&
+        isActiveCompanyMember(resource.data.companyId) &&
+        isCompanySubAllowed(resource.data.companyId) &&
+        !isKioskOf(resource.data.companyId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userId', 'userName', 'offered', 'takenFrom', 'updatedAt']) &&
+        request.resource.data.userId == request.auth.uid &&
+        isShortText(request.resource.data.userName, 150) &&
+        request.resource.data.offered == false &&
+        request.resource.data.takenFrom == resource.data.get('userName', null) &&
+        timestamp.date(int(resource.data.day[0:4]), int(resource.data.day[5:7]), int(resource.data.day[8:10])) >= request.time - duration.value(36, 'h');
+      allow delete: if isCompanyAdmin(resource.data.companyId);
+    }
+
+    // PINS for the shared tablet — only a scrambled form is stored; colleagues and the tablet cannot read it
+    match /employee_pins/{id} {
+      allow get: if isAuthenticated() && (
+        (resource == null && id.matches('^.*_' + request.auth.uid + '$')) ||
+        (resource != null && isActiveCompanyMember(resource.data.companyId) &&
+          (resource.data.userId == request.auth.uid || isCompanyAdmin(resource.data.companyId)))
+      );
+      allow list: if isCompanyAdmin(resource.data.companyId);
+      allow create, update: if isValidId(id) &&
+        request.resource.data.keys().hasOnly(['companyId', 'userId', 'hash', 'updatedAt']) &&
+        id == request.resource.data.companyId + '_' + request.resource.data.userId &&
+        request.resource.data.hash is string && request.resource.data.hash.matches('^[a-f0-9]{64}$') &&
+        isActiveCompanyMember(request.resource.data.companyId) &&
+        (
+          (request.resource.data.userId == request.auth.uid && !isKioskOf(request.resource.data.companyId)) ||
+          (isCompanyAdmin(request.resource.data.companyId) && targetUserBelongsToCompany(request.resource.data.userId, request.resource.data.companyId))
+        );
+      allow delete: if isCompanyAdmin(resource.data.companyId);
+    }
+
+    // KIOSK PUNCHES — the tablet proves the PIN here; nobody can read them back
+    match /kiosk_punches/{id} {
+      allow create: if isValidId(id) &&
+        request.resource.data.keys().hasOnly(['companyId', 'userId', 'proof', 'createdAt']) &&
+        isKioskOf(request.resource.data.companyId) &&
+        request.resource.data.createdAt == request.time &&
+        isActiveMemberData(userData(request.resource.data.userId), request.resource.data.companyId) &&
+        get(/databases/$(database)/documents/employee_pins/$(request.resource.data.companyId + '_' + request.resource.data.userId)).data.hash == request.resource.data.proof;
+      allow read, update, delete: if false;
+    }
+
+    // ATTENDANCE CORRECTIONS — staff ask, admins decide
+    match /attendance_corrections/{id} {
+      allow get, list: if isActiveCompanyMember(resource.data.companyId) &&
+        (
+          resource.data.userId == request.auth.uid ||
+          isCompanyAdmin(resource.data.companyId) ||
+          isManagerOf(resource.data.userId, resource.data.companyId)
+        );
+      allow create: if isValidId(id) &&
+        isActiveCompanyMember(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId) &&
+        request.resource.data.keys().hasOnly(['companyId', 'userId', 'userName', 'attendanceId', 'projectId', 'day', 'checkIn', 'checkOut', 'reason', 'status', 'createdAt']) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.createdAt == request.time &&
+        isShortText(request.resource.data.userName, 150) &&
+        request.resource.data.day is string && request.resource.data.day.size() == 10 &&
+        request.resource.data.checkIn is timestamp &&
+        request.resource.data.checkOut is timestamp &&
+        request.resource.data.checkOut > request.resource.data.checkIn &&
+        request.resource.data.checkOut <= request.resource.data.checkIn + duration.value(24, 'h') &&
+        request.resource.data.checkOut <= request.time &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 3 && request.resource.data.reason.size() <= 500 &&
+        (
+          request.resource.data.attendanceId == null ||
+          get(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.userId == request.auth.uid
+        );
+      allow update: if resource.data.status == 'pending' &&
+        isCompanyAdmin(resource.data.companyId) &&
+        request.resource.data.status in ['approved', 'rejected'] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt', 'note']) &&
+        isShortText(request.resource.data.get('note', ''), 500);
+      allow delete: if isCompanyAdmin(resource.data.companyId) ||
+        (resource.data.userId == request.auth.uid && resource.data.status == 'pending');
+    }
+
+    // PAYSLIPS — copied from a finalized payroll period by an admin; each person reads only their own
+    match /payslips/{id} {
+      allow get, list: if isAuthenticated() && isActiveCompanyMember(resource.data.companyId) &&
+        (resource.data.userId == request.auth.uid || isCompanyAdmin(resource.data.companyId));
+      allow create, update: if isValidId(id) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        request.resource.data.userId is string &&
+        request.resource.data.periodKey is string &&
+        id == request.resource.data.companyId + '_' + request.resource.data.periodKey + '_' + request.resource.data.userId &&
+        isPayrollPeriodFinalized(request.resource.data.companyId, request.resource.data.periodKey);
+      allow delete: if isCompanyAdmin(resource.data.companyId);
+    }
+
+    // CHECKLISTS — admins write the list; staff tick today's copy, each under their own name
+    match /checklists/{id} {
+      allow get, list: if isActiveCompanyMember(resource.data.companyId);
+      allow create, update: if isValidId(id) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        (resource == null || resource.data.companyId == request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId) &&
+        request.resource.data.keys().hasOnly(['companyId', 'title', 'kind', 'items', 'projectId', 'projectName', 'updatedAt']) &&
+        request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 120 &&
+        request.resource.data.kind in ['opening', 'closing', 'other'] &&
+        request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 40;
+      allow delete: if isCompanyAdmin(resource.data.companyId);
+    }
+
+    function isOwnTick(data, before) {
+      return data.lastBy == request.auth.uid &&
+        isShortText(data.lastItem, 4) &&
+        data.done is map &&
+        data.done.diff(before).affectedKeys().hasOnly([data.lastItem]) &&
+        (!(data.lastItem in data.done) || data.done[data.lastItem].uid == request.auth.uid) &&
+        (!(data.lastItem in before) || before[data.lastItem].uid == request.auth.uid);
+    }
+
+    match /checklist_runs/{id} {
+      allow get: if isAuthenticated() && (resource == null || isActiveCompanyMember(resource.data.companyId));
+      allow list: if isActiveCompanyMember(resource.data.companyId);
+      allow create: if isValidId(id) &&
+        id == request.resource.data.checklistId + '_' + request.resource.data.day &&
+        request.resource.data.keys().hasOnly(['companyId', 'checklistId', 'day', 'done', 'lastItem', 'lastBy', 'updatedAt']) &&
+        isActiveCompanyMember(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId) &&
+        isDayNearNow(request.resource.data.day) &&
+        get(/databases/$(database)/documents/checklists/$(request.resource.data.checklistId)).data.companyId == request.resource.data.companyId &&
+        isOwnTick(request.resource.data, {});
+      allow update: if isActiveCompanyMember(resource.data.companyId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'lastItem', 'lastBy', 'updatedAt']) &&
+        isDayNearNow(resource.data.day) &&
+        isOwnTick(request.resource.data, resource.data.done);
+      allow delete: if isCompanyAdmin(resource.data.companyId);
     }
 
     // SETTINGS — strictly isolated by companyId and config_{companyId} doc ID
@@ -6263,7 +6581,12 @@ service cloud.firestore {
           (
             resource.data.requesterId == request.auth.uid ||
             request.auth.uid in resource.data.viewerUids ||
-            isCompanyAdmin(resource.data.companyId)
+            isCompanyAdmin(resource.data.companyId) ||
+            (
+              resource.data.requestType == 'leave' &&
+              resource.data.status == 'approved' &&
+              isManagerOf(resource.data.requesterId, resource.data.companyId)
+            )
           )
         )
       );
@@ -6274,7 +6597,12 @@ service cloud.firestore {
           (
             resource.data.requesterId == request.auth.uid ||
             request.auth.uid in resource.data.viewerUids ||
-            isCompanyAdmin(resource.data.companyId)
+            isCompanyAdmin(resource.data.companyId) ||
+            (
+              resource.data.requestType == 'leave' &&
+              resource.data.status == 'approved' &&
+              isManagerOf(resource.data.requesterId, resource.data.companyId)
+            )
           )
         )
       );
@@ -6562,8 +6890,7 @@ service cloud.firestore {
       allow read, write: if false;
     }
   }
-}
-`;
+}`;
   }
 }
 

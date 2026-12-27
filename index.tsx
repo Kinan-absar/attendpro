@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { isTestSite } from './firebase';
 import { LanguageProvider } from './utils/LanguageContext';
 import { DialogProvider } from './utils/DialogContext';
 
@@ -14,6 +15,7 @@ root.render(
   <React.StrictMode>
     <LanguageProvider>
       <DialogProvider>
+        {isTestSite && <div className="fixed bottom-24 end-3 z-[300] rounded-full bg-[#ff6b4a] px-4 py-2 text-sm font-bold text-[#0d213b] pointer-events-none print:hidden">TEST · تجربة</div>}
         <App />
       </DialogProvider>
     </LanguageProvider>

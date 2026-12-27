@@ -264,6 +264,10 @@ export interface User {
   isOnLeave?: boolean;
   leaveStartDate?: string; // ISO format YYYY-MM-DD
   leaveEndDate?: string;   // ISO format YYYY-MM-DD
+  annualLeaveDays?: number | null;  // Yearly paid leave; empty uses the company default
+  isKiosk?: boolean;         // Shared tablet account, not a person
+  language?: 'en' | 'ar';     // Language for reminders sent while the app is closed
+  remindersOn?: boolean;
 
   // ── Organizational / HR Profile Fields ──────────────────────────────────────
   managerId?: string;          // Direct reporting manager UID within company
@@ -551,6 +555,8 @@ export interface AttendanceRecord {
   userName: string;
   checkIn: Date;
   checkOut?: Date;
+  /** Local calendar day of the clock-in, YYYY-MM-DD. Missing on older records. */
+  day?: string;
   duration?: number;
   projectId?: string;
   location?: {
@@ -602,6 +608,104 @@ export interface ShiftSchedule {
   paidBreakMinutes?: number;
   unpaidBreakMinutes?: number;
   crossesMidnight?: boolean;
+}
+
+/** One dated shift on the weekly rota. No userId means anyone can take it. */
+export interface RotaShift {
+  id: string;
+  companyId: string;
+  week: string; // Sunday of the week, YYYY-MM-DD
+  day: string;  // YYYY-MM-DD
+  startTime: string;
+  endTime: string;
+  userId: string | null;
+  userName: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+  note?: string;
+  status: 'draft' | 'published';
+  /** The owner has offered it to colleagues, and still holds it until someone takes it. */
+  offered: boolean;
+  takenFrom?: string | null;
+}
+
+/** One settings document per company for the workplace features. */
+export interface WorkplaceSettings {
+  companyId: string;
+  /** Refuse clock-ins that name no workplace. */
+  requireWorkplace: boolean;
+  annualLeaveDays: number;
+  /** Local hour of the morning summary, and who gets it. */
+  summaryHour: number;
+  summaryTo: Record<string, { email: boolean; push: boolean; lang: 'en' | 'ar' }>;
+  timezone: string;
+}
+
+export interface AttendanceCorrection {
+  id: string;
+  companyId: string;
+  userId: string;
+  userName: string;
+  attendanceId: string | null; // null when the whole day is missing
+  projectId?: string | null;
+  day: string;
+  checkIn: Date;
+  checkOut: Date;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  note?: string;
+  decidedBy?: string;
+  createdAt: Date;
+}
+
+/** One person's copy of a finalized payroll month. */
+export interface Payslip {
+  id: string;
+  companyId: string;
+  companyName: string;
+  userId: string;
+  name: string;
+  employeeId: string;
+  department: string;
+  periodKey: string;
+  startDate: string;
+  endDate: string;
+  currency: string;
+  basicSalary: number;
+  housingAllowance: number;
+  otherAllowances: number;
+  grossSalary: number;
+  prorationAdjustment: number;
+  overtimePay: number;
+  additionalEarnings: number;
+  reimbursements: number;
+  attendanceDeduction: number;
+  fixedDeductions: number;
+  otherDeductions: number;
+  netPayable: number;
+  daysWorked: number;
+  absentDays: number;
+  paidLeaveDays: number;
+  unpaidLeaveDays: number;
+  workedHours: number;
+  overtimeHours: number;
+}
+
+export interface Checklist {
+  id: string;
+  companyId: string;
+  title: string;
+  kind: 'opening' | 'closing' | 'other';
+  items: string[];
+  projectId?: string | null;
+  projectName?: string | null;
+}
+
+export interface ChecklistRun {
+  id: string;
+  checklistId: string;
+  day: string;
+  done: Record<string, { uid: string; name: string; at: string }>;
 }
 
 export interface MonthlyReport {

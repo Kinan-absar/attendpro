@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { NotificationCapabilities, User } from '../types';
 import { dataService } from '../services/dataService';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
+import { WorkplaceSettingsPanel } from './workplace/WorkplaceSettingsPanel';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
 import {
@@ -948,6 +950,8 @@ const Settings: React.FC<Props> = ({ user, onRefreshUser }) => {
         </div>
 
       </div>
+
+      {user.role === 'admin' && hasWorkplaceFeatures(user.companyId) && <WorkplaceSettingsPanel user={user} />}
 
       {/* PAYROLL POLICY QUICK LINK (Admin Only) */}
       {user.role === 'admin' && (

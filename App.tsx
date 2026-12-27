@@ -32,6 +32,14 @@ import { BillingDashboard } from './components/saas/BillingDashboard';
 import { PlatformOwnerDashboard } from './components/saas/PlatformOwnerDashboard';
 import { SubscriptionBanner } from './components/saas/SubscriptionBanner';
 import { OwnerWelcomeModal } from './components/saas/OwnerWelcomeModal';
+import MyTeamFlow from './components/workplace/MyTeamFlow';
+import Rota from './components/workplace/Rota';
+import Checklists from './components/workplace/Checklists';
+import TeamToday from './components/workplace/TeamToday';
+import AttendanceFixes from './components/workplace/AttendanceFixes';
+import KioskScreen from './components/workplace/KioskScreen';
+import { teamService } from './services/teamService';
+import { hasWorkplaceFeatures } from './utils/companyAccess';
 import { userHasApprovalRole } from './utils/workflowEngine';
 import {
   enableOptionalPush,
@@ -83,6 +91,7 @@ const Navigation = ({
   onLogout,
   onRefreshUser,
   isPlatformOwner = false,
+  hasTeam = false,
 }: {
   user: User;
   notifications: AppNotification[];
@@ -90,6 +99,7 @@ const Navigation = ({
   onLogout: () => void;
   onRefreshUser?: () => void;
   isPlatformOwner?: boolean;
+  hasTeam?: boolean;
 }) => {
   const location = useLocation();
   const { t, isRtl } = useLanguage();
@@ -113,20 +123,33 @@ const Navigation = ({
   const isAdmin = user.role === 'admin';
   const requestsLabel = hasApprovalRole || pendingApprovalsCount > 0 ? t('navRequests') : t('navRequestsOnly');
 
+  const modern = hasWorkplaceFeatures(user.companyId);
+  const only = (...links: NavLink[]) => (modern ? links : []);
+  const rotaLabel = isRtl ? 'جدول الورديات' : 'Rota';
+  const checklistsLabel = isRtl ? 'قوائم المهام' : 'Checklists';
+  const meLabel = isRtl ? 'حسابي' : 'My TeamFlow';
+
   // Every screen lives in one of a few places, so nobody scans fourteen links.
   const spaces: Space[] = isAdmin
     ? [
-        { id: 'today', label: isRtl ? 'اليوم' : 'Today', icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }, { path: '/admin/active', label: t('navActive') }, { path: '/history', label: t('navMyLogs') }] },
+        { id: 'today', label: isRtl ? 'اليوم' : 'Today', icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }, { path: '/admin/active', label: t('navActive') }, ...only({ path: '/checklists', label: checklistsLabel }, { path: '/me', label: meLabel }), { path: '/history', label: t('navMyLogs') }] },
         { id: 'requests', label: requestsLabel, icon: 'fa-inbox', links: [{ path: '/requests', label: requestsLabel }, { path: '/admin/workflows', label: t('navWorkflows') }] },
-        { id: 'people', label: isRtl ? 'الفريق' : 'People', icon: 'fa-users', links: [{ path: '/admin/users', label: t('navStaff') }, { path: '/admin/shifts', label: t('navSchedules') }, { path: '/admin/location', label: t('navWorksite') }, { path: '/admin/broadcasts', label: t('navNotices') }] },
+        { id: 'people', label: isRtl ? 'الفريق' : 'People', icon: 'fa-users', links: [{ path: '/admin/users', label: t('navStaff') }, ...only({ path: '/rota', label: rotaLabel }), { path: '/admin/shifts', label: t('navSchedules') }, ...only({ path: '/admin/fixes', label: isRtl ? 'أوقات للمراجعة' : 'Times to check' }), { path: '/admin/location', label: t('navWorksite') }, { path: '/admin/broadcasts', label: t('navNotices') }] },
         { id: 'pay', label: isRtl ? 'الرواتب' : 'Pay', icon: 'fa-wallet', links: [{ path: '/admin', label: t('navReports') }, { path: '/admin/payroll-settings', label: isRtl ? 'سياسة الرواتب' : 'Payroll Policy' }, { path: '/admin/logs-export', label: t('navLogExport') }] },
         { id: 'company', label: isRtl ? 'الشركة' : 'Company', icon: 'fa-building', links: [{ path: '/settings', label: t('navSettings') }, { path: '/admin/billing', label: isRtl ? 'الفوترة والاشتراك' : 'Billing' }] },
       ]
-    : [
+    : !modern
+    ? [
         { id: 'today', label: t('navHome'), icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }] },
         { id: 'requests', label: requestsLabel, icon: 'fa-inbox', links: [{ path: '/requests', label: requestsLabel }] },
         { id: 'logs', label: t('navMyLogs'), icon: 'fa-clock-rotate-left', links: [{ path: '/history', label: t('navMyLogs') }] },
         { id: 'company', label: t('navSettings'), icon: 'fa-gear', links: [{ path: '/settings', label: t('navSettings') }] },
+      ]
+    : [
+        { id: 'today', label: t('navHome'), icon: 'fa-sun', links: [{ path: '/', label: t('navHome') }, ...(hasTeam ? [{ path: '/team', label: isRtl ? 'فريقي' : 'My team' }] : []), { path: '/checklists', label: checklistsLabel }] },
+        { id: 'requests', label: requestsLabel, icon: 'fa-inbox', links: [{ path: '/requests', label: requestsLabel }] },
+        { id: 'rota', label: isRtl ? 'الورديات' : 'Rota', icon: 'fa-calendar-week', links: [{ path: '/rota', label: rotaLabel }] },
+        { id: 'me', label: isRtl ? 'حسابي' : 'Me', icon: 'fa-user', links: [{ path: '/me', label: meLabel }, { path: '/history', label: t('navMyLogs') }, { path: '/settings', label: t('navSettings') }] },
       ];
   if (isPlatformOwner) {
     spaces[spaces.length - 1].links.push({ path: '/platform-admin', label: isRtl ? 'مالك المنصة' : 'Platform Admin' });
@@ -229,6 +252,16 @@ const App: React.FC = () => {
   const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [showOwnerWelcome, setShowOwnerWelcome] = useState(false);
+
+  // Supervisors get a view of the people who report to them
+  const [hasTeam, setHasTeam] = useState(false);
+  useEffect(() => {
+    setHasTeam(false);
+    if (!user || user.role === 'admin' || !hasWorkplaceFeatures(user.companyId) || user.isKiosk || user.disabled || user.activationStatus === 'pending') return;
+    let gone = false;
+    teamService.hasTeam().then((yes) => { if (!gone) setHasTeam(yes); }).catch((e) => console.warn('Team check:', e));
+    return () => { gone = true; };
+  }, [user?.id, user?.companyId, user?.role]);
 
   const isAccountBlocked = Boolean(user && (user.disabled || user.activationStatus === 'pending'));
 
@@ -428,7 +461,7 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!user || user.disabled || user.activationStatus === 'pending') return;
 
-    const heartbeat = setInterval(async () => {
+    const closeForgotten = async () => {
       let changed = false;
       if (user.role === 'admin') {
         changed = await dataService.processAllAutoClosures();
@@ -439,7 +472,9 @@ const App: React.FC = () => {
       if (changed) {
         refreshData();
       }
-    }, 60000);
+    };
+    if (hasWorkplaceFeatures(user.companyId)) void closeForgotten();
+    const heartbeat = setInterval(closeForgotten, 60000);
 
     return () => clearInterval(heartbeat);
   }, [user, refreshData]);
@@ -684,6 +719,9 @@ const App: React.FC = () => {
     setShowPwaFirstOpenModal(false);
   };
 
+  const modern = hasWorkplaceFeatures(user.companyId);
+  if (modern && user.isKiosk && user.role !== 'admin') return <KioskScreen user={user} onLogout={handleLogout} />;
+
   return (
     <HashRouter>
       <OfflineIndicator />
@@ -766,6 +804,7 @@ const App: React.FC = () => {
           onLogout={handleLogout}
           onRefreshUser={refreshUser}
           isPlatformOwner={isPlatformOwner}
+          hasTeam={hasTeam}
         />
         <main className="safe-main-offset min-w-0">
           <div className="w-full max-w-[86rem] mx-auto px-4 md:px-8 pt-4 md:pt-6 min-w-0">
@@ -775,6 +814,10 @@ const App: React.FC = () => {
               <Route path="/" element={<Dashboard user={user} history={history} onAction={refreshData} />} />
               <Route path="/requests" element={<RequestsHub user={user} />} />
               <Route path="/history" element={<History history={history} user={user} onRefresh={refreshData} />} />
+              {modern && <Route path="/me" element={<MyTeamFlow user={user} history={history} onRefreshUser={refreshUser} />} />}
+              {modern && <Route path="/rota" element={<Rota user={user} />} />}
+              {modern && <Route path="/checklists" element={<Checklists user={user} />} />}
+              {modern && user.role !== 'admin' && <Route path="/team" element={<TeamToday user={user} />} />}
               <Route path="/settings" element={<Settings user={user} onRefreshUser={refreshUser} />} />
               {user.role === 'admin' && (
                 <>
@@ -786,6 +829,7 @@ const App: React.FC = () => {
                   <Route path="/admin/users" element={<AdminUserManagement currentUser={user} onRefreshUser={refreshUser} />} />
                   <Route path="/admin/workflows" element={<WorkflowManagement currentUser={user} />} />
                   <Route path="/admin/shifts" element={<AdminShiftManagement />} />
+                  {modern && <Route path="/admin/fixes" element={<AttendanceFixes user={user} />} />}
                   <Route path="/admin/broadcasts" element={<AdminBroadcastManagement />} />
                   <Route path="/admin/billing" element={<BillingDashboard user={user} />} />
                 </>

@@ -22,6 +22,7 @@ export const SENSITIVE_USER_FIELDS = [
   'isOnLeave',
   'leaveStartDate',
   'leaveEndDate',
+  'annualLeaveDays',
 ] as const;
 
 export type SensitiveUserField = (typeof SENSITIVE_USER_FIELDS)[number];

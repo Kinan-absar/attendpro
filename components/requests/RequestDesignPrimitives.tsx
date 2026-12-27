@@ -377,6 +377,8 @@ export const ModalShell: React.FC<{
   maxWidthClass?: string;
   zIndexClass?: string;
   onSubmit?: (e: React.FormEvent) => void;
+  /** Let the browser refuse empty required fields before onSubmit runs. */
+  checkFields?: boolean;
   children: React.ReactNode;
   ariaLabel?: string;
 }> = ({
@@ -388,6 +390,7 @@ export const ModalShell: React.FC<{
   maxWidthClass = 'max-w-3xl',
   zIndexClass = 'z-[200]',
   onSubmit,
+  checkFields = false,
   children,
   ariaLabel,
 }) => {
@@ -459,7 +462,7 @@ export const ModalShell: React.FC<{
         aria-hidden="true"
       />
       {onSubmit ? (
-        <form onSubmit={onSubmit} className={shellClass} noValidate>
+        <form onSubmit={onSubmit} className={shellClass} noValidate={!checkFields}>
           {content}
         </form>
       ) : (
