@@ -4,6 +4,8 @@ import * as ReactRouterDOM from 'react-router-dom';
 import { dataService } from '../services/dataService';
 import { User } from '../types';
 import { AcceptInvite } from './workplace/AcceptInvite';
+import { QrSignIn } from './workplace/QrSignIn';
+import { Notice } from './workplace/ui';
 import { useLanguage } from '../utils/LanguageContext';
 import { LanguageSelector } from './LanguageSelector';
 import { BrandLogo } from './BrandLogo';
@@ -24,6 +26,10 @@ const Login: React.FC<Props> = ({ onLogin }) => {
   const [activeTab, setActiveTab] = useState<'signin' | 'signup'>(searchParams.get('join') ? 'signup' : 'signin');
   const inviteToken = searchParams.get('invite');
   
+  // The code is shown on computers; `fromCode` means a phone scanned one without being signed in
+  const [withPhone, setWithPhone] = useState(false);
+  const fromCode = searchParams.has('scan');
+
   // Form fields
   const [companyId, setCompanyId] = useState(() => (searchParams.get('companyId') || searchParams.get('join') || '').toUpperCase());
   const [email, setEmail] = useState(() => searchParams.get('email') || '');
@@ -149,6 +155,8 @@ const Login: React.FC<Props> = ({ onLogin }) => {
           {activeTab === 'signin' ? (isRtl ? 'أهلاً بعودتك.' : 'Good to see you.') : (isRtl ? 'انضم إلى الفريق.' : 'Join your team.')}
         </h1>
         <p className="mt-3 mb-7 text-base text-slate-600">{t('workforceIdentity')}</p>
+        {withPhone ? <QrSignIn onLogin={onLogin} onBack={() => setWithPhone(false)} /> : <>
+        {fromCode && <div className="mb-5"><Notice>{isRtl ? 'لم تسجّل الدخول في هذا المتصفح. إذا كان لديك TeamFlow على شاشتك الرئيسية فافتحه، واضغط صورتك ثم "تسجيل الدخول على كمبيوتر". وإلا فسجّل الدخول هنا وامسح الرمز مرة أخرى.' : 'You are not signed in here. If TeamFlow is on your home screen, open it, press your picture, then Sign in on a computer. If not, sign in here and scan the code again.'}</Notice></div>}
         {/* TAB SELECTOR */}
         <div className="flex gap-1 p-1 rounded-full bg-slate-100">
           <button
@@ -346,6 +354,10 @@ const Login: React.FC<Props> = ({ onLogin }) => {
             )}
           </button>
 
+          {activeTab === 'signin' && (
+            <button type="button" onClick={() => { setError(''); setInfoMessage(''); setWithPhone(true); }} className="pill line w-full max-md:!hidden !mt-3"><i className="fa-solid fa-qrcode" aria-hidden="true"></i>{isRtl ? 'الدخول بهاتفك' : 'Sign in with your phone'}</button>
+          )}
+
           {/* CORPORATE BRANDING FOOTER */}
           <div className="pt-6 border-t border-slate-200 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm font-medium">
@@ -360,6 +372,7 @@ const Login: React.FC<Props> = ({ onLogin }) => {
           </div>
         </form>
         <p className="mt-6 text-sm text-slate-500 leading-relaxed">{t('pwaNotice')}</p>
+        </>}
         </>}
       </main>
 

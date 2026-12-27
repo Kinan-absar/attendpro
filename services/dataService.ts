@@ -21,6 +21,8 @@ import {
 } from 'firebase/firestore';
 import {
   signInWithEmailAndPassword,
+  signInWithCustomToken,
+  type UserCredential,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signOut,
@@ -691,15 +693,24 @@ class DataService {
   }
 
   async login(companyId: string, email: string, password: string): Promise<User> {
+    const cleanEmail = email.trim().toLowerCase();
+    return this.openSession(companyId, cleanEmail, () => signInWithEmailAndPassword(auth, cleanEmail, password));
+  }
+
+  /** Signing in on a computer after saying yes on the phone. The same company checks apply. */
+  async loginWithToken(companyId: string, token: string): Promise<User> {
+    return this.openSession(companyId, '', () => signInWithCustomToken(auth, token));
+  }
+
+  private async openSession(companyId: string, email: string, signIn: () => Promise<UserCredential>): Promise<User> {
     // Firebase onAuthStateChanged fires immediately after signInWithEmailAndPassword,
     // before we've checked which company the user requested. Without this guard,
     // initAuth can display an admin session even after login rejects membership.
     this.loginInProgress = true;
     let signedInForAttempt = false;
     try {
-      const cleanEmail = email.trim().toLowerCase();
       const providedCompanyId = normalizeCompanyCode(companyId);
-      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      const cred = await signIn();
       signedInForAttempt = true;
       // Do not validate a freshly signed-in customer against a stale cached
       // profile, especially when it was just provisioned via the Admin SDK.
@@ -722,7 +733,7 @@ class DataService {
       const privateData = await this.fetchOwnPrivateProfile(cred.user.uid);
       const baseUser: User = mergePrivateIntoUser(
         cred.user.uid,
-        { email: cred.user.email || cleanEmail, ...data },
+        { email: cred.user.email || email, ...data },
         privateData
       );
 

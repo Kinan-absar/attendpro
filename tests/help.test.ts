@@ -20,7 +20,7 @@ const asked: Record<HelpFor, [string, string][]> = {
   admin: [
     ['add new worker', 'add-staff'], ['upload staff list from excel', 'import'], ['employee resigned', 'remove-staff'], ['new employee is pending', 'activate'],
     ['make ahmad supervisor of his team', 'set-manager'], ['add a new branch', 'worksite'], ['send payslips', 'close-month'], ['change annual leave days', 'annual-leave-set'],
-    ['night shift', 'fixed-shift'], ['what is rota', 'rota-vs'], ['difference between weekly shifts and fixed hours', 'rota-vs'], ['how do i make a rota', 'rota-make'], ['where did schedules go', 'fixed-shift'], ['publish the rota', 'rota-make'], ['add eid holiday', 'holidays'], ['send message to all staff', 'notice'],
+    ['night shift', 'fixed-shift'], ['what is rota', 'rota-vs'], ['difference between weekly shifts and fixed hours', 'rota-vs'], ['how do i make a rota', 'rota-make'], ['where did schedules go', 'fixed-shift'], ['scan qr to log in on my laptop', 'qr-sign-in'], ['الدخول على الكمبيوتر بالهاتف', 'qr-sign-in'], ['publish the rota', 'rota-make'], ['add eid holiday', 'holidays'], ['send message to all staff', 'notice'],
     ['who is late today', 'who-is-in'], ['i need more seats', 'upgrade'], ['set up ipad at reception', 'tablet-setup'], ['stop staff clocking in from home', 'require-place'],
     ['who approves requests', 'workflow'], ['overtime rules', 'overtime'], ['export attendance', 'export'], ['employee forgot to clock out', 'approve-fix'], ['cannot finalize payroll', 'payroll-blocked'],
     ['كيف اضيف موظف', 'add-staff'], ['اقفال الشهر', 'close-month'], ['اضافة فرع جديد', 'worksite'], ['موظف استقال', 'remove-staff'], ['تغيير الباقة', 'upgrade'], ['الفرق بين الورديات والجدولة', 'rota-vs'],

@@ -41,6 +41,8 @@ import HelpAssistant from './components/help/HelpAssistant';
 import ControlPanel from './components/owner/ControlPanel';
 import KioskScreen from './components/workplace/KioskScreen';
 import WelcomeTour from './components/workplace/WelcomeTour';
+import { PhoneApproval } from './components/workplace/PhoneApproval';
+import { readCode } from './utils/deviceCode';
 import { InstallMenuItem, InstallSheet } from './components/workplace/InstallGuide';
 import { teamService } from './services/teamService';
 import { hasWorkplaceFeatures } from './utils/companyAccess';
@@ -96,6 +98,7 @@ const Navigation = ({
   onRefreshUser,
   isPlatformOwner = false,
   hasTeam = false,
+  onScan,
 }: {
   user: User;
   notifications: AppNotification[];
@@ -104,6 +107,7 @@ const Navigation = ({
   onRefreshUser?: () => void;
   isPlatformOwner?: boolean;
   hasTeam?: boolean;
+  onScan: () => void;
 }) => {
   const location = useLocation();
   const { t, isRtl } = useLanguage();
@@ -216,6 +220,9 @@ const Navigation = ({
                     </label>
                   )}
                   <div className="sm:hidden flex"><LanguageSelector align="start" fullWidth /></div>
+                  {modern && window.matchMedia?.('(pointer: coarse)').matches && (
+                    <button type="button" onClick={() => { setAccountOpen(false); onScan(); }} className="w-full min-h-[3rem] px-4 rounded-xl bg-slate-100 font-medium flex items-center gap-3 text-start"><i className="fa-solid fa-qrcode text-xl w-7 text-center" aria-hidden="true"></i>{isRtl ? 'تسجيل الدخول على كمبيوتر' : 'Sign in on a computer'}</button>
+                  )}
                   {modern ? <InstallMenuItem onOpen={() => { setAccountOpen(false); setInstallOpen(true); }} /> : <PWAInstallButton />}
                   <button type="button" onClick={onLogout} className="w-full h-11 rounded-xl bg-slate-100 hover:bg-rose-50 text-rose-700 font-medium">{t('navSignOut')}</button>
                 </div>
@@ -244,11 +251,21 @@ const Navigation = ({
   );
 };
 
+const signInCode = (url: string) => { const code = url.split('#/q/')[1] || ''; return readCode(code) ? code : null; };
+
 const App: React.FC = () => {
   const { t, isRtl } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
   // An invite opens even when someone else is signed in on this device
   const [openInvite, setOpenInvite] = useState(() => window.location.hash.startsWith('#/login?invite='));
+  // 'scan' opens the camera; anything else is the code of a computer that wants to sign in.
+  // Read at once: the router replaces an address it does not know before the account has loaded.
+  const [approval, setApproval] = useState<string | null>(() => signInCode(window.location.href));
+  useEffect(() => {
+    const look = (e: HashChangeEvent) => { const code = signInCode(e.newURL); if (code) setApproval(code); };
+    window.addEventListener('hashchange', look);
+    return () => window.removeEventListener('hashchange', look);
+  }, []);
   const [history, setHistory] = useState<AttendanceRecord[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
@@ -597,6 +614,7 @@ const App: React.FC = () => {
           <Route path="/checkout/pending" element={<CheckoutStatus mode="pending" />} />
           <Route path="/checkout/cancel" element={<CheckoutStatus mode="cancel" />} />
           <Route path="/checkout/failed" element={<CheckoutStatus mode="failed" />} />
+          <Route path="/q/:code" element={<Navigate to="/login?scan=1" replace />} />
           <Route path="/login" element={<Login onLogin={(u) => { if (openInvite) window.location.hash = '#/'; setOpenInvite(false); setUser(u); }} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -810,6 +828,7 @@ const App: React.FC = () => {
           }}
         />
       )}
+      {approval && <PhoneApproval key={approval} code={approval === 'scan' ? null : approval} onClose={() => setApproval(null)} />}
       {modern && user.role !== 'admin' && <WelcomeTour key={user.id} user={user} onRefreshUser={refreshUser} />}
       <div className="min-h-screen bg-slate-50 overflow-x-clip">
         <Navigation
@@ -820,6 +839,7 @@ const App: React.FC = () => {
           onRefreshUser={refreshUser}
           isPlatformOwner={isPlatformOwner}
           hasTeam={hasTeam}
+          onScan={() => setApproval('scan')}
         />
         <main className="safe-main-offset min-w-0">
           <div className="w-full max-w-[86rem] mx-auto px-4 md:px-8 pt-4 md:pt-6 min-w-0">

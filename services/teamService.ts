@@ -97,6 +97,19 @@ class TeamService {
     return callTeam<{ email: string; companyId: string }>('accept', { token, password });
   }
 
+  // ── Sign in on a computer with a phone ─────────────────────────────────────
+  startDevice(id: string) {
+    return callTeam<{ code: string; seconds: number }>('device-start', { id });
+  }
+
+  approveDevice(code: string) {
+    return callTeam<{ ok: true }>('device-approve', { code, companyId: cid() }, true);
+  }
+
+  collectDevice(key: string, code: string) {
+    return callTeam<{ ready: false } | { ready: true; token: string; companyId: string }>('device-collect', { key, code });
+  }
+
   // ── Settings ───────────────────────────────────────────────────────────────
   async getSettings(): Promise<WorkplaceSettings> {
     const base = defaultSettings(cid());
