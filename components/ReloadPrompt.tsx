@@ -1,54 +1,79 @@
-
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 // @ts-ignore: virtual module provided by vite-plugin-pwa
-import { useRegisterSW } from 'virtual:pwa-register/react';
+import { registerSW } from 'virtual:pwa-register';
 import { useLanguage } from '../utils/LanguageContext';
+import { newerVersion } from '../utils/appUpdate';
 
-const SW_UPDATE_INTERVAL_MS = 60 * 60 * 1000;
-const SW_VISIBILITY_COOLDOWN_MS = 60 * 1000;
+const CHECK_EVERY_MS = 30 * 60_000;
+const AWAY_MS = 30_000;
+const TRIED = 'tf_updated_to';
+let registered = false;
 
+/**
+ * Keeps the app up to date, also from a home screen icon that is never closed. A fresh opening already gets the newest
+ * version (vite.config.ts). Someone who comes back to an app that stayed open gets it there and then, unless they were
+ * in the middle of something: then a small note offers it.
+ */
 const ReloadPrompt: React.FC = () => {
   const { t, isRtl } = useLanguage();
-  const updateIntervalRef = useRef<number | null>(null);
-  const lastUpdateCheckRef = useRef<number>(0);
+  const [offlineReady, setOfflineReady] = useState(false);
+  const [needRefresh, setNeedRefresh] = useState(false);
 
-  const runSafeUpdate = (reg?: ServiceWorkerRegistration | null) => {
-    if (!reg || typeof reg.update !== 'function') return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    lastUpdateCheckRef.current = Date.now();
-    reg.update().catch((err) => {
-      console.warn('SW update check failed (non-fatal):', err);
-    });
-  };
-
-  const {
-    offlineReady: [offlineReady, setOfflineReady],
-    needRefresh: [needRefresh, setNeedRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegistered(r) {
-      if (!r) return;
-      if (updateIntervalRef.current !== null) {
-        window.clearInterval(updateIntervalRef.current);
-      }
-      lastUpdateCheckRef.current = Date.now();
-      // Check for updates every hour while the app is running
-      updateIntervalRef.current = window.setInterval(() => {
-        runSafeUpdate(r);
-      }, SW_UPDATE_INTERVAL_MS);
-    },
-    onRegisterError(error) {
-      // Common in sandboxes (origin mismatch or transient restart) - safe to ignore for local/prod
-      console.warn('PWA Registration notice:', error);
-    },
-  });
+  // Saving the app on the device. On a first visit this waits, so it does not slow down signing in.
+  useEffect(() => {
+    if (registered || !('serviceWorker' in navigator)) return;
+    const timer = window.setTimeout(() => {
+      registered = true;
+      registerSW({
+        immediate: true,
+        onNeedReload: () => {}, // the check below decides when
+        onOfflineReady: () => setOfflineReady(true),
+        onRegisterError: (err: unknown) => console.warn('PWA Registration notice:', err),
+      });
+    }, navigator.serviceWorker.controller ? 0 : 20_000);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    return () => {
-      if (updateIntervalRef.current !== null) {
-        window.clearInterval(updateIntervalRef.current);
-        updateIntervalRef.current = null;
+    let typed = false;
+    let leftAt = 0;
+    let checking = false;
+    const check = async (cameBack: boolean) => {
+      if (checking) return;
+      checking = true;
+      try {
+        const next = await newerVersion();
+        if (!next) return;
+        void navigator.serviceWorker?.getRegistration?.().then((r) => r?.update()).catch(() => {});
+        const busy = typed || document.querySelector('[role="dialog"]') !== null;
+        // Each version is loaded by itself once at most
+        if (cameBack && !busy && !document.hidden && sessionStorage.getItem(TRIED) !== next) {
+          sessionStorage.setItem(TRIED, next);
+          window.location.reload();
+        } else setNeedRefresh(true);
+      } catch (err) {
+        console.warn('Update check failed (non-fatal):', err);
+      } finally {
+        checking = false;
       }
+    };
+    const onInput = () => { typed = true; };
+    const onPage = () => { typed = false; };
+    const onVisible = () => {
+      if (document.hidden) leftAt = Date.now();
+      else if (leftAt && Date.now() - leftAt > AWAY_MS) void check(true);
+    };
+    document.addEventListener('input', onInput, true);
+    window.addEventListener('hashchange', onPage);
+    document.addEventListener('visibilitychange', onVisible);
+    const first = window.setTimeout(() => void check(false), 30_000);
+    const timer = window.setInterval(() => { if (!document.hidden) void check(false); }, CHECK_EVERY_MS);
+    return () => {
+      document.removeEventListener('input', onInput, true);
+      window.removeEventListener('hashchange', onPage);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearTimeout(first);
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -56,31 +81,6 @@ const ReloadPrompt: React.FC = () => {
     setOfflineReady(false);
     setNeedRefresh(false);
   };
-
-  // iOS Reliability Fix: Force a service worker update check whenever the user
-  // opens the app from their home screen (re-entry).
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      if (Date.now() - lastUpdateCheckRef.current < SW_VISIBILITY_COOLDOWN_MS) return;
-      try {
-        if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistration === 'function') {
-          navigator.serviceWorker.getRegistration()
-            .then((reg) => {
-              runSafeUpdate(reg);
-            })
-            .catch((err) => {
-              console.warn('SW getRegistration failed (non-fatal):', err);
-            });
-        }
-      } catch (e) {
-        console.warn('SW registration access blocked (non-fatal):', e);
-      }
-    };
-    window.addEventListener('visibilitychange', handleVisibility);
-    return () => window.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
 
   if (!offlineReady && !needRefresh) return null;
 
@@ -104,7 +104,7 @@ const ReloadPrompt: React.FC = () => {
         <div className="flex gap-2 shrink-0">
           {needRefresh && (
             <button
-              onClick={() => updateServiceWorker(true)}
+              onClick={() => window.location.reload()}
               className="px-4 py-2 bg-brand hover:bg-brand-hover text-white rounded-xl text-2xs font-semibold transition shadow-lg active:scale-95"
             >
               {t('updateNowBtn')}

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   server: {
     host: '0.0.0.0',
     port: 3000,
@@ -66,17 +67,16 @@ export default defineConfig({
         ],
       },
       workbox: {
-        importScripts: ['/push-sw.js'],
+        importScripts: ['/open-sw.js', '/push-sw.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         globIgnores: ['**/assets/aistudio/**'],
-        navigateFallbackDenylist: [
-          /^\/api\//,
-          /\.pdf$/i,
-        ],
+        // Openings are answered by public/open-sw.js, newest version first
+        navigateFallback: null,
+        directoryIndex: null,
         runtimeCaching: [
           {
             urlPattern: /^\/api\/.*/i,

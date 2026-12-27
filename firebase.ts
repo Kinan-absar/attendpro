@@ -1,7 +1,7 @@
 
 import { initializeApp } from 'firebase/app';
 import { browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import { initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 
 const liveConfig = {
   apiKey: "AIzaSyCyfBxORQy_csaM8QF0XPLe6QULz_YMZu0",
@@ -33,8 +33,12 @@ const app = initializeApp(firebaseConfig);
 export const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
 });
+// Every browser on an iPhone or iPad, and Safari on a Mac, can stop answering for ever when Firestore keeps its copy on
+// the device and the page loads again (firebase-js-sdk issue 10469). There the copy is kept in memory instead.
+const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+const appleBrowser = /AppleWebKit/.test(ua) && !/Chrome\/|Chromium\/|Android/.test(ua);
 export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({
+  localCache: appleBrowser ? memoryLocalCache({ garbageCollector: memoryLruGarbageCollector() }) : persistentLocalCache({
     tabManager: persistentMultipleTabManager()
   })
 });

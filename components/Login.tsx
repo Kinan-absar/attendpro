@@ -46,6 +46,13 @@ const Login: React.FC<Props> = ({ onLogin }) => {
   const [showResetMode, setShowResetMode] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
 
+  // Opens the line to the sign-in and database servers while the person is still typing
+  useEffect(() => {
+    const links = ['https://identitytoolkit.googleapis.com', 'https://firestore.googleapis.com'].map((href) => Object.assign(document.createElement('link'), { rel: 'preconnect', href, crossOrigin: 'anonymous' }));
+    document.head.append(...links);
+    return () => links.forEach((l) => l.remove());
+  }, []);
+
   const handlePasswordActivationRequest = async () => {
     setError('');
     setInfoMessage('');

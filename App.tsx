@@ -47,8 +47,10 @@ import { readCode } from './utils/deviceCode';
 import { InstallMenuItem, InstallSheet } from './components/workplace/InstallGuide';
 import { teamService } from './services/teamService';
 import { hasWorkplaceFeatures } from './utils/companyAccess';
-import { iconStart, setIconStart } from './utils/homeIcon';
+import { iconStart, iconStepsReady, keepCompanyInAddress, leaveIconSteps } from './utils/homeIcon';
 import { useInstall } from './utils/installApp';
+import { buildTime } from './utils/appUpdate';
+import { lastSignIn } from './utils/speed';
 import { userHasApprovalRole } from './utils/workflowEngine';
 import {
   enableOptionalPush,
@@ -172,7 +174,7 @@ const Navigation = ({
   const subsRef = useRef<HTMLElement>(null);
   useEffect(() => { subsRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [location.pathname]);
 
-  const [installOpen, setInstallOpen] = useState(false);
+  const [installOpen, setInstallOpen] = useState(iconStepsReady); // the page was loaded again for the steps
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setAccountOpen(false); }, [location.pathname]);
@@ -228,6 +230,12 @@ const Navigation = ({
                   )}
                   {modern ? <InstallMenuItem onOpen={() => { setAccountOpen(false); setInstallOpen(true); }} /> : <PWAInstallButton />}
                   <button type="button" onClick={onLogout} className="w-full h-11 rounded-xl bg-slate-100 hover:bg-rose-50 text-rose-700 font-medium">{t('navSignOut')}</button>
+                  {buildTime && (
+                    <p className="text-sm text-slate-500">
+                      {isRtl ? 'الإصدار' : 'Version'} <span dir="ltr">{new Date(buildTime).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                      {isAdmin && modern && lastSignIn() && <span className="block">{isRtl ? 'آخر تسجيل دخول' : 'Last sign-in'}: <span dir="ltr">{lastSignIn()}</span></span>}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -235,7 +243,7 @@ const Navigation = ({
         </div>
       </header>
 
-      {installOpen && <InstallSheet onClose={() => setInstallOpen(false)} />}
+      {installOpen && <InstallSheet onClose={() => { leaveIconSteps(); setInstallOpen(false); }} />}
 
       {current.links.length > 1 && (
         <nav ref={subsRef} aria-label={current.label} className="subs max-w-[86rem] mx-auto px-4 md:px-8 pt-4 print:hidden">
@@ -344,15 +352,15 @@ const App: React.FC = () => {
       .finally(() => { window.clearTimeout(tooLong); setIconPass(''); });
   }, [loading, iconPass, user]);
 
-  // Safari on an iPhone: what the icon will open with, ready before anyone presses Share
+  // iPhone: someone who uses Share without our steps still gets the company code in the icon
   const { way } = useInstall();
   const iconFor = way === 'iphone' && user && hasWorkplaceFeatures(user.companyId) && !user.isKiosk && !isAccountBlocked ? user : null;
   const iconSet = useRef(false);
   useEffect(() => {
     if (!iconFor && !iconSet.current) return;
     iconSet.current = Boolean(iconFor);
-    setIconStart(iconFor ? { company: iconFor.companyId || '', email: iconFor.email || '', lang: isRtl ? 'ar' : 'en' } : null).catch((err) => console.warn('Icon:', err));
-  }, [iconFor?.companyId, iconFor?.email, isRtl]);
+    keepCompanyInAddress(iconFor?.companyId || null, isRtl ? 'ar' : 'en');
+  }, [iconFor?.companyId, isRtl]);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;

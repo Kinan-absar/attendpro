@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { teamService } from '../../services/teamService';
-import { setIconStart } from '../../utils/homeIcon';
+import { iconStepsReady, loadIconPage } from '../../utils/homeIcon';
 import { useInstall } from '../../utils/installApp';
 import { qrPath } from '../../utils/qr';
 import { ModalShell } from '../requests/RequestDesignPrimitives';
-import { useL } from './ui';
+import { Spinner, useL } from './ui';
 import { dataService } from '../../services/dataService';
-import { hasWorkplaceFeatures } from '../../utils/companyAccess';
 
 const address = () => `${window.location.origin}/#/login`;
 
@@ -28,32 +27,31 @@ const Steps: React.FC<{ list: React.ReactNode[] }> = ({ list }) => (
   </ol>
 );
 
-const FRESH_MS = 20 * 60_000; // the server allows 30 minutes
-
-/** Keeps a pass in the icon while the steps are on screen, so the new icon opens already signed in. */
-function useIconPass(on: boolean) {
-  useEffect(() => {
-    if (!on) return;
-    let made = 0;
-    let gone = false;
-    const renew = () => {
-      if (document.hidden || Date.now() - made < FRESH_MS) return;
-      made = Date.now();
-      teamService.makeIconPass().then((pass) => (gone ? undefined : setIconStart({ pass }))).catch((err) => { made = 0; console.warn('Icon pass:', err); });
-    };
-    renew();
-    const timer = window.setInterval(renew, 60_000);
-    document.addEventListener('visibilitychange', renew);
-    return () => { gone = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', renew); };
-  }, [on]);
+/** Loads the page with a pass in its address. Without a connection the icon still gets the company and email. */
+async function prepareIcon(lang: string, before?: () => Promise<unknown>) {
+  const soon = <T,>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => { setTimeout(() => no(new Error('slow')), 6000); })]);
+  await soon(before?.() ?? Promise.resolve()).catch((err) => console.warn('Icon:', err));
+  const pass = await soon(teamService.makeIconPass()).catch((err) => { console.warn('Icon pass:', err); return ''; });
+  const user = dataService.getCurrentUser();
+  loadIconPage({ company: user?.companyId || '', email: user?.email || '', lang, pass });
 }
 
 /** What to press on this very device to get the TeamFlow icon. */
-export const InstallGuide: React.FC = () => {
-  const { L } = useL();
+export const InstallGuide: React.FC<{ /** Asks before the page loads again, and finishes this first */ before?: () => Promise<unknown> }> = ({ before }) => {
+  const { L, isRtl } = useL();
   const { way, oneTap, install } = useInstall();
   const [copied, setCopied] = useState(false);
-  useIconPass(way === 'iphone' && hasWorkplaceFeatures(dataService.getCurrentUser()?.companyId));
+  const [ready, setReady] = useState(iconStepsReady);
+  const [busy, setBusy] = useState(false);
+  const prepare = () => { setBusy(true); void prepareIcon(isRtl ? 'ar' : 'en', before); };
+  useEffect(() => {
+    if (way !== 'iphone') return;
+    if (!before && !iconStepsReady()) prepare();
+    // Left open for long: the pass is too old, so the page is loaded with a new one
+    const look = () => { if (!document.hidden && !iconStepsReady()) { setReady(false); if (!before) prepare(); } };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [way]);
   const qr = useMemo(() => (way === 'computer' ? qrPath(address()) : null), [way]);
 
   if (way === 'done') return <p className="text-base leading-relaxed">{L('TeamFlow is on your home screen. Open it from the icon from now on.', 'أصبح TeamFlow على شاشتك الرئيسية. افتحه من الأيقونة من الآن فصاعداً.')}</p>;
@@ -74,6 +72,10 @@ export const InstallGuide: React.FC = () => {
       <button type="button" className="pill navy !min-h-[3rem] !text-base" onClick={() => navigator.clipboard?.writeText(address()).then(() => setCopied(true)).catch(() => {})}>{copied ? L('Copied', 'تم النسخ') : L('Copy the address', 'نسخ العنوان')}</button>
     </div>
   );
+
+  if (way === 'iphone' && !ready) return before && !busy
+    ? <button type="button" className="pill navy !min-h-[3rem] !text-base" onClick={prepare}>{L('Show me the steps', 'أرني الخطوات')}</button>
+    : <div role="status" className="min-h-[8rem]"><Spinner /><span className="sr-only">{L('Preparing your icon', 'جارٍ تجهيز الأيقونة')}</span></div>;
 
   if (way === 'iphone') return (
     <div className="space-y-4">

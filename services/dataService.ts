@@ -133,6 +133,7 @@ import {
 import { ImportMode, ParsedEmployeeRow } from '../utils/employeeExcel';
 import { addDays, resolveAutoClose, resolveAutoCloseOriginal, toYmd } from '../utils/workday';
 import { hasWorkplaceFeatures } from '../utils/companyAccess';
+import { stopwatch } from '../utils/speed';
 
 export enum OperationType {
   CREATE = 'create',
@@ -350,16 +351,19 @@ class DataService {
         // record, never a possibly stale/missing document in the persistent
         // multi-tab Firestore cache. This previously produced a false
         // 'not registered' result immediately after PayPal provisioning.
+        const membershipRef = doc(db, COMPANY_MEMBERSHIPS, getCompanyMembershipDocId(matchedId, uid));
+        // Asked together with the company, because most employees need both answers
+        const membershipRead = !verifiedMembership && !isOwnerOfTarget ? getDocFromServer(membershipRef) : null;
+        membershipRead?.catch(() => {}); // reported below, and only when it is needed
         const companySnap = await getDocFromServer(doc(db, COMPANIES, matchedId));
         companyExists = companySnap.exists();
         if (companyExists && companySnap.data()?.ownerId === uid) {
           isOwnerOfTarget = true;
         }
         if (!verifiedMembership && !isOwnerOfTarget) {
-          const membershipRef = doc(db, COMPANY_MEMBERSHIPS, getCompanyMembershipDocId(matchedId, uid));
           // Same rule for server-written membership records: cached absence is
           // not evidence that the buyer lacks company access.
-          const membershipSnap = await getDocFromServer(membershipRef);
+          const membershipSnap = await (membershipRead || getDocFromServer(membershipRef));
           const m = membershipSnap.exists() ? membershipSnap.data() : null;
           if (m?.status === 'active' && m.userId === uid && m.companyId === matchedId) {
             verifiedMembership = { ...m, id: membershipSnap.id };
@@ -715,8 +719,10 @@ class DataService {
     let signedInForAttempt = false;
     try {
       const providedCompanyId = normalizeCompanyCode(companyId);
+      const watch = stopwatch();
       const cred = await signIn();
       signedInForAttempt = true;
+      watch.step('password');
       // Do not validate a freshly signed-in customer against a stale cached
       // profile, especially when it was just provisioned via the Admin SDK.
       // Everything that does not depend on another answer is asked for at the same time.
@@ -737,6 +743,7 @@ class DataService {
         );
       }
       const data = snap.data();
+      watch.step('profile');
 
       const privateData = await privateProfile;
       const baseUser: User = mergePrivateIntoUser(
@@ -774,6 +781,8 @@ class DataService {
       const resolvedUser = await this.resolveAndCorrectCompanyName(scopedUser, true);
       this.setActiveCompanyPreference(cred.user.uid, resolvedUser.companyId || '');
       this.currentUser = resolvedUser;
+      watch.step('company');
+      watch.save();
       return resolvedUser;
 
     } catch (error) {
@@ -1360,8 +1369,8 @@ class DataService {
 
   initAuth(onUser: (user: User | null) => void): () => void {
     let disposed = false;
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (disposed || this.loginInProgress) return;
+    const open = async (fbUser: FirebaseUser | null): Promise<void> => {
+      if (disposed || this.loginInProgress || (fbUser && auth.currentUser?.uid !== fbUser.uid)) return;
       if (!fbUser) {
         const prevUid = this.currentUser?.id;
         this.currentUser = null;
@@ -1441,13 +1450,19 @@ class DataService {
         onUser(this.currentUser);
       } catch (err: any) {
         if (disposed || this.loginInProgress) return;
+        // No connection is not signed out: keep the opening screen and try again
+        if (err?.code === 'unavailable' && !this.currentUser) {
+          setTimeout(() => void open(fbUser), 3000);
+          return;
+        }
         console.error("Auth init error:", err);
         // Never fabricate an authenticated/admin session from stale localStorage!
         this.currentUser = null;
         localStorage.removeItem('last_known_user');
         onUser(null);
       }
-    });
+    };
+    const unsubscribe = onAuthStateChanged(auth, open);
     return () => {
       disposed = true;
       unsubscribe();

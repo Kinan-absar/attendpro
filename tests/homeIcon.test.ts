@@ -17,3 +17,9 @@ test('ordinary and odd addresses carry nothing', () => {
   assert.deepEqual(readIconAddress(`${site}/?company=%3Cb%3E&lang=xx&pass=123#/login`), { company: 'B', email: '', lang: '', pass: '' });
   assert.equal(iconStart.pass, '');
 });
+
+test('the app file is found in a built page, whatever its name', async () => {
+  const { appFile } = await import('../utils/appUpdate.ts');
+  assert.equal(appFile('<script type="module" crossorigin src="/assets/index-Dg4oj_8V.js"></script>'), 'index-Dg4oj_8V.js');
+  assert.equal(appFile('<script src="https://cdn.tailwindcss.com"></script>'), '');
+});

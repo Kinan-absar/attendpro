@@ -20,6 +20,11 @@
     <!-- Favicons -->
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png">
+    <script>
+        /* iPhone, page opened to make the home screen icon: this manifest has no start address, so Safari keeps the address of this page (utils/homeIcon.ts). It must come before the ordinary one. */
+        if (/[?&]company=/.test(location.search) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)))
+            document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'manifest', href: '/icon-app.json' }));
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {

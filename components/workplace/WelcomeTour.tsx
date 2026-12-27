@@ -77,6 +77,12 @@ export const WelcomeTour: React.FC<{ user: User; onRefreshUser: () => void }> = 
     return () => window.removeEventListener(AGAIN, again);
   }, [way]);
 
+  // Making the icon loads the page again, so the tour is saved as done first
+  const endForIcon = useCallback(async () => {
+    try { localStorage.setItem(seenKey(user.id), '1'); } catch { /* private mode */ }
+    if (!user.tourDone) await teamService.finishTour();
+  }, [user.id, user.tourDone]);
+
   const first = (user.name || '').trim().split(/\s+/)[0];
   const steps = useMemo<Step[]>(() => [
     { id: 'hello', title: first ? L(`Welcome, ${first}`, `أهلاً ${first}`) : L('Welcome', 'أهلاً بك'), text: L('This is where you clock in, see your shifts and ask for leave. Let us show you around. It takes a minute.', 'هنا تسجل حضورك وترى وردياتك وتطلب إجازاتك. دعنا نعرّفك على المكان، ولن يستغرق ذلك أكثر من دقيقة.') },
@@ -85,7 +91,7 @@ export const WelcomeTour: React.FC<{ user: User; onRefreshUser: () => void }> = 
     { id: 'requests', at: 'space-requests', title: L('Ask for something', 'اطلب ما تحتاجه'), text: L('Send a request for leave, a letter or anything you need for work. The answer appears in the same place.', 'أرسل طلب إجازة أو خطاب أو أي شيء تحتاجه للعمل، ويظهر الرد في المكان نفسه.') },
     { id: 'me', at: 'space-me', title: L('Your pay and leave', 'راتبك وإجازاتك'), text: L('Payslips, leave days left and your past times are here. Forgot to clock out? Press Fix next to that day.', 'هنا قسائم راتبك وأيام إجازتك المتبقية وأوقاتك السابقة. نسيت تسجيل الانصراف؟ اضغط "تصحيح" بجانب ذلك اليوم.') },
     { id: 'help', at: 'help', title: L('Stuck? Press here', 'احتجت مساعدة؟ اضغط هنا'), text: L('Type what you want to do and get the steps. You can also see this tour again from here.', 'اكتب ما تريد فعله لتظهر لك الخطوات. ويمكنك مشاهدة هذه الجولة مرة أخرى من هنا.') },
-    ...(askIcon ? [{ id: 'icon', title: way === 'computer' ? L('Take it with you', 'خذه معك') : L('Add the icon to your phone', 'أضف الأيقونة إلى هاتفك'), text: L('TeamFlow then opens like any other app. There is no store and nothing to download.', 'بعدها يفتح TeamFlow مثل أي تطبيق آخر، دون متجر ودون تنزيل.'), extra: <InstallGuide /> }] : []),
+    ...(askIcon ? [{ id: 'icon', title: way === 'computer' ? L('Take it with you', 'خذه معك') : L('Add the icon to your phone', 'أضف الأيقونة إلى هاتفك'), text: L('TeamFlow then opens like any other app. There is no store and nothing to download.', 'بعدها يفتح TeamFlow مثل أي تطبيق آخر، دون متجر ودون تنزيل.'), extra: <InstallGuide before={endForIcon} /> }] : []),
     { id: 'alerts', title: L('Never miss a shift', 'لا تفوّت أي وردية'), text: L('Get a reminder before your shift, one if you forget to clock out, and news about your requests.', 'يصلك تذكير قبل دوامك، وآخر إذا نسيت تسجيل الانصراف، وجديد طلباتك.'), extra: <AlertsStep user={user} onRefreshUser={onRefreshUser} /> },
   ], [first, isRtl, askIcon, way, user, onRefreshUser]);
   const at = Math.min(n, steps.length - 1);
