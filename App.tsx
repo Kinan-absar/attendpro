@@ -37,6 +37,7 @@ import Rota from './components/workplace/Rota';
 import Checklists from './components/workplace/Checklists';
 import TeamToday from './components/workplace/TeamToday';
 import AttendanceFixes from './components/workplace/AttendanceFixes';
+import ControlPanel from './components/owner/ControlPanel';
 import KioskScreen from './components/workplace/KioskScreen';
 import { teamService } from './services/teamService';
 import { hasWorkplaceFeatures } from './utils/companyAccess';
@@ -152,7 +153,7 @@ const Navigation = ({
         { id: 'me', label: isRtl ? 'حسابي' : 'Me', icon: 'fa-user', links: [{ path: '/me', label: meLabel }, { path: '/history', label: t('navMyLogs') }, { path: '/settings', label: t('navSettings') }] },
       ];
   if (isPlatformOwner) {
-    spaces[spaces.length - 1].links.push({ path: '/platform-admin', label: isRtl ? 'مالك المنصة' : 'Platform Admin' });
+    spaces[spaces.length - 1].links.push({ path: '/control', label: isRtl ? 'لوحة التحكم' : 'Control panel' }, { path: '/platform-admin', label: isRtl ? 'أدوات الفوترة' : 'Billing tools' });
   }
 
   const current = spaces.find((s) => s.links.some((l) => l.path === location.pathname)) || spaces[0];
@@ -834,6 +835,8 @@ const App: React.FC = () => {
                   <Route path="/admin/billing" element={<BillingDashboard user={user} />} />
                 </>
               )}
+              {/* Always listed, so a link from an email works at once. The server decides who gets the figures. */}
+              <Route path="/control" element={<ControlPanel />} />
               {isPlatformOwner && (
                 <Route path="/platform-admin" element={<PlatformOwnerDashboard />} />
               )}

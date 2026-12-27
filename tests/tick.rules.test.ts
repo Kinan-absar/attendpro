@@ -12,9 +12,9 @@ let mails: { to: string; subject: string; html: string }[];
 let pushes: { endpoint: string; title: string; body: string }[];
 // Monday 7 December 2026 in Riyadh (UTC+3)
 const riyadh = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 7, h - 3, m));
-const tick = (now: Date) =>
+const tick = (now: Date, owner?: { email?: string; uids?: string[] }) =>
   runTick({
-    db, now, appUrl: 'https://app.test',
+    db, now, owner, appUrl: 'https://app.test',
     sendEmail: async (to, mail) => void mails.push({ to, ...mail }),
     sendPush: async (sub, payload) => {
       if (sub.endpoint === 'gone') throw Object.assign(new Error('gone'), { statusCode: 410 });
@@ -83,6 +83,31 @@ test('clock-out reminder comes after the shift ends, in the person\'s language',
   assert.deepEqual(pushes.map((p) => p.endpoint), ['sam']);
   assert.match(pushes[0].body, /17:00/);
   assert.match(pushes[0].title, /هل انتهى/);
+});
+
+test('the owner of TeamFlow hears about each new company once', async () => {
+  const owner = { email: 'me@teamflow.test' };
+  await db.doc('companies/NEW1').set({ name: 'Corner <Cafe>', ownerName: 'Dana', ownerEmail: 'd@cafe.test', country: 'Saudi Arabia', planId: 'free', maxActiveUsers: 5, createdAt: riyadh(6, 30).toISOString() });
+  await db.doc('companies/OLD1').set({ name: 'Old', planId: 'free', createdAt: '2026-11-01T00:00:00.000Z' });
+  await db.doc('companies/ABSAR').set({ name: 'Absar', isInternal: true, createdAt: riyadh(6, 30).toISOString() });
+  await tick(riyadh(6, 40));
+  assert.equal(mails.length, 0, 'no owner set, no email');
+  await tick(riyadh(7, 5), owner);
+  assert.deepEqual(mails.map((m) => [m.to, m.subject]), [['me@teamflow.test', 'New company on TeamFlow: Corner <Cafe>']]);
+  assert.match(mails[0].html, /Corner &lt;Cafe&gt;/);
+  assert.match(mails[0].html, /up to 5 users/);
+  await tick(riyadh(8, 5), owner);
+  assert.equal(mails.length, 1, 'never twice');
+  await db.doc('users/boss').update({ language: 'ar' });
+  await tick(riyadh(8, 6), { uids: ['boss'] });
+  assert.match(mails[1].subject, /شركة جديدة/);
+});
+
+test('a new company email that fails is tried again', async () => {
+  await db.doc('companies/NEW2').set({ name: 'Shop', createdAt: riyadh(6, 30).toISOString() });
+  const deps = { db, now: riyadh(7), appUrl: 'https://app.test', owner: { email: 'me@teamflow.test' }, sendPush: async () => {}, sendEmail: async () => { throw new Error('down'); } };
+  assert.equal((await runTick(deps)).newCompanies, 0);
+  assert.equal((await tick(riyadh(8), deps.owner)).newCompanies, 1);
 });
 
 test('nothing is sent for a suspended company', async () => {

@@ -4,6 +4,7 @@ import nodemailer from 'nodemailer';
 import { sendNotification, setVapidDetails } from 'web-push';
 import type { AttendanceRecord, Holiday, RotaShift, ShiftSchedule, User, WorkplaceSettings } from '../types.js';
 import { hasWorkplaceFeatures } from '../utils/companyAccess.js';
+import { getPlan } from '../utils/saasPlans.js';
 import { escapeHtml } from '../utils/notificationEngine.js';
 import { addDays, dayPresence, plannedShifts, shiftForCheckIn, summariseDay, toYmd, type DaySummary } from '../utils/workday.js';
 
@@ -12,6 +13,8 @@ export interface TickDeps {
   db: Firestore;
   now: Date;
   appUrl: string;
+  /** Who runs TeamFlow itself. They hear about new companies. */
+  owner?: { email?: string; uids?: string[] };
   sendEmail: (to: string, mail: { subject: string; html: string; text: string }) => Promise<void>;
   sendPush: (sub: { endpoint: string; p256dh: string; auth: string }, payload: string) => Promise<void>;
 }
@@ -203,6 +206,59 @@ async function runCompany(settings: WorkplaceSettings, leadMinutes: number, deps
   return result;
 }
 
+export function newCompanyEmail(c: any, cid: string, lang: Lang, appUrl: string) {
+  const ar = lang === 'ar';
+  const name = String(c.name || c.companyName || cid);
+  let plan = String(c.planId || 'free');
+  try { const p = getPlan(plan as any); if (p) plan = ar ? p.nameAr : p.nameEn; } catch { /* unknown plan: show its code */ }
+  const seats = Number(c.maxActiveUsers) || 0;
+  const rows: [string, string][] = [
+    [ar ? 'الباقة' : 'Plan', seats ? (ar ? `${plan}، حتى ${seats} مستخدمين` : `${plan}, up to ${seats} users`) : plan],
+    [ar ? 'المالك' : 'Owner', [c.ownerName, c.ownerEmail].filter(Boolean).join(ar ? '، ' : ', ')],
+    [ar ? 'الدولة' : 'Country', String(c.country || '')],
+    [ar ? 'رمز الشركة' : 'Company ID', cid],
+  ];
+  const shown = rows.filter(([, v]) => v);
+  const heading = ar ? 'شركة جديدة على TeamFlow' : 'New company on TeamFlow';
+  const html = `<!doctype html><html lang="${lang}" dir="${ar ? 'rtl' : 'ltr'}"><body style="margin:0;background:#ffe9d6;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;color:#0d213b">
+<div style="max-width:560px;margin:0 auto;padding:28px 16px">
+<div style="background:#0d213b;color:#fff;border-radius:24px;padding:28px"><div style="color:#ffd0a6;font-size:15px">${heading}</div>
+<div style="font-size:32px;font-weight:700;line-height:1.25;margin-top:8px">${escapeHtml(name)}</div></div>
+<div style="background:#fff;border-radius:24px;padding:16px 28px 28px;margin-top:12px;font-size:16px">
+${shown.map(([k, v]) => `<div style="padding:10px 0;border-bottom:1px solid #e8e0d7"><span style="color:#415166">${k}</span><br><strong>${escapeHtml(v)}</strong></div>`).join('')}
+<a href="${appUrl}/#/control" style="display:inline-block;margin-top:24px;background:#ff6b4a;color:#0d213b;text-decoration:none;font-weight:700;padding:14px 26px;border-radius:99px">${ar ? 'فتح لوحة التحكم' : 'Open control panel'}</a>
+</div></div></body></html>`;
+  // A name typed by a stranger must not be able to break the subject line
+  return { subject: `${heading}: ${name.replace(/[\r\n]+/g, ' ').slice(0, 120)}`, html, text: [heading, name, ...shown.map(([k, v]) => `${k}: ${v}`), `${appUrl}/#/control`].join('\n') };
+}
+
+/** Tells the owner of TeamFlow about companies that joined, once each. */
+async function announceNewCompanies({ db, now, appUrl, owner, sendEmail }: TickDeps): Promise<number> {
+  const users = db.collection('users');
+  const people = (await Promise.all((owner?.uids || []).map((uid) => users.doc(uid).get()))).filter((d) => d.exists).map((d) => d.data()!);
+  if (owner?.email) people.push((await users.where('email', '==', owner.email).limit(1).get()).docs[0]?.data() || { email: owner.email });
+  const readers = new Map(people.filter((p) => p.email).map((p) => [String(p.email).toLowerCase(), (p.language === 'ar' ? 'ar' : 'en') as Lang]));
+  if (readers.size === 0) return 0;
+  // Two days back, so a failed email is tried again on the next runs
+  const recent = await db.collection('companies').where('createdAt', '>', new Date(now.getTime() - 48 * 60 * MINUTE).toISOString()).get();
+  let sent = 0;
+  for (const d of recent.docs) {
+    if (d.data().isInternal === true) continue;
+    for (const [email, lang] of readers) {
+      const id = `new_company_${d.id}_${email.replace(/[^a-z0-9]+/g, '_')}`;
+      if (!(await claim(db, id, now))) continue;
+      try {
+        await sendEmail(email, newCompanyEmail(d.data(), d.id, lang, appUrl));
+        sent++;
+      } catch (err: any) {
+        await db.collection('job_log').doc(id).delete().catch(() => {});
+        console.warn('[Tick] New company email failed:', err?.message || err);
+      }
+    }
+  }
+  return sent;
+}
+
 export async function runTick(deps: TickDeps) {
   const { db, now } = deps;
   // Reminders reach as far ahead as the job runs apart, so an hourly schedule misses nobody
@@ -212,7 +268,12 @@ export async function runTick(deps: TickDeps) {
   const leadMinutes = Math.min(75, Math.max(10, gap + 5));
   await last.set({ at: now });
 
-  const total = { companies: 0, summaries: 0, reminders: 0, failed: 0 };
+  const total = { companies: 0, summaries: 0, reminders: 0, failed: 0, newCompanies: 0 };
+  try {
+    total.newCompanies = await announceNewCompanies(deps);
+  } catch (err: any) {
+    console.error('[Tick] New companies:', err?.message || err);
+  }
   for (const d of (await db.collection('workplace_settings').get()).docs) {
     try {
       const r = await runCompany({ ...(d.data() as WorkplaceSettings), companyId: d.id }, leadMinutes, deps);
@@ -242,6 +303,7 @@ export function serverDeps(): TickDeps {
   return {
     db: getFirestore(),
     now: new Date(),
+    owner: { email: env('PLATFORM_OWNER_EMAIL').toLowerCase(), uids: env('PLATFORM_OWNER_UIDS').split(',').map((s) => s.trim()).filter(Boolean) },
     appUrl: (env('APP_URL') || 'https://teamflow-absar.vercel.app').replace(/\/+$/, ''),
     async sendEmail(to, mail) {
       if (env('SMTP_HOST') && env('SMTP_USER') && env('SMTP_PASS')) {
