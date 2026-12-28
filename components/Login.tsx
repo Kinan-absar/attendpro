@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import * as ReactRouterDOM from 'react-router-dom';
 import { dataService } from '../services/dataService';
 import { User } from '../types';
@@ -42,7 +41,6 @@ const Login: React.FC<Props> = ({ onLogin }) => {
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showFixModal, setShowFixModal] = useState(false);
   const [showResetMode, setShowResetMode] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
 
@@ -127,8 +125,8 @@ const Login: React.FC<Props> = ({ onLogin }) => {
         setError(t('emailAlreadyInUseError'));
       } else if (err.code === 'auth/weak-password') {
         setError(t('weakPasswordError'));
-      } else if (err.code === 'permission-denied' || err.message?.includes('permission')) {
-        setError(t('firestorePermissionError'));
+      } else if (err.code === 'permission-denied' || /permission|firestore|console/i.test(err.message || '')) {
+        setError(t('accountNotOpenedError'));
       } else {
         setError(err.message || t('unexpectedError'));
       }
@@ -205,12 +203,6 @@ const Login: React.FC<Props> = ({ onLogin }) => {
                 <i className="fa-solid fa-circle-exclamation mt-0.5 text-base flex-shrink-0"></i>
                 <span className="text-start">{error}</span>
               </div>
-              {(error.includes('Permission') || error.includes('permission') || error.includes('رفض')) && (
-                <button type="button" onClick={() => setShowFixModal(true)} className="mt-2 py-2 px-3 bg-rose-600 text-white rounded-lg text-2xs font-semibold text-center hover:bg-rose-700 transition shadow-md flex items-center justify-center gap-2">
-                  <i className="fa-solid fa-screwdriver-wrench"></i>
-                  <span>{t('fixDatabaseRulesBtn')}</span>
-                </button>
-              )}
             </div>
           )}
 
@@ -387,46 +379,6 @@ const Login: React.FC<Props> = ({ onLogin }) => {
         </>}
         </>}
       </main>
-
-      {showFixModal && typeof document !== 'undefined' && createPortal(
-        <div
-          className="fixed inset-0 bg-slate-950/75 backdrop-blur-md z-[500] flex items-center justify-center p-3 sm:p-6 animate-backdropIn"
-          style={{
-            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-          }}
-          dir={isRtl ? 'rtl' : 'ltr'}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowFixModal(false);
-          }}
-        >
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(90dvh,calc(100dvh-3rem))] overflow-hidden flex flex-col animate-scaleIn">
-            <div className="bg-rose-600 px-4 py-3.5 sm:px-6 sm:py-5 text-white flex justify-between items-center gap-3 shrink-0">
-              <div className="text-start min-w-0">
-                <h2 className="text-base sm:text-xl font-semibold flex items-center gap-2.5 truncate">
-                  <i className="fa-solid fa-shield-halved shrink-0"></i>
-                  <span className="truncate">{t('permissionFixTitle')}</span>
-                </h2>
-                <p className="text-2xs sm:text-xs text-rose-100 font-medium mt-1 truncate">{t('databaseAccessSub')}</p>
-              </div>
-              <button type="button" onClick={() => setShowFixModal(false)} className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors">
-                <i className="fa-solid fa-xmark text-base"></i>
-              </button>
-            </div>
-            <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1 min-h-0">
-              <pre className="bg-slate-50 p-4 sm:p-5 rounded-xl border border-slate-200 text-2xs font-mono text-slate-600 overflow-x-auto select-all max-h-[320px] leading-relaxed text-left" dir="ltr">
-                {dataService.getRecommendedRules()}
-              </pre>
-            </div>
-            <div className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-100 flex justify-end shrink-0">
-              <button type="button" onClick={() => setShowFixModal(false)} className="w-full sm:w-auto h-11 sm:h-10 px-6 bg-brand text-white rounded-xl font-semibold text-xs hover:bg-brand-hover transition-colors shadow-sm">
-                {t('publishedRulesBtn')}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
     </div>
     </SitePanel>
   );

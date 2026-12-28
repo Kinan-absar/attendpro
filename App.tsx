@@ -48,6 +48,8 @@ import { readCode } from './utils/deviceCode';
 import { InstallMenuItem, InstallSheet } from './components/workplace/InstallGuide';
 import { teamService } from './services/teamService';
 import { hasWorkplaceFeatures } from './utils/companyAccess';
+import { onSignInElsewhere, tellOtherTabs } from './utils/tabs';
+import { SignedInElsewhere } from './components/SignedInElsewhere';
 import { isDemo } from './utils/demo';
 import { iconStart, iconStepsReady, keepCompanyInAddress, leaveIconSteps } from './utils/homeIcon';
 import { useInstall } from './utils/installApp';
@@ -331,8 +333,21 @@ const App: React.FC = () => {
     }
   }, [user]);
 
+  // Someone else signed in with this browser in another tab: this one closes instead of turning into their account
+  const [replaced, setReplaced] = useState(false);
+  const shown = useRef<string | null>(null);
+  const closed = useRef(false);
+  const closeTab = useCallback(() => { closed.current = true; setReplaced(true); setUser(null); }, []);
+  useEffect(() => {
+    shown.current = user?.id || null;
+    if (user && !isDemo) tellOtherTabs(user.id);
+  }, [user?.id]);
+  useEffect(() => onSignInElsewhere((id) => { if (!isDemo && shown.current && shown.current !== id) closeTab(); }), [closeTab]);
+
   useEffect(() => {
     return dataService.initAuth((u) => {
+      if (closed.current) return;
+      if (u && shown.current && shown.current !== u.id) { closeTab(); return; }
       setUser(u);
       setStatusFeedback(null);
       setLoading(false);
@@ -619,6 +634,8 @@ const App: React.FC = () => {
       setCheckingStatus(false);
     }
   };
+
+  if (replaced) return <SignedInElsewhere />;
 
   if (loading || (iconPass && !user)) {
     return (

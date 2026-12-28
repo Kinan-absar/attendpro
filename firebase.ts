@@ -1,7 +1,7 @@
 
 import { initializeApp } from 'firebase/app';
 import { browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
-import { initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import { initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, persistentLocalCache, persistentSingleTabManager } from 'firebase/firestore';
 
 const liveConfig = {
   apiKey: "AIzaSyCyfBxORQy_csaM8QF0XPLe6QULz_YMZu0",
@@ -35,11 +35,13 @@ export const auth = initializeAuth(app, {
 });
 // Every browser on an iPhone or iPad, and Safari on a Mac, can stop answering for ever when Firestore keeps its copy on
 // the device and the page loads again (firebase-js-sdk issue 10469). There the copy is kept in memory instead.
+// Elsewhere the first tab keeps the copy and later tabs use memory. Sharing one copy made one tab ask the database for all
+// of them, with its own sign-in, so signing in as someone else in a second tab was refused.
 const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
 const appleBrowser = /AppleWebKit/.test(ua) && !/Chrome\/|Chromium\/|Android/.test(ua);
 export const db = initializeFirestore(app, {
   localCache: appleBrowser ? memoryLocalCache({ garbageCollector: memoryLruGarbageCollector() }) : persistentLocalCache({
-    tabManager: persistentMultipleTabManager()
+    tabManager: persistentSingleTabManager(undefined)
   })
 });
 
