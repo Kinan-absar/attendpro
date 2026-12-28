@@ -1,6 +1,6 @@
 /** The public Terms and Privacy pages. Both languages sit side by side; change them together. */
-export const LEGAL_UPDATED = '2026-12-27';
-export const LEGAL_EMAIL = 'teamflowapp.notify@gmail.com';
+export const LEGAL_UPDATED = '2026-12-28';
+export const LEGAL_EMAIL = 'support@teamflowone.com';
 
 interface LegalSection { en: string; ar: string; bodyEn: string[]; bodyAr: string[] }
 interface LegalPage { titleEn: string; titleAr: string; introEn: string; introAr: string; sections: LegalSection[] }

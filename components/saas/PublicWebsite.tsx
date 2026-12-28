@@ -339,10 +339,10 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
           </p>
           <div className="space-y-2.5 text-base text-slate-700 pt-2">
             <div className="flex items-center gap-3">
-              <a href="mailto:teamflowapp.notify@gmail.com" className="inline-flex items-center min-h-[2.75rem] font-medium underline underline-offset-4 break-all" dir="ltr">teamflowapp.notify@gmail.com</a>
+              <a href="mailto:support@teamflowone.com" className="inline-flex items-center min-h-[2.75rem] font-medium underline underline-offset-4 break-all" dir="ltr">support@teamflowone.com</a>
             </div>
             <div className="flex items-center gap-3">
-              <span className="font-medium" dir="ltr">https://teamflow-absar.vercel.app</span>
+              <span className="font-medium" dir="ltr">https://teamflowone.com</span>
             </div>
           </div>
         </div>
