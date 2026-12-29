@@ -42,6 +42,11 @@ service cloud.firestore {
         (!('activationStatus' in u) || u.activationStatus == 'active');
     }
 
+    // A shared clock-in tablet: a device, not a person
+    function isTabletData(u) {
+      return u.get('isKiosk', false) == true && u.role != 'admin';
+    }
+
     function isPendingData(u) {
       return 'activationStatus' in u && u.activationStatus == 'pending';
     }
@@ -652,6 +657,13 @@ service cloud.firestore {
           request.resource.data.role in ['employee', 'admin'] &&
           (
             isActiveData(resource.data) ||
+            !isActiveData(request.resource.data) ||
+            isInternalCompany(resource.data.companyId)
+          ) &&
+          (
+            // A tablet uses no place in the plan. To become a person it is suspended first, so the server checks for a free place
+            !isTabletData(resource.data) ||
+            isTabletData(request.resource.data) ||
             !isActiveData(request.resource.data) ||
             isInternalCompany(resource.data.companyId)
           ) &&

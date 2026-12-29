@@ -97,9 +97,9 @@ const STEPS = [
 const FAQS = [
   {
     qEn: 'How are active users counted?',
-    aEn: 'Active users include both company admins and active employees. Disabled or suspended accounts do not count toward your plan seat limit.',
+    aEn: 'Active users include both company admins and active employees. Disabled or suspended accounts do not count toward your plan seat limit. Shared clock-in tablets do not count either, however many you add.',
     qAr: 'كيف يتم احتساب المستخدمين النشطين؟',
-    aAr: 'يشمل العدد المدراء والموظفين النشطين فقط. لا تُحتسب الحسابات المعطّلة أو الموقوفة ضمن حد الباقة.',
+    aAr: 'يشمل العدد المدراء والموظفين النشطين فقط. لا تُحتسب الحسابات المعطّلة أو الموقوفة ضمن حد الباقة، ولا الأجهزة اللوحية المشتركة للحضور مهما كان عددها.',
   },
   {
     qEn: 'Is the Free plan really permanent?',
@@ -524,7 +524,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ section = 'home' }
                     {plan && <span><span dir="ltr">${priceOf(plan).toLocaleString('en-US')}</span> <span className="text-xl">{plan.isFree ? L('forever', 'للأبد') : interval === 'yearly' ? L('a year', 'سنوياً') : L('a month', 'شهرياً')}</span></span>}
                   </p>
                   <p className="mt-2 text-lg">{plan ? (isAr ? plan.taglineAr : plan.taglineEn) : isAr ? ENTERPRISE_PLAN.taglineAr : ENTERPRISE_PLAN.taglineEn}</p>
-                  <ul className="inc">{(plan ? (isAr ? plan.featuresAr : plan.featuresEn) : isAr ? ENTERPRISE_PLAN.featuresAr : ENTERPRISE_PLAN.featuresEn).map((x) => <li key={x}>{x}</li>)}</ul>
+                  <ul className="inc">{(plan ? (isAr ? plan.featuresAr : plan.featuresEn) : isAr ? ENTERPRISE_PLAN.featuresAr : ENTERPRISE_PLAN.featuresEn).map((x) => <li key={x}>{x}</li>)}<li>{L('Shared clock-in tablets, not counted as users', 'أجهزة لوحية مشتركة للحضور، لا تُحتسب مستخدمين')}</li></ul>
                   <div className="row">
                     {plan ? (
                       <Link className="pill navy" to={plan.isFree ? '/get-started?plan=free' : `/get-started?plan=${plan.id}&interval=${interval}`}>{plan.isFree ? L('Start free', 'ابدأ مجاناً') : L(`Start with ${plan.nameEn}`, `اختر باقة ${plan.nameAr}`)}</Link>

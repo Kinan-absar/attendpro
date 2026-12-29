@@ -133,6 +133,7 @@ import {
 import { ImportMode, ParsedEmployeeRow } from '../utils/employeeExcel';
 import { addDays, resolveAutoClose, resolveAutoCloseOriginal, toYmd } from '../utils/workday';
 import { hasWorkplaceFeatures } from '../utils/companyAccess';
+import { isTablet } from '../utils/invite';
 import { stopwatch } from '../utils/speed';
 
 export enum OperationType {
@@ -2487,7 +2488,7 @@ class DataService {
     let activeCount = 0;
     usersSnap.docs.forEach((d) => {
       const u = d.data() || {};
-      if (u.disabled !== true && u.activationStatus !== 'pending' && u.activationStatus !== 'suspended') {
+      if (u.disabled !== true && u.activationStatus !== 'pending' && u.activationStatus !== 'suspended' && !isTablet(u)) {
         activeCount++;
       }
     });
@@ -5213,6 +5214,11 @@ service cloud.firestore {
         (!('activationStatus' in u) || u.activationStatus == 'active');
     }
 
+    // A shared clock-in tablet: a device, not a person
+    function isTabletData(u) {
+      return u.get('isKiosk', false) == true && u.role != 'admin';
+    }
+
     function isPendingData(u) {
       return 'activationStatus' in u && u.activationStatus == 'pending';
     }
@@ -5827,6 +5833,13 @@ service cloud.firestore {
             isInternalCompany(resource.data.companyId)
           ) &&
           (
+            // A tablet uses no place in the plan. To become a person it is suspended first, so the server checks for a free place
+            !isTabletData(resource.data) ||
+            isTabletData(request.resource.data) ||
+            !isActiveData(request.resource.data) ||
+            isInternalCompany(resource.data.companyId)
+          ) &&
+          (
             request.resource.data.companyId == resource.data.companyId ||
             (ownsCompany(resource.data.companyId) && ownsCompany(request.resource.data.companyId))
           )
@@ -6333,6 +6346,66 @@ service cloud.firestore {
         id == request.resource.data.companyId + '_' + request.resource.data.periodKey + '_' + request.resource.data.userId &&
         isPayrollPeriodFinalized(request.resource.data.companyId, request.resource.data.periodKey);
       allow delete: if isCompanyAdmin(resource.data.companyId);
+    }
+
+    // STAFF PAPERS — expiry dates only. Admins keep them; each person sees their own
+    function isValidPapers(data) {
+      return data.keys().hasOnly(['companyId', 'userId', 'dates', 'updatedAt']) &&
+        data.userId is string &&
+        data.dates is map &&
+        data.dates.keys().hasOnly(['id', 'passport', 'permit', 'contract', 'health', 'licence', 'other']);
+    }
+
+    match /staff_papers/{id} {
+      allow get, list: if isAuthenticated() && isActiveCompanyMember(resource.data.companyId) &&
+        (resource.data.userId == request.auth.uid || isCompanyAdmin(resource.data.companyId));
+      allow create, update: if isValidId(id) &&
+        isValidPapers(request.resource.data) &&
+        id == request.resource.data.companyId + '_' + request.resource.data.userId &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        targetUserBelongsToCompany(request.resource.data.userId, request.resource.data.companyId);
+      allow delete: if isCompanyAdmin(resource.data.companyId);
+    }
+
+    // LETTERS — the company's letterhead, and each letter as it was given out
+    function isValidLetterhead(head) {
+      return head is map &&
+        head.keys().hasOnly(['nameEn', 'nameAr', 'details', 'logo', 'signerName', 'signerTitle']) &&
+        isShortText(head.get('nameEn', ''), 160) && isShortText(head.get('nameAr', ''), 160) &&
+        isShortText(head.get('details', ''), 400) &&
+        isShortText(head.get('signerName', ''), 120) && isShortText(head.get('signerTitle', ''), 120) &&
+        isShortText(head.get('logo', ''), 90000) &&
+        (head.get('logo', '') == '' || head.logo.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$'));
+    }
+
+    match /letterheads/{cid} {
+      allow get: if isValidCompanyId(cid) && isCompanyAdmin(cid);
+      allow create, update: if isValidCompanyId(cid) && isCompanyAdmin(cid) &&
+        request.resource.data.keys().hasOnly(['companyId', 'head', 'updatedAt']) &&
+        request.resource.data.companyId == cid &&
+        isValidLetterhead(request.resource.data.head);
+    }
+
+    match /staff_letters/{id} {
+      allow get, list: if isAuthenticated() && isActiveCompanyMember(resource.data.companyId) &&
+        (resource.data.userId == request.auth.uid || isCompanyAdmin(resource.data.companyId));
+      // Only for an approved letter request, to the person who asked, and never changed afterwards
+      allow create: if isValidId(id) &&
+        isCompanyAdmin(request.resource.data.companyId) &&
+        isCompanySubAllowed(request.resource.data.companyId) &&
+        request.resource.data.requestId is string &&
+        id == request.resource.data.companyId + '_' + request.resource.data.requestId &&
+        request.resource.data.kind in ['salary', 'employment'] &&
+        isValidLetterhead(request.resource.data.head) &&
+        letterRequest(request.resource.data.requestId).companyId == request.resource.data.companyId &&
+        letterRequest(request.resource.data.requestId).requestType == 'letter_request' &&
+        letterRequest(request.resource.data.requestId).status == 'approved' &&
+        letterRequest(request.resource.data.requestId).requesterId == request.resource.data.userId;
+      allow delete: if isCompanyAdmin(resource.data.companyId);
+    }
+
+    function letterRequest(requestId) {
+      return get(/databases/$(database)/documents/employee_requests/$(requestId)).data;
     }
 
     // CHECKLISTS — admins write the list; staff tick today's copy, each under their own name

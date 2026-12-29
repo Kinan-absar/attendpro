@@ -6,10 +6,11 @@ import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
 import { APPROVAL_ROLES } from '../utils/workflowEngine';
 import UserEditModal from './UserEditModal';
+import { AddTablet } from './workplace/AddTablet';
 import { InvitePeople } from './workplace/InvitePeople';
 import { teamService } from '../services/teamService';
 import { hasWorkplaceFeatures } from '../utils/companyAccess';
-import { inviteProblem, isInvited } from '../utils/invite';
+import { inviteProblem, isInvited, isTablet } from '../utils/invite';
 import BulkEmployeeImportModal from './BulkEmployeeImportModal';
 
 const { useLocation } = ReactRouterDOM as any;
@@ -40,6 +41,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
   const modern = hasWorkplaceFeatures(currentUser?.companyId || dataService.getCurrentUser()?.companyId);
   const L = (en: string, ar: string) => (isRtl ? ar : en);
   const [showInvite, setShowInvite] = useState(false);
+  const [showTablet, setShowTablet] = useState(false);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -202,6 +204,12 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
               <span>{L('Invite people', 'دعوة موظفين')}</span>
             </button>
           )}
+          {modern && (
+            <button type="button" onClick={() => setShowTablet(true)} className="h-11 px-5 bg-white border border-slate-200 text-slate-800 rounded-2xl font-medium text-sm shadow-sm hover:bg-slate-50 hover:border-brand/25 transition inline-flex items-center gap-2 whitespace-nowrap">
+              <i className="fa-solid fa-tablet-screen-button text-[#0f766e]" aria-hidden="true"></i>
+              <span>{L('Add a tablet', 'إضافة جهاز لوحي')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowBulkImport(true)}
@@ -361,7 +369,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                           <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium whitespace-nowrap ${
                             u.role === 'admin' ? 'bg-brand-soft text-brand' : 'bg-slate-100 text-slate-600'
                           }`}>
-                            {u.role === 'admin' ? t('adminSupervisor') : t('standardUser')}
+                            {modern && isTablet(u) ? L('Tablet, not a user', 'جهاز، ليس مستخدماً') : u.role === 'admin' ? t('adminSupervisor') : t('standardUser')}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-start">
@@ -467,6 +475,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
         />
       )}
 
+      {showTablet && <AddTablet onClose={() => setShowTablet(false)} onChanged={() => fetchUsers(true)} />}
       {showInvite && <InvitePeople users={users} projects={projects} onClose={() => setShowInvite(false)} onChanged={() => fetchUsers(true)} />}
 
       {showBulkImport && (

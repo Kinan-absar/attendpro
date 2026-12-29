@@ -94,7 +94,13 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
 
       let targetUserId = editingUser.id;
       if (editingUser.id) {
-        await dataService.saveUser(sanitizedUser);
+        if (initialUser.isKiosk && !sanitizedUser.isKiosk && !sanitizedUser.disabled) {
+          // A tablet uses no place in the plan, a person does: switch it off first, so the server checks for a free place
+          await dataService.saveUser({ ...sanitizedUser, disabled: true, activationStatus: 'suspended' });
+          await dataService.activateUser(editingUser.id);
+        } else {
+          await dataService.saveUser(sanitizedUser);
+        }
       } else {
         targetUserId = await dataService.adminCreateUser(sanitizedUser, password);
       }
@@ -105,6 +111,15 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
       onClose();
     } catch (err: any) {
       console.error("Staff update error:", err);
+      const full = err?.code === 'SEAT_LIMIT_REACHED' || /maximum number of active users/i.test(err?.message || '');
+      if (full && initialUser.isKiosk && !editingUser.isKiosk) {
+        await showAlert(isRtl
+          ? 'لم يعد هذا الحساب جهازاً، لكن باقتك مكتملة، لذلك تم تعليقه. اختر باقة أكبر أو علّق حساب من غادر، ثم فعّله.'
+          : 'This account is no longer a tablet, but your plan is full, so it is suspended. Choose a bigger plan or suspend someone who has left, then switch it back on.', t('warning'), 'warning');
+        onSave();
+        onClose();
+        return;
+      }
       await showAlert(err.message || t('updateFailed'), t('error'), 'error');
     } finally {
       setSaving(false);
@@ -254,7 +269,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
               </div>
               <div className="min-w-0">
                 <label className="block text-2xs font-semibold text-slate-500 mb-1 ms-1 text-start">{t('systemRole')}</label>
-                <select value={editingUser.role || 'employee'} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as any })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-xs outline-none cursor-pointer focus:ring-2 focus:ring-brand/25 text-start">
+                <select value={editingUser.role || 'employee'} disabled={Boolean(editingUser.isKiosk)} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as any })} className="w-full h-11 sm:h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-xs outline-none cursor-pointer focus:ring-2 focus:ring-brand/25 text-start">
                   <option value="employee">{t('employee')}</option>
                   <option value="admin">{t('admin')}</option>
                 </select>
@@ -441,7 +456,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
                 <div className="text-start">
                   <p className="text-xs font-semibold text-slate-900">{isRtl ? 'جهاز مشترك لتسجيل الحضور' : 'Shared tablet for clocking in'}</p>
-                  <p className="text-2xs font-semibold text-slate-500">{isRtl ? 'هذا الحساب لجهاز وليس لموظف. يفتح شاشة الأسماء والرموز، ولا يدخل في الرواتب.' : 'This account is a device, not a person. It opens the name and PIN screen and stays out of payroll.'}</p>
+                  <p className="text-2xs font-semibold text-slate-500">{isRtl ? 'هذا الحساب لجهاز وليس لموظف. يفتح شاشة الأسماء والرموز، ولا يدخل في الرواتب ولا يُحتسب مستخدماً.' : 'This account is a device, not a person. It opens the name and PIN screen, stays out of payroll and doesn’t count as a user.'}</p>
                 </div>
                 <button
                   type="button"

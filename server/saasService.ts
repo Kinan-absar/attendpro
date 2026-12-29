@@ -90,6 +90,15 @@ export function isActiveCompanyUserDoc(data: Record<string, any> | undefined | n
   return true;
 }
 
+/** A shared clock-in tablet is a device, not a person, so it never uses a place in the plan. */
+export function isTabletDoc(data: Record<string, any> | undefined | null): boolean {
+  return data?.isKiosk === true && data.role !== 'admin';
+}
+
+function usesPlace(data: Record<string, any> | undefined | null): boolean {
+  return isActiveCompanyUserDoc(data) && !isTabletDoc(data);
+}
+
 function parseMoney(value: unknown): number {
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 ? Number(n.toFixed(2)) : 0;
@@ -195,7 +204,7 @@ export class SaasService {
     const snap = await this.db.collection('users').where('companyId', '==', cid).get();
     let count = 0;
     for (const docSnap of snap.docs) {
-      if (isActiveCompanyUserDoc(docSnap.data())) {
+      if (usesPlace(docSnap.data())) {
         count++;
       }
     }
@@ -382,7 +391,7 @@ export class SaasService {
 
         let activeCount = 0;
         for (const d of usersSnap.docs) {
-          if (isActiveCompanyUserDoc(d.data())) activeCount++;
+          if (usesPlace(d.data())) activeCount++;
         }
         const reservedSeats = Math.max(0, Math.floor(Number(sub.reservedSeats || 0)));
         const maxActiveUsers = Math.max(0, Math.floor(Number(sub.maxActiveUsers || 0)));
@@ -639,7 +648,7 @@ export class SaasService {
         ]);
         let activeCount = 0;
         for (const d of usersSnap.docs) {
-          if (isActiveCompanyUserDoc(d.data())) activeCount++;
+          if (usesPlace(d.data())) activeCount++;
         }
         const nextActive = consumesSeat ? activeCount + 1 : activeCount;
         const nextEmployeeCount = usersSnap.docs.length + 1;
@@ -783,6 +792,7 @@ export class SaasService {
         params.activationStatus || (nextDisabled ? 'suspended' : 'active');
 
       const wasActive = isActiveCompanyUserDoc(targetData);
+      const isTablet = isTabletDoc(targetData);
       const willBeActive = !nextDisabled && nextStatus === 'active';
 
       const sub = subSnap.exists ? (subSnap.data() as SubscriptionRecord) : null;
@@ -790,7 +800,7 @@ export class SaasService {
 
       let activeCount = 0;
       for (const d of usersSnap.docs) {
-        if (isActiveCompanyUserDoc(d.data())) activeCount++;
+        if (usesPlace(d.data())) activeCount++;
       }
 
       if (!wasActive && willBeActive && !isInternal) {
@@ -817,7 +827,7 @@ export class SaasService {
           maxActiveUsers,
           isInternal: false,
         });
-        if (!check.allowed) {
+        if (!check.allowed && !isTablet) {
           throw new SaasServiceError(
             seatLimitErrorMessage(sub.planId, maxActiveUsers),
             403,
@@ -832,8 +842,9 @@ export class SaasService {
         }
       }
 
-      const nextActiveCount =
-        !wasActive && willBeActive
+      const nextActiveCount = isTablet
+        ? activeCount
+        : !wasActive && willBeActive
           ? activeCount + 1
           : wasActive && !willBeActive
             ? Math.max(0, activeCount - 1)
@@ -3443,7 +3454,7 @@ export class SaasService {
     let totalActiveUsers = 0;
     for (const uDoc of usersSnap.docs) {
       const data = uDoc.data() || {};
-      if (!isActiveCompanyUserDoc(data)) continue;
+      if (!usesPlace(data)) continue;
       const cid = normalizeCompanyCode(data.companyId || '');
       if (cid) {
         activeCountByCompany.set(cid, (activeCountByCompany.get(cid) || 0) + 1);

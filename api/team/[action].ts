@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { getAuth } from 'firebase-admin/auth';
 import { approveDeviceSignIn, collectDeviceSignIn, DeviceError, makeIconPass, openIconPass, startDeviceSignIn } from '../../jobs/deviceSignIn.js';
 import { acceptInvite, InviteError, readInvite, sendInvite } from '../../jobs/invites.js';
+import { addTablet } from '../../jobs/tablets.js';
 import { serverDeps } from '../../jobs/tick.js';
 
 /** Invitations (an admin sends one, the person chooses a password) and signing in on a computer with a phone. */
@@ -20,6 +21,12 @@ export default async function handler(req: any, res: any) {
         const caller = await auth.verifyIdToken(token).catch(() => null);
         if (!caller) throw new InviteError('SIGN_IN', 401);
         return res.status(200).json(await sendInvite(deps, caller.uid, body));
+      }
+      case 'tablet': {
+        const token = String(req.headers?.authorization || '').replace(/^Bearer /, '');
+        const caller = await auth.verifyIdToken(token, true).catch(() => null);
+        if (!caller) throw new InviteError('SIGN_IN', 401);
+        return res.status(200).json(await addTablet(deps, caller.uid, body));
       }
       case 'invite-info':
         return res.status(200).json(await readInvite(deps, body.token));

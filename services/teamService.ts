@@ -91,6 +91,11 @@ class TeamService {
     }
   }
 
+  /** Adds a shared tablet. It is a device, so it works even when every place in the plan is taken. */
+  addTablet(tablet: { name: string; email: string; password: string }) {
+    return callTeam<{ uid: string }>('tablet', tablet, true);
+  }
+
   sendInvite(userId: string, lang: 'en' | 'ar') {
     return callTeam<{ sent: boolean }>('invite', { userId, lang }, true);
   }

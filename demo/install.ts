@@ -174,6 +174,7 @@ export function installDemo(ar: boolean, role: DemoRole) {
   }, refuse);
 
   replaceAll(teamService as any, {
+    addTablet: async (t: any) => { const uid = id('demo'); d.users.push({ name: t.name, email: t.email, employeeId: `TABLET-${d.users.filter((u) => u.isKiosk).length + 1}`, department: 'Operations', role: 'employee', workflowRoles: [], isKiosk: true, id: uid, companyId: CID, company: d.company, activationStatus: 'active', disabled: false } as User); return { uid }; },
     getSettings: async () => ({ ...d.settings }),
     saveSettings: async (patch: any) => { Object.assign(d.settings, patch); },
     setReminders: async (on: boolean) => { me.remindersOn = on; },

@@ -2,11 +2,14 @@ import type { SubscriptionRecord, User } from '../types';
 
 const isActive = (u: User) => !u.disabled && u.activationStatus !== 'pending' && u.activationStatus !== 'suspended';
 
+/** A shared clock-in tablet: a device, so it never uses a place in the plan. */
+export const isTablet = (u: Partial<User>) => u.isKiosk === true && u.role !== 'admin';
+
 /** Places in the company's plan. Null when there is no limit to show. The server always checks again. */
 export function planPlaces(users: User[], sub: SubscriptionRecord | null): { used: number; max: number; left: number } | null {
   if (!sub || sub.isInternal || sub.status === 'internal') return null;
   const max = Math.floor(Number(sub.maxActiveUsers || 0));
-  const used = users.filter(isActive).length;
+  const used = users.filter((u) => isActive(u) && !isTablet(u)).length;
   return { used, max, left: Math.max(0, max - used - Math.max(0, Math.floor(Number(sub.reservedSeats || 0)))) };
 }
 
@@ -15,7 +18,7 @@ export const isInvited = (u: User) => isActive(u) && Boolean(u.invitedAt) && !u.
 
 /** The next free staff number in the company's own style: EMP-104 follows EMP-103. */
 export function nextEmployeeId(users: User[]): string {
-  const taken = users.map((u) => (u.employeeId || '').trim()).filter((id) => !/^OWN/i.test(id)).flatMap((id) => {
+  const taken = users.filter((u) => !isTablet(u)).map((u) => (u.employeeId || '').trim()).filter((id) => !/^OWN/i.test(id)).flatMap((id) => {
     const m = id.match(/^(.*?)(\d{1,9})$/);
     return m ? [{ prefix: m[1], n: Number(m[2]), width: m[2].length }] : [];
   });
