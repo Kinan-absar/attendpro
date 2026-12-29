@@ -8,7 +8,7 @@ import { splitUserFields } from '../utils/employeePrivateSync';
 import { addDays, toYmd, weekStartOf } from '../utils/workday';
 import { isYmd } from '../utils/staffPapers';
 import {
-  applyRequesterCorrectionResubmit, applyStepDecision, applyStepReturnForCorrection, calculateMaterialTotalCost, canUserActOnRequest, computeViewerUids, initializeRequestStepsFromWorkflow,
+  applyRequesterCorrectionResubmit, applyStepDecision, applyStepReturnForCorrection, calculateMaterialTotalCost, canUserActOnRequest, computeViewerUids, initializeRequestStepsFromWorkflow, purchasingHandlersOf,
 } from '../utils/workflowEngine';
 import { CID, makeDemo } from './data';
 
@@ -63,7 +63,7 @@ export function installDemo(ar: boolean, role: DemoRole) {
     return {
       id: id('demoreq'), companyId: CID, requestCode: `REQ-${category === 'employee' ? 'E' : 'M'}-${String(count).padStart(4, '0')}`, requesterId: me.id, requesterName: me.name, requesterEmployeeId: me.employeeId, requesterDepartment: me.department,
       workflowId: wf.id, workflowName: wf.name, projectId, projectName: d.projects.find((p) => p.id === projectId)?.name, status: 'pending' as const, ...steps,
-      viewerUids: computeViewerUids(me.id, steps.steps, d.users, category), createdAt: new Date(),
+      viewerUids: computeViewerUids(me.id, steps.steps, d.users, category), ...(category === 'material' ? { purchasing: purchasingHandlersOf(wf.steps) } : {}), createdAt: new Date(),
     };
   };
   const put = <T extends { id: string }>(list: T[], item: T) => { const at = list.findIndex((x) => x.id === item.id); if (at < 0) list.unshift(item); else list[at] = { ...list[at], ...item }; changed(); };

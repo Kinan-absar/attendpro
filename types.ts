@@ -51,7 +51,14 @@ export type RequestPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type RequestStatus = 'pending' | 'returned' | 'approved' | 'rejected' | 'cancelled';
 export type StepStatus = 'waiting' | 'pending' | 'returned' | 'approved' | 'rejected' | 'skipped';
 
+/** Who uploads quotations and the invoice on a material request, besides purchase representatives */
+export interface PurchasingHandlers {
+  roles: ApprovalRole[];
+  userIds: string[];
+}
+
 export interface WorkflowStep {
+  handlesPurchasing?: boolean;
   id: string;
   stepOrder: number;
   title: string;
@@ -63,6 +70,7 @@ export interface WorkflowStep {
 }
 
 export interface ApprovalWorkflow {
+  purchasing?: PurchasingHandlers;
   id: string;
   companyId: string;
   name: string;
@@ -77,6 +85,7 @@ export interface ApprovalWorkflow {
 }
 
 export interface RequestApprovalStep {
+  handlesPurchasing?: boolean;
   id: string;
   stepOrder: number;
   title: string;
@@ -128,6 +137,7 @@ export interface MaterialQuotation {
 }
 
 export interface BaseRequestRecord {
+  purchasing?: PurchasingHandlers;
   id: string;
   requestCode: string;
   companyId: string;

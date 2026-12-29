@@ -1197,7 +1197,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
 
                 {isMutableStage && !isPurchaseRep && !qStatus.isComplete && (
                   <p className="text-2xs text-slate-500">
-                    {t('onlyPurchaseRepCanUploadQuotations')}
+                    {t(request.purchasing ? 'purchasingPersonUploadsQuotations' : 'onlyPurchaseRepCanUploadQuotations')}
                   </p>
                 )}
               </section>

@@ -21,6 +21,7 @@ import { useDialog } from '../utils/DialogContext';
 import {
   canUserActOnRequest,
   canUserCorrectReturnedRequest,
+  canUserHandlePurchasing,
   canUserUploadMaterialQuotations,
   canViewMaterialProcurementDetails,
   EXPANDED_MATERIAL_UNITS,
@@ -207,7 +208,11 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
   const gridCellRefs = useRef<Record<string, HTMLInputElement | HTMLSelectElement | null>>({});
 
   const isPurchaseRep = useMemo(() => canUserUploadMaterialQuotations(user), [user]);
-  const hasApprovalRole = useMemo(() => userHasApprovalRole(user), [user]);
+  const handlesPurchasing = useMemo(
+    () => materialRequests.some((r) => r.purchasing && canUserHandlePurchasing(r, user)),
+    [materialRequests, user]
+  );
+  const hasApprovalRole = useMemo(() => userHasApprovalRole(user) || handlesPurchasing, [user, handlesPurchasing]);
 
   const loadAll = async () => {
     setLoading(true);
@@ -320,7 +325,8 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
         (req) =>
           !canUserActOnRequest(req, user) &&
           Array.isArray(req.steps) &&
-          req.steps.some((step) => step.actorUid === user.id)
+          // Also what they upload quotations or the invoice for, even if somebody else approved their step
+          (req.steps.some((step) => step.actorUid === user.id) || (Boolean(req.purchasing) && canUserHandlePurchasing(req, user)))
       ),
     [currentCategoryRequests, user]
   );
@@ -1777,7 +1783,7 @@ const RequestsHub: React.FC<Props> = ({ user }) => {
       <RequestDetailDrawer
         request={selectedRequest}
         user={user}
-        isPurchaseRep={isPurchaseRep}
+        isPurchaseRep={selectedRequest ? canUserHandlePurchasing(selectedRequest, user) : false}
         employeeTypes={EMPLOYEE_TYPES}
         getRequestDisplayDate={getRequestDisplayDate}
         getRequestTypeLabel={getRequestTypeLabel}

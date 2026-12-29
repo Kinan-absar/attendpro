@@ -611,6 +611,12 @@ export const ApprovalTimeline: React.FC<{
                         <span className="text-brand font-medium">{step.specificUserName}</span>
                       </>
                     )}
+                    {step.handlesPurchasing && (
+                      <>
+                        <span className="text-slate-300">·</span>
+                        <span className="font-medium text-slate-600">{t('handlesPurchasingShort')}</span>
+                      </>
+                    )}
                     {step.slaHours && step.status === 'pending' && (
                       <>
                         <span className="text-slate-300">·</span>

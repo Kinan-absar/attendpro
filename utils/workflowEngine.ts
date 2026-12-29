@@ -4,6 +4,7 @@ import type {
   BaseRequestRecord,
   MaterialRequestItem,
   Project,
+  PurchasingHandlers,
   RequestApprovalStep,
   RequestCategory,
   User,
@@ -120,6 +121,29 @@ export function canUserUploadMaterialQuotations(
   if (!user) return false;
   const roles = getUserEffectiveApprovalRoles(user);
   return roles.includes('purchase_representative') || roles.includes('procurement_officer');
+}
+
+/** The people behind the steps marked "handles quotations and the invoice". Undefined when no step is marked. */
+export function purchasingHandlersOf(
+  steps: Array<Pick<WorkflowStep, 'requiredRole' | 'specificUserId' | 'handlesPurchasing'>>
+): PurchasingHandlers | undefined {
+  const marked = steps.filter((s) => s.handlesPurchasing);
+  if (marked.length === 0) return undefined;
+  const userIds = marked.map((s) => s.specificUserId?.trim() || '').filter(Boolean);
+  const roles = marked.filter((s) => !s.specificUserId?.trim()).map((s) => s.requiredRole);
+  return { roles: Array.from(new Set(roles)), userIds: Array.from(new Set(userIds)) };
+}
+
+/** May this person upload quotations, and later the invoice, on this one request? */
+export function canUserHandlePurchasing(
+  request: Pick<BaseRequestRecord, 'category' | 'companyId' | 'purchasing'>,
+  user: Pick<User, 'id' | 'role' | 'workflowRoles' | 'companyId'> | null | undefined
+): boolean {
+  if (!user || request.category !== 'material') return false;
+  if ((request.companyId || '').trim().toUpperCase() !== (user.companyId || '').trim().toUpperCase()) return false;
+  if (canUserUploadMaterialQuotations(user)) return true;
+  const { roles = [], userIds = [] } = request.purchasing || {};
+  return userIds.includes(user.id) || getUserEffectiveApprovalRoles(user).some((r) => roles.includes(r));
 }
 
 export function canViewMaterialProcurementDetails(
@@ -313,6 +337,7 @@ export function initializeRequestStepsFromWorkflow(
       ...(resolvedSpecificUserId ? { specificUserId: resolvedSpecificUserId } : {}),
       ...(resolvedSpecificUserName ? { specificUserName: resolvedSpecificUserName } : {}),
       allowAdminOverride: Boolean(s.allowAdminOverride),
+      ...(s.handlesPurchasing ? { handlesPurchasing: true } : {}),
       ...(typeof s.slaHours === 'number' && s.slaHours > 0 ? { slaHours: s.slaHours } : {}),
       status: idx === 0 ? 'pending' : 'waiting',
     };

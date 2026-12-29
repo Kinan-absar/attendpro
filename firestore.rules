@@ -219,6 +219,29 @@ service cloud.firestore {
     }
 
     // --- Domain validators ---
+    // Who uploads quotations and the invoice: the approvers an admin marked in the approval route
+    function isValidPurchasing(p) {
+      return p is map && p.keys().hasAll(['roles', 'userIds']) && p.keys().hasOnly(['roles', 'userIds']) &&
+        p.roles is list && p.roles.size() <= 10 &&
+        p.userIds is list && p.userIds.size() <= 10;
+    }
+
+    // A new request carries exactly what the admin saved, so nobody can name themselves
+    function isPurchasingFromWorkflow(data) {
+      let wf = get(/databases/$(database)/documents/approval_workflows/$(data.workflowId)).data;
+      return wf.companyId == data.companyId && data.purchasing == wf.get('purchasing', null);
+    }
+
+    function handlesPurchasing(reqData, u) {
+      let cid = reqData.companyId;
+      return 'purchasing' in reqData && (
+        request.auth.uid in reqData.purchasing.userIds ||
+        (u != null && hasSameCompany(u, cid) && u.get('workflowRoles', []).hasAny(reqData.purchasing.roles)) ||
+        ('admin' in reqData.purchasing.roles && isEffectiveAdminInCompany(cid, u)) ||
+        (hasActiveMembership(cid) && get(membershipDocPath(cid)).data.get('workflowRoles', []).hasAny(reqData.purchasing.roles))
+      );
+    }
+
     function isValidWorkflowDoc(data) {
       return data.keys().hasAll([
           'companyId', 'name', 'requestCategory', 'isDefault',
@@ -226,8 +249,9 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'companyId', 'name', 'description', 'requestCategory',
-          'isDefault', 'active', 'steps', 'createdByUid', 'createdAt', 'updatedAt'
+          'isDefault', 'active', 'steps', 'purchasing', 'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
+        (!('purchasing' in data) || isValidPurchasing(data.purchasing)) &&
         isValidCompanyId(data.companyId) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
         (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
@@ -440,37 +464,38 @@ service cloud.firestore {
       );
     }
 
+    function isMaterialExtrasChange(newData, oldData) {
+      return newData.diff(oldData).affectedKeys().hasAny(['quotations', 'invoice', 'isSingleSource', 'singleSourceReason']);
+    }
+
+    // Each path names the only fields it may touch, so everything else on the request stays as it was.
+    // The cheap check comes first: Firestore refuses a check that grows too long.
     function isValidMaterialExtrasForUser(newData, oldData, u) {
       let keys = newData.diff(oldData).affectedKeys();
-      let isAdminHere = isEffectiveAdminInCompany(oldData.companyId, u);
-      return isActiveCompanyMember(oldData.companyId) &&
-        newData.companyId == oldData.companyId &&
-        newData.requesterId == oldData.requesterId &&
-        newData.category == oldData.category &&
-        newData.requestCode == oldData.requestCode &&
-        newData.createdAt == oldData.createdAt &&
-        newData.updatedAt == request.time &&
+      let cid = oldData.companyId;
+      return newData.updatedAt == request.time &&
         (
           (
-            oldData.status in ['pending', 'approved'] &&
-            isActivePurchaseRepData(u, oldData.companyId) &&
             keys.hasOnly(['quotations', 'updatedAt']) &&
-            newData.quotations is list && newData.quotations.size() <= 5
-          ) ||
-          (
             oldData.status in ['pending', 'approved'] &&
-            isAdminHere &&
-            keys.hasOnly(['isSingleSource', 'singleSourceReason', 'singleSourceByUid', 'singleSourceByName', 'singleSourceAt', 'updatedAt']) &&
-            newData.isSingleSource is bool &&
-            (!('singleSourceReason' in newData) || (newData.singleSourceReason is string && newData.singleSourceReason.size() <= 500))
+            newData.quotations is list && newData.quotations.size() <= 5 &&
+            (isActivePurchaseRepData(u, cid) || handlesPurchasing(oldData, u))
           ) ||
           (
-            oldData.status == 'approved' &&
-            (isAdminHere || isActivePurchaseRepData(u, oldData.companyId)) &&
+            keys.hasOnly(['isSingleSource', 'singleSourceReason', 'singleSourceByUid', 'singleSourceByName', 'singleSourceAt', 'updatedAt']) &&
+            oldData.status in ['pending', 'approved'] &&
+            newData.isSingleSource is bool &&
+            (!('singleSourceReason' in newData) || (newData.singleSourceReason is string && newData.singleSourceReason.size() <= 500)) &&
+            isEffectiveAdminInCompany(cid, u)
+          ) ||
+          (
             keys.hasOnly(['invoice', 'updatedAt']) &&
-            newData.invoice is map
+            oldData.status == 'approved' &&
+            newData.invoice is map &&
+            (isActivePurchaseRepData(u, cid) || handlesPurchasing(oldData, u) || isEffectiveAdminInCompany(cid, u))
           )
-        );
+        ) &&
+        isActiveCompanyMember(cid);
     }
 
     function isValidNotificationCreate(data) {
@@ -1629,18 +1654,22 @@ service cloud.firestore {
           'requesterId', 'requesterName', 'requesterEmployeeId', 'requesterDepartment',
           'workflowId', 'workflowName', 'title', 'description', 'priority',
           'projectId', 'projectName', 'neededByDate', 'deliveryLocation',
-          'items', 'totalEstimatedCost', 'currency', 'attachments',
+          'items', 'totalEstimatedCost', 'currency', 'attachments', 'purchasing',
           'status', 'currentStepIndex', 'currentStepTitle', 'currentStepRole',
           'currentStepSpecificUserId', 'currentStepAllowAdminOverride',
           'steps', 'viewerUids', 'requestDate', 'createdAt', 'updatedAt'
-        ]);
+        ]) &&
+        (!('purchasing' in request.resource.data) || isPurchasingFromWorkflow(request.resource.data));
 
       allow update: if isValidId(id) && isAuthenticated() && (
         isSuperAdmin() ||
         (
           callerExists() && (
-            isValidRequestUpdateForUser(request.resource.data, resource.data, callerData()) ||
-            isValidMaterialExtrasForUser(request.resource.data, resource.data, callerData())
+            // One path or the other, never both: Firestore refuses a check that grows too long
+            (isMaterialExtrasChange(request.resource.data, resource.data) &&
+              isValidMaterialExtrasForUser(request.resource.data, resource.data, callerData())) ||
+            (!isMaterialExtrasChange(request.resource.data, resource.data) &&
+              isValidRequestUpdateForUser(request.resource.data, resource.data, callerData()))
           )
         )
       );

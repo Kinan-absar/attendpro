@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import { hasWorkplaceFeatures } from '../utils/companyAccess';
 import { isTablet } from '../utils/invite';
 import { APPROVAL_ROLES, MAX_WORKFLOW_STEPS } from '../utils/workflowEngine';
 import {
@@ -126,6 +127,9 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
     if (!q) return projects;
     return projects.filter((p) => p.name.toLowerCase().includes(q));
   }, [projects, projectSearch]);
+
+  const showPurchasing =
+    hasWorkplaceFeatures(currentUser.companyId) && Boolean(editing) && editing?.requestCategory !== 'employee';
 
   const openNewEditor = () => {
     setEditing({
@@ -683,6 +687,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                             <p className="text-2xs text-slate-500 truncate">
                               {roleLabel(step.requiredRole)}
                               {step.specificUserName ? ` · ${step.specificUserName}` : ''}
+                              {showPurchasing && step.handlesPurchasing ? ` · ${t('handlesPurchasingShort')}` : ''}
                             </p>
                           </div>
                         </button>
@@ -832,6 +837,21 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                             />
                             <span>{t('allowAdminOverrideLabel')}</span>
                           </label>
+
+                          {showPurchasing && (
+                            <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(step.handlesPurchasing)}
+                                onChange={(e) => updateStep(idx, { handlesPurchasing: e.target.checked })}
+                                className="w-4 h-4 mt-0.5 shrink-0 rounded border-slate-300 accent-brand"
+                              />
+                              <span>
+                                {t('handlesPurchasingLabel')}
+                                <span className="block text-2xs text-slate-500 mt-0.5">{t('handlesPurchasingHint')}</span>
+                              </span>
+                            </label>
+                          )}
                         </div>
                       )}
                     </li>
