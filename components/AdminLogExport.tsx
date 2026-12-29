@@ -4,6 +4,7 @@ import { User } from '../types';
 import { formatMinutesToHHMM } from '../utils/format';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import { isTablet } from '../utils/invite';
 
 const AdminLogExport: React.FC = () => {
   const { t, isRtl } = useLanguage();
@@ -27,7 +28,7 @@ const AdminLogExport: React.FC = () => {
     setLoading(true);
     try {
       const u = await dataService.getUsers();
-      setUsers(u.sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || ''))));
+      setUsers(u.filter((x) => !isTablet(x)).sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || ''))));
       setSelectedUserIds(u.map(user => user.id));
     } catch (err) {
       console.error(err);

@@ -33,6 +33,7 @@ import History from './History';
 import UserEditModal from './UserEditModal';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import { isTablet } from '../utils/invite';
 
 const { Link } = ReactRouterDOM as any;
 
@@ -830,7 +831,7 @@ const AdminReports: React.FC = () => {
                 className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none"
               >
                 <option value="all">{isRtl ? 'جميع الموظفين' : 'All Employees'}</option>
-                {users.map(u => (
+                {users.filter(u => !isTablet(u)).map(u => (
                   <option key={u.id} value={u.id}>{u.name}</option>
                 ))}
               </select>

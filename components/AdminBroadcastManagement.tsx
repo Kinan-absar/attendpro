@@ -4,6 +4,7 @@ import Linkify from './Linkify';
 import { Broadcast, Project, User } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import { isTablet } from '../utils/invite';
 
 const AdminBroadcastManagement: React.FC = () => {
   const { t, isRtl } = useLanguage();
@@ -204,7 +205,7 @@ const AdminBroadcastManagement: React.FC = () => {
               <div>
                 <label className="block text-2xs font-semibold text-slate-400 mb-2 ms-1 text-start">{t('targetPersonnelMulti')}</label>
                 <div className="max-h-[160px] overflow-y-auto border border-slate-100 rounded-2xl bg-slate-50 p-2 space-y-1 no-scrollbar shadow-inner">
-                  {users.map(u => {
+                  {users.filter(u => !isTablet(u)).map(u => {
                     const selected = editing.targetUserIds?.includes(u.id);
                     return (
                       <button key={u.id} type="button" onClick={() => toggleTargetUser(u.id)} className={`w-full text-start p-3 rounded-xl transition flex items-center justify-between ${selected ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>

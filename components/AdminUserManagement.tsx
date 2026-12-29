@@ -42,6 +42,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
   const L = (en: string, ar: string) => (isRtl ? ar : en);
   const [showInvite, setShowInvite] = useState(false);
   const [showTablet, setShowTablet] = useState(false);
+  const [list, setList] = useState<'people' | 'tablets'>('people');
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -126,8 +127,11 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
     }
   };
 
-  const handleDelete = async (id: string) => {
-    const isConfirmed = await showConfirm(t('confirmDeleteUser'), t('warning'), 'warning');
+  const handleDelete = async (id: string, tablet = false) => {
+    const isConfirmed = await showConfirm(
+      tablet ? L('Remove this tablet? It can no longer be used for clocking in.', 'هل تريد إزالة هذا الجهاز؟ لن يعود صالحاً لتسجيل الحضور.') : t('confirmDeleteUser'),
+      t('warning'), 'warning'
+    );
     if (!isConfirmed) return;
     try {
       await dataService.deleteUser(id);
@@ -142,24 +146,32 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
     return found ? (t(found.labelKey) || found.defaultLabel) : roleValue;
   };
 
+  // Tablets are devices: they have their own list and stay out of every staff count
+  const people = useMemo(() => (modern ? users.filter((u) => !isTablet(u)) : users), [users, modern]);
+  const tablets = useMemo(
+    () => (modern ? users.filter(isTablet).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))) : []),
+    [users, modern]
+  );
+  const showTablets = list === 'tablets' && tablets.length > 0;
+
   const counts = useMemo(() => {
     let pending = 0;
     let active = 0;
     let suspended = 0;
     let invited = 0;
-    for (const u of users) {
+    for (const u of people) {
       if (isInvited(u)) invited++;
       const state = getUserAccountState(u);
       if (state === 'pending') pending++;
       else if (state === 'suspended') suspended++;
       else active++;
     }
-    return { all: users.length, pending, active, suspended, invited };
-  }, [users]);
+    return { all: people.length, pending, active, suspended, invited };
+  }, [people]);
 
   const filteredUsers = useMemo(() => {
     const term = searchTerm.toLowerCase();
-    return users
+    return people
       .filter((u) => {
         if (statusFilter === 'invited') {
           if (!isInvited(u)) return false;
@@ -181,7 +193,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
         if (stateB === 'pending' && stateA !== 'pending') return 1;
         return String(a?.name || '').localeCompare(String(b?.name || ''));
       });
-  }, [users, searchTerm, statusFilter]);
+  }, [people, searchTerm, statusFilter]);
 
   if (loading) return (
     <div className="p-20 text-center">
@@ -256,6 +268,49 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
         </div>
       )}
 
+      {tablets.length > 0 && (
+        <div role="group" aria-label={L('Choose a list', 'اختر القائمة')} className="flex gap-2">
+          {([['people', L('Employees', 'الموظفون'), people.length], ['tablets', L('Tablets', 'الأجهزة اللوحية'), tablets.length]] as const).map(([id, label, n]) => {
+            const on = (id === 'tablets') === showTablets;
+            return (
+              <button key={id} type="button" aria-pressed={on} onClick={() => setList(id)} className={`h-11 px-5 rounded-full text-sm font-semibold transition inline-flex items-center gap-2 ${on ? 'bg-[#0d213b] text-white' : 'bg-white border border-slate-200 text-slate-700 hover:border-brand/25'}`}>
+                <span>{label}</span><span className="tabular-nums">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {showTablets ? (
+        <section aria-label={L('Tablets', 'الأجهزة اللوحية')} className="space-y-4">
+          <p className="text-base text-slate-600">{L('Shared tablets for clocking in. They don’t count as users in your plan.', 'أجهزة مشتركة لتسجيل الحضور، ولا تُحتسب مستخدمين في باقتك.')}</p>
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {tablets.map((u) => {
+              const on = getUserAccountState(u) === 'active';
+              return (
+                <li key={u.id} className="bg-white rounded-3xl border border-slate-200 p-5 flex flex-col gap-4 min-w-0">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="w-11 h-11 rounded-2xl bg-[#ccf3ed] text-[#0f766e] inline-flex items-center justify-center shrink-0"><i className="fa-solid fa-tablet-screen-button text-lg" aria-hidden="true"></i></span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-slate-900 break-words">{u.name}</p>
+                      <p className="text-sm text-slate-600 tabular-nums">{u.employeeId}</p>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap ${on ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{on ? t('active') : t('suspended')}</span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm text-slate-600">{L('Signs in with', 'بريد تسجيل الدخول')}</p>
+                    <p dir="ltr" className="text-sm font-medium text-slate-900 break-words rtl:text-end">{u.email}</p>
+                  </div>
+                  <div className="flex gap-2 mt-auto">
+                    <button type="button" onClick={() => setEditingUser(u)} className="h-11 px-5 rounded-full border border-slate-200 text-sm font-medium text-slate-800 hover:border-brand/25 transition">{t('edit')}</button>
+                    <button type="button" onClick={() => handleDelete(u.id, true)} className="h-11 px-5 rounded-full text-sm font-medium text-rose-700 hover:bg-rose-50 transition">{L('Remove', 'إزالة')}</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : (
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="relative group flex-1 max-w-md">
@@ -314,13 +369,13 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
             <table className="w-full text-start border-collapse">
               <thead>
                 <tr className="bg-slate-50/70 border-b border-slate-200">
-                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('employee')}</th>
-                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('systemRole')}</th>
-                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('assignedProjectsLabel')}</th>
-                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('workflowApprovalRoles')}</th>
-                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-start">{t('emailAddress')}</th>
-                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-center">{t('status')}</th>
-                  <th className="px-6 py-4 text-2xs font-semibold text-slate-400 text-end">{t('actions')}</th>
+                  <th className="px-4 py-4 text-2xs font-semibold text-slate-400 text-start">{t('employee')}</th>
+                  <th className="px-4 py-4 text-2xs font-semibold text-slate-400 text-start">{t('systemRole')}</th>
+                  <th className="px-4 py-4 text-2xs font-semibold text-slate-400 text-start">{t('assignedProjectsLabel')}</th>
+                  <th className="px-4 py-4 text-2xs font-semibold text-slate-400 text-start">{t('workflowApprovalRoles')}</th>
+                  <th className="px-4 py-4 text-2xs font-semibold text-slate-400 text-start">{t('emailAddress')}</th>
+                  <th className="px-4 py-4 text-2xs font-semibold text-slate-400 text-center">{t('status')}</th>
+                  <th className="px-4 py-4 text-2xs font-semibold text-slate-400 text-end">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -347,7 +402,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                             : 'hover:bg-slate-50/60'
                         }`}
                       >
-                        <td className="px-6 py-4 text-start">
+                        <td className="px-4 py-4 text-start">
                           <div className="flex items-center gap-3">
                             <img 
                               src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=random`} 
@@ -365,14 +420,14 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                             </div>
                           </div>
                         </td>
-                        <td className="px-6 py-4 text-start">
+                        <td className="px-4 py-4 text-start">
                           <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium whitespace-nowrap ${
                             u.role === 'admin' ? 'bg-brand-soft text-brand' : 'bg-slate-100 text-slate-600'
                           }`}>
-                            {modern && isTablet(u) ? L('Tablet, not a user', 'جهاز، ليس مستخدماً') : u.role === 'admin' ? t('adminSupervisor') : t('standardUser')}
+                            {u.role === 'admin' ? t('adminSupervisor') : t('standardUser')}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-start">
+                        <td className="px-4 py-4 text-start">
                           {userProjects.length > 0 ? (
                             <p className="text-xs font-semibold text-brand max-w-xs">
                               {userProjects.map((p) => p.name).join(' · ')}
@@ -381,7 +436,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                             <span className="text-xs text-slate-400">—</span>
                           )}
                         </td>
-                        <td className="px-6 py-4 text-start">
+                        <td className="px-4 py-4 text-start">
                           {wfRoles.length > 0 ? (
                             <p className="text-xs font-medium text-slate-700 max-w-xs">
                               {wfRoles.map((r) => getApprovalRoleLabel(r)).join(' · ')}
@@ -392,10 +447,10 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                             </span>
                           )}
                         </td>
-                        <td className="px-6 py-4 text-start">
+                        <td className="px-4 py-4 text-start">
                           <span className="font-medium text-slate-600 text-sm" dir="ltr">{u.email}</span>
                         </td>
-                        <td className="px-6 py-4 text-center">
+                        <td className="px-4 py-4 text-center">
                           {accountState === 'pending' ? (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-2xs font-medium gap-1.5 whitespace-nowrap bg-amber-100 text-amber-800 animate-badgeIn ">
                               <span className="status-dot-live w-1.5 h-1.5 text-amber-600" aria-hidden="true"></span>
@@ -420,7 +475,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
                             </span>
                           )}
                         </td>
-                        <td className="px-6 py-4 text-end">
+                        <td className="px-4 py-4 text-end">
                           <div className="flex gap-1.5 justify-end items-center">
                             {isInvited(u) && (
                               <button type="button" onClick={() => handleSendAgain(u)} disabled={sendingId === u.id} className="h-8 px-3 rounded-lg bg-brand text-white text-xs font-medium hover:bg-brand-hover transition whitespace-nowrap disabled:opacity-50">
@@ -459,6 +514,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
           </div>
         </div>
       </div>
+      )}
 
       {editingUser && (
         <UserEditModal 
@@ -475,7 +531,7 @@ const AdminUserManagement: React.FC<Props> = ({ currentUser, onRefreshUser }) =>
         />
       )}
 
-      {showTablet && <AddTablet onClose={() => setShowTablet(false)} onChanged={() => fetchUsers(true)} />}
+      {showTablet && <AddTablet onClose={() => setShowTablet(false)} onChanged={() => { setList('tablets'); fetchUsers(true); }} />}
       {showInvite && <InvitePeople users={users} projects={projects} onClose={() => setShowInvite(false)} onChanged={() => fetchUsers(true)} />}
 
       {showBulkImport && (

@@ -3,6 +3,7 @@ import { dataService } from '../services/dataService';
 import { ShiftSchedule, User } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import { isTablet } from '../utils/invite';
 import { hasWorkplaceFeatures } from '../utils/companyAccess';
 
 const AdminShiftManagement: React.FC = () => {
@@ -97,7 +98,7 @@ const AdminShiftManagement: React.FC = () => {
 
   const filteredUsers = useMemo(() => {
     const s = userSearch.toLowerCase();
-    return users.filter(u => 
+    return users.filter(u => !isTablet(u)).filter(u => 
       (u?.name || '').toLowerCase().includes(s) || 
       (u?.employeeId || '').toLowerCase().includes(s)
     ).sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || '')));

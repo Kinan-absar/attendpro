@@ -4,6 +4,7 @@ import { dataService } from '../services/dataService';
 import { ApprovalWorkflow, Project, User } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import { isTablet } from '../utils/invite';
 
 const AdminLocationSettings: React.FC = () => {
   const { t, isRtl } = useLanguage();
@@ -130,7 +131,7 @@ const AdminLocationSettings: React.FC = () => {
 
   const filteredUsersToAssign = useMemo(() => {
     const s = userSearch.toLowerCase();
-    return users.filter(u => 
+    return users.filter(u => !isTablet(u)).filter(u => 
       (u?.name || '').toLowerCase().includes(s) || 
       (u?.employeeId || '').toLowerCase().includes(s)
     ).sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || '')));

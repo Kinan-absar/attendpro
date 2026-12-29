@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { useLanguage } from '../utils/LanguageContext';
 import { useDialog } from '../utils/DialogContext';
+import { isTablet } from '../utils/invite';
 import { APPROVAL_ROLES, MAX_WORKFLOW_STEPS } from '../utils/workflowEngine';
 import {
   BRAND_INPUT_CLS,
@@ -792,7 +793,7 @@ const WorkflowManagement: React.FC<Props> = ({ currentUser }) => {
                                 className={`${BRAND_INPUT_CLS} h-9 px-3 text-xs font-medium cursor-pointer`}
                               >
                                 <option value="">{t('anyUserWithRole')}</option>
-                                {staff.map((u) => (
+                                {staff.filter((u) => !isTablet(u)).map((u) => (
                                   <option key={u.id} value={u.id}>
                                     {u.name} ({u.department})
                                   </option>

@@ -250,7 +250,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
                 >
                   <option value="">{t('noManagerAssignedOption')}</option>
                   {allUsers
-                    .filter((u) => u.id !== editingUser.id && !u.disabled && u.activationStatus !== 'pending')
+                    .filter((u) => u.id !== editingUser.id && !u.disabled && !u.isKiosk && u.activationStatus !== 'pending')
                     .map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.name} ({u.employeeId})
@@ -452,7 +452,7 @@ const UserEditModal: React.FC<Props> = ({ user: initialUser, projects = [], allU
               )}
             </div>
 
-            {modern && editingUser.id && editingUser.role !== 'admin' && (
+            {modern && initialUser.isKiosk && editingUser.role !== 'admin' && (
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
                 <div className="text-start">
                   <p className="text-xs font-semibold text-slate-900">{isRtl ? 'جهاز مشترك لتسجيل الحضور' : 'Shared tablet for clocking in'}</p>
