@@ -106,6 +106,7 @@ import {
   buildRequestSequenceDocId,
   calculateMaterialTotalCost,
   canUserActOnRequest,
+  canUserHandlePurchasing,
   canUserUploadMaterialQuotations,
   computeViewerUids,
   extractMaxSequenceNumber,
@@ -119,6 +120,7 @@ import {
   MAX_MATERIAL_ITEMS,
   MAX_MATERIAL_QUOTATIONS,
   parseLocalDateYmd,
+  purchasingHandlersOf,
   resolveWorkflowForProject
 } from '../utils/workflowEngine';
 import {
@@ -3434,6 +3436,7 @@ class DataService {
       steps: Array.isArray(data.steps)
         ? [...data.steps].sort((a, b) => Number(a.stepOrder || 0) - Number(b.stepOrder || 0))
         : [],
+      ...(data.purchasing ? { purchasing: data.purchasing } : {}),
       createdByUid: data.createdByUid || '',
       createdAt: this.convertToDate(data.createdAt) || new Date(),
       updatedAt: this.convertToDate(data.updatedAt) || new Date(),
@@ -3518,10 +3521,12 @@ class DataService {
         ...(step.specificUserId ? { specificUserId: step.specificUserId } : {}),
         ...(step.specificUserName ? { specificUserName: step.specificUserName } : {}),
         allowAdminOverride: Boolean(step.allowAdminOverride),
+        ...(step.handlesPurchasing && requestCategory !== 'employee' ? { handlesPurchasing: true } : {}),
         ...(typeof step.slaHours === 'number' && step.slaHours > 0 ? { slaHours: step.slaHours } : {}),
       };
     });
 
+    const purchasing = purchasingHandlersOf(normalizedSteps);
     const isDefault = Boolean(workflow.isDefault);
     const active = workflow.active !== false;
     const targetRef = workflow.id
@@ -3566,6 +3571,7 @@ class DataService {
             isDefault,
             active,
             steps: normalizedSteps,
+            purchasing: purchasing || deleteField(),
             updatedAt: serverTimestamp(),
           })
         );
@@ -3580,6 +3586,7 @@ class DataService {
             isDefault,
             active,
             steps: normalizedSteps,
+            ...(purchasing ? { purchasing } : {}),
             createdByUid: this.currentUser!.id,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -4170,6 +4177,8 @@ class DataService {
       totalEstimatedCost,
       currency: input.currency || 'SAR',
       ...(cleanAttachments.length > 0 ? { attachments: cleanAttachments } : {}),
+      // Copied exactly as the admin saved it: the rules refuse anything else
+      ...(workflow.purchasing ? { purchasing: workflow.purchasing } : {}),
       status: 'pending' as const,
       ...initialized,
       viewerUids,
@@ -4219,9 +4228,6 @@ class DataService {
   ): Promise<MaterialRequest> {
     this.ensureAuth();
     const user = this.currentUser!;
-    if (!canUserUploadMaterialQuotations(user)) {
-      throw new Error('PERMISSION_DENIED: Only users with the Purchase Representative role can upload quotations.');
-    }
     if (!input.dataUrl || !input.fileName) {
       throw new Error('Please choose a valid quotation file.');
     }
@@ -4235,6 +4241,9 @@ class DataService {
           throw new Error('Material request record was not found.');
         }
         const current = this.mapRequestDoc<MaterialRequest>(snap.id, snap.data());
+        if (!canUserHandlePurchasing(current, user)) {
+          throw new Error('PERMISSION_DENIED: Only the person responsible for quotations on this request can upload them.');
+        }
         if (current.status !== 'pending' && current.status !== 'approved') {
           throw new Error('Quotations cannot be added to rejected or cancelled requests.');
         }
@@ -4288,9 +4297,6 @@ class DataService {
   async removeMaterialQuotation(requestId: string, quotationId: string): Promise<MaterialRequest> {
     this.ensureAuth();
     const user = this.currentUser!;
-    if (!canUserUploadMaterialQuotations(user)) {
-      throw new Error('PERMISSION_DENIED: Only Purchase Representatives can remove quotations.');
-    }
 
     const reqRef = doc(db, MATERIAL_REQUESTS, requestId);
     try {
@@ -4301,6 +4307,9 @@ class DataService {
           throw new Error('Material request record was not found.');
         }
         const current = this.mapRequestDoc<MaterialRequest>(snap.id, snap.data());
+        if (!canUserHandlePurchasing(current, user)) {
+          throw new Error('PERMISSION_DENIED: Only the person responsible for quotations on this request can remove them.');
+        }
         if (current.status !== 'pending' && current.status !== 'approved') {
           throw new Error('Cannot modify quotations on a closed request.');
         }
@@ -4382,9 +4391,6 @@ class DataService {
   ): Promise<MaterialRequest> {
     this.ensureAuth();
     const user = this.currentUser!;
-    if (user.role !== 'admin' && !canUserUploadMaterialQuotations(user)) {
-      throw new Error('PERMISSION_DENIED: Only Administrators or Purchase Representatives can upload invoices.');
-    }
     if (!input.dataUrl || !input.name) {
       throw new Error('Please choose a valid invoice file.');
     }
@@ -4398,6 +4404,9 @@ class DataService {
           throw new Error('Material request record was not found.');
         }
         const current = this.mapRequestDoc<MaterialRequest>(snap.id, snap.data());
+        if (user.role !== 'admin' && !canUserHandlePurchasing(current, user)) {
+          throw new Error('PERMISSION_DENIED: Only an administrator or the person responsible for quotations on this request can upload the invoice.');
+        }
         if (current.status !== 'approved') {
           throw new Error('Invoice upload is only allowed after the material request is fully approved.');
         }
